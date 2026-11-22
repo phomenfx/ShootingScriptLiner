@@ -24,7 +24,8 @@ import {
   type PanelPrefs,
   type SidePanel,
 } from "../lib/panelLayout";
-import { sanitizeToolKeybinds, validateToolKeybindChange } from "../lib/toolKeybinds";
+import { sanitizeToolKeybinds } from "../lib/toolKeybinds";
+import { COMMAND_BY_ID, currentBindings, freeKeys, sanitizeOverrides, type CommandId, toolShortcutId, validateShortcut, type ShortcutId, type ShortcutOverrides } from "../lib/shortcuts";
 import type { ScriptTool } from "../types/annotations";
 import {
   DEFAULT_COLOR_THEME,
@@ -40,7 +41,7 @@ import { VIEWER_LAYOUT_MODES, type ViewerLayoutMode } from "../types/viewerLayou
 
 export const PREFS_STORAGE_KEY = "shooting-script-liner-prefs";
 
-type PrefsValues = {
+export type PrefsValues = {
   colorTheme: ColorTheme;
   uiScale: UiScale;
   /** Ask before deleting a scene or shot that has lines. */
@@ -87,6 +88,8 @@ type PrefsValues = {
   lengthUnit: LengthUnit;
   /** My default suggestion lists (never Cast): projects without their own use these. */
   suggestionDefaults: SuggestionLists;
+  /** Command keys changed from their defaults (Settings > Shortcuts). */
+  shortcuts: ShortcutOverrides;
 };
 
 type PrefsState = PrefsValues & {
@@ -98,6 +101,11 @@ type PrefsState = PrefsValues & {
   /** Returns an error message, or null when the key was set. */
   setToolKeybind: (tool: ScriptTool, key: string) => string | null;
   resetToolKeybinds: () => void;
+  /** Gives a shortcut a new key; returns why not, or null when done. */
+  setShortcut: (id: ShortcutId, combo: string | null) => string | null;
+  resetShortcut: (id: ShortcutId) => void;
+  /** Every shortcut, tools included, back to its default key. */
+  resetShortcuts: () => void;
   setLineHitTolerancePx: (px: number) => void;
   setMaxMountedPdfPages: (count: number) => void;
   setViewerZoomPercent: (percent: number) => void;
@@ -123,6 +131,8 @@ type PrefsState = PrefsValues & {
   setTouchFingers: (mode: "auto" | "draw" | "pan") => void;
   setLengthUnit: (unit: LengthUnit) => void;
   setSuggestionDefaults: (lists: SuggestionLists) => void;
+  /** Puts in settings read from a settings file. */
+  importSettings: (values: Partial<PrefsValues>) => void;
 };
 
 const memory = new Map<string, string>();
@@ -224,6 +234,7 @@ export const usePrefsStore = create<PrefsState>()(
       actionBarSwatches: typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent) ? "below" : "above",
       lengthUnit: "pt",
       suggestionDefaults: {},
+      shortcuts: {},
       ...readOldKeys(),
 
       setColorTheme: (theme) => {
@@ -240,12 +251,41 @@ export const usePrefsStore = create<PrefsState>()(
       resetPanelWidths: () =>
         set((s) => ({ panels: { ...s.panels, widthPx: { ...DEFAULT_PANEL_WIDTH_PX } } })),
       setViewerLayoutMode: (viewerLayoutMode) => set({ viewerLayoutMode }),
-      setToolKeybind: (tool, key) => {
-        const result = validateToolKeybindChange(get().toolKeybinds, tool, key);
+      setToolKeybind: (tool, key) => get().setShortcut(toolShortcutId(tool), key),
+      setShortcut: (id, combo) => {
+        const { toolKeybinds, shortcuts } = get();
+        const result = validateShortcut(currentBindings(toolKeybinds, shortcuts), id, combo);
         if (!result.ok) return result.reason;
-        set({ toolKeybinds: result.next });
+        if (id.startsWith("tool.")) {
+          set({ toolKeybinds: { ...toolKeybinds, [id.slice(5)]: result.combo.toLowerCase() } });
+          return null;
+        }
+        const command = id as CommandId;
+        const bindings = currentBindings(toolKeybinds, shortcuts);
+        const next = { ...shortcuts };
+        // Picking the default key brings back the other default keys too, where they're free.
+        const wanted = COMMAND_BY_ID[command].keys[0] === result.combo ? COMMAND_BY_ID[command].keys : [result.combo];
+        const keys = freeKeys(bindings, command, wanted);
+        if (keys) next[command] = keys;
+        else delete next[command];
+        set({ shortcuts: next });
         return null;
       },
+      resetShortcut: (id) => {
+        if (id.startsWith("tool.")) {
+          const tool = id.slice(5) as ScriptTool;
+          get().setShortcut(id, DEFAULT_TOOL_KEYBINDS[tool]);
+          return;
+        }
+        const { toolKeybinds, shortcuts } = get();
+        const command = id as CommandId;
+        const next = { ...shortcuts };
+        const keys = freeKeys(currentBindings(toolKeybinds, shortcuts), command, COMMAND_BY_ID[command].keys);
+        if (keys) next[command] = keys;
+        else delete next[command];
+        set({ shortcuts: next });
+      },
+      resetShortcuts: () => set({ toolKeybinds: { ...DEFAULT_TOOL_KEYBINDS }, shortcuts: {} }),
       resetToolKeybinds: () => set({ toolKeybinds: { ...DEFAULT_TOOL_KEYBINDS } }),
       setLineHitTolerancePx: (px) => set({ lineHitTolerancePx: clampLineHitTolerancePx(px) }),
       setMaxMountedPdfPages: (count) => set({ maxMountedPdfPages: clampMaxMountedPdfPages(count) }),
@@ -285,6 +325,11 @@ export const usePrefsStore = create<PrefsState>()(
       setTouchFingers: (touchFingers) => set({ touchFingers }),
       setLengthUnit: (lengthUnit) => set({ lengthUnit }),
       setSuggestionDefaults: (suggestionDefaults) => set({ suggestionDefaults }),
+      importSettings: (values) => {
+        set(values);
+        applyColorTheme(get().colorTheme);
+        applyUiScale(get().uiScale);
+      },
       setTableColumnOrder: (tableColumnOrder) => set({ tableColumnOrder }),
       setTableGroupBy: (tableGroupBy) => set({ tableGroupBy }),
       setTableColumnWidth: (column, width) =>
@@ -328,6 +373,7 @@ export const usePrefsStore = create<PrefsState>()(
           lengthUnit: isLengthUnit(s.lengthUnit) ? s.lengthUnit : "pt",
           suggestionDefaults: s.suggestionDefaults && typeof s.suggestionDefaults === "object" ? (s.suggestionDefaults as SuggestionLists) : {},
           toolKeybinds: sanitizeToolKeybinds({ ...DEFAULT_TOOL_KEYBINDS, ...s.toolKeybinds }),
+          shortcuts: sanitizeOverrides(sanitizeToolKeybinds({ ...DEFAULT_TOOL_KEYBINDS, ...s.toolKeybinds }), s.shortcuts),
           panels: {
             widthPx: { ...d.widthPx, ...s.panels?.widthPx },
             collapsed: { ...d.collapsed, ...s.panels?.collapsed },
@@ -363,6 +409,7 @@ export const usePrefsStore = create<PrefsState>()(
         touchFingers,
         lengthUnit,
         suggestionDefaults,
+        shortcuts,
       }): PrefsValues => ({
         colorTheme,
         uiScale,
@@ -389,6 +436,7 @@ export const usePrefsStore = create<PrefsState>()(
         touchFingers,
         lengthUnit,
         suggestionDefaults,
+        shortcuts,
       }),
     }
   )

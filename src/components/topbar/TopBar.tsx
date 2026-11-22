@@ -9,6 +9,7 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { UI_SCALES, type ColorTheme } from "../../types/appPreferences";
 import { Menu, type MenuEntry } from "./Menu";
 import { ProjectName } from "./ProjectName";
+import { keysFor, withKey } from "../../hooks/useShortcutKeys";
 
 const NOT_YET = "Not built yet";
 const ICON = { size: 15, strokeWidth: 1.75 } as const;
@@ -32,7 +33,7 @@ export function TopBar() {
   const firstPageAlone = useProjectStore((s) => s.project.settings.drawing.firstPageAlone);
 
   const exportEntries: MenuEntry[] = [
-    { label: "Lined script PDF…", shortcut: "Ctrl+E", onSelect: commands.requestExportLinedPdf },
+    { label: "Lined script PDF…", shortcut: keysFor("exportPdf"), onSelect: commands.requestExportLinedPdf },
     { label: "Shot list PDF…", onSelect: commands.requestExportShotListPdf },
     { label: "Shot list CSV", onSelect: () => void commands.exportShotListCsv() },
     { label: "Both", onSelect: () => void commands.exportBoth() },
@@ -42,36 +43,36 @@ export function TopBar() {
   const canInstall = useCanInstall();
   const fileEntries: MenuEntry[] = [
     { label: "New project", onSelect: () => void commands.requestNewProject() },
-    { label: "Open…", shortcut: "Ctrl+O", onSelect: () => void commands.requestOpenProject() },
-    { label: "Save", shortcut: "Ctrl+S", onSelect: () => void commands.saveZip() },
+    { label: "Open…", shortcut: keysFor("open"), onSelect: () => void commands.requestOpenProject() },
+    { label: "Save", shortcut: keysFor("save"), onSelect: () => void commands.saveZip() },
     SEPARATOR,
     { label: "Import script PDF…", onSelect: () => void commands.requestImportPdf() },
     { label: "Update script PDF…", disabled: !hasScript, onSelect: () => void commands.requestUpdateScript() },
     { label: "Detect scenes from script", onSelect: () => void commands.detectScenes() },
     { label: "Import shot list…", onSelect: () => useSessionStore.getState().setImportOpen(true) },
     SEPARATOR,
-    { label: "Export lined PDF…", shortcut: "Ctrl+E", onSelect: commands.requestExportLinedPdf },
+    { label: "Export lined PDF…", shortcut: keysFor("exportPdf"), onSelect: commands.requestExportLinedPdf },
     { label: "Export shot list PDF…", onSelect: commands.requestExportShotListPdf },
     { label: "Export shot list CSV…", onSelect: () => void commands.exportShotListCsv() },
     SEPARATOR,
-    { label: "Project settings…", shortcut: "Ctrl+,", onSelect: () => openSettings(true) },
-    { label: "Keyboard shortcuts", shortcut: "?", onSelect: () => openSettings(true, "shortcuts") },
+    { label: "Project settings…", shortcut: keysFor("settings"), onSelect: () => openSettings(true) },
+    { label: "Keyboard shortcuts", shortcut: keysFor("shortcuts"), onSelect: () => openSettings(true, "shortcuts") },
     SEPARATOR,
     { label: "About Shooting Script Liner…", onSelect: () => openSettings(true, "about") },
     { label: "View source on GitHub", hint: "Free and open source under the MIT license", onSelect: openRepo },
     ...(canInstall ? [SEPARATOR, { label: "Install app…", hint: "Add it to your desktop or home screen; it then opens in its own window and works offline.", onSelect: () => void installApp() }] : []),
   ];
 
-  const findEntry: MenuEntry = { label: "Find on script…", shortcut: "Ctrl+F", onSelect: commands.openFind };
+  const findEntry: MenuEntry = { label: "Find on script…", shortcut: keysFor("find"), onSelect: commands.openFind };
   const editEntries: MenuEntry[] = [
-    { label: "Undo", shortcut: "Ctrl+Z", disabled: !canUndo, onSelect: commands.undo },
-    { label: "Redo", shortcut: "Ctrl+Shift+Z", disabled: !canRedo, onSelect: commands.redo },
+    { label: "Undo", shortcut: keysFor("undo"), disabled: !canUndo, onSelect: commands.undo },
+    { label: "Redo", shortcut: keysFor("redo"), disabled: !canRedo, onSelect: commands.redo },
     SEPARATOR,
-    { label: "Cut", shortcut: "Ctrl+X", disabled: !hasCopyable, onSelect: commands.cut },
-    { label: "Copy", shortcut: "Ctrl+C", disabled: !hasCopyable, onSelect: commands.copy },
-    { label: "Paste", shortcut: "Ctrl+V", disabled: !hasClipboard, onSelect: () => commands.paste() },
-    { label: "Paste in place", shortcut: "Ctrl+Shift+V", disabled: !hasClipboard, onSelect: commands.pasteInPlace },
-    { label: "Duplicate", shortcut: "Ctrl+D", disabled: !hasCopyable, onSelect: commands.duplicateSelection },
+    { label: "Cut", shortcut: keysFor("cut"), disabled: !hasCopyable, onSelect: commands.cut },
+    { label: "Copy", shortcut: keysFor("copy"), disabled: !hasCopyable, onSelect: commands.copy },
+    { label: "Paste", shortcut: keysFor("paste"), disabled: !hasClipboard, onSelect: () => commands.paste() },
+    { label: "Paste in place", shortcut: keysFor("pasteInPlace"), disabled: !hasClipboard, onSelect: commands.pasteInPlace },
+    { label: "Duplicate", shortcut: keysFor("duplicate"), disabled: !hasCopyable, onSelect: commands.duplicateSelection },
     { label: "Delete", shortcut: "Del", disabled: !hasCopyable, onSelect: commands.deleteSelection },
     SEPARATOR,
     { label: "Select all on page", shortcut: "Ctrl+A", disabled: true, hint: NOT_YET, onSelect: () => {} },
@@ -92,9 +93,9 @@ export function TopBar() {
       onChange: commands.setFirstPageAlone,
     },
     SEPARATOR,
-    { label: "Zoom in", shortcut: "Ctrl+=", onSelect: commands.zoomIn },
-    { label: "Zoom out", shortcut: "Ctrl+-", onSelect: commands.zoomOut },
-    { label: "Fit page", shortcut: "Ctrl+0", onSelect: commands.zoomToFit },
+    { label: "Zoom in", shortcut: keysFor("zoomIn"), onSelect: commands.zoomIn },
+    { label: "Zoom out", shortcut: keysFor("zoomOut"), onSelect: commands.zoomOut },
+    { label: "Fit page", shortcut: keysFor("zoomFit"), onSelect: commands.zoomToFit },
     SEPARATOR,
     {
       kind: "check",
@@ -118,6 +119,7 @@ export function TopBar() {
       kind: "check",
       label: "Shot list table",
       checked: scenesView === "table",
+      shortcut: keysFor("scenesView"),
       onChange: (on) => {
         // The table lives in the Scenes panel, so show the panel too.
         if (on) prefs.setPanelCollapsed("scenes", false);
@@ -149,13 +151,13 @@ export function TopBar() {
 
   // In a narrow window the buttons on the right fold into this one menu.
   const moreEntries: MenuEntry[] = [
-    { label: "Open…", shortcut: "Ctrl+O", onSelect: () => void commands.requestOpenProject() },
-    { label: "Save", shortcut: "Ctrl+S", onSelect: () => void commands.saveZip() },
+    { label: "Open…", shortcut: keysFor("open"), onSelect: () => void commands.requestOpenProject() },
+    { label: "Save", shortcut: keysFor("save"), onSelect: () => void commands.saveZip() },
     SEPARATOR,
     ...exportEntries.map((entry): MenuEntry => ("label" in entry ? { ...entry, label: `Export: ${entry.label}` } : entry)),
     SEPARATOR,
-    { label: "Settings…", shortcut: "Ctrl+,", onSelect: () => openSettings(true) },
-    { label: "Keyboard shortcuts", shortcut: "?", onSelect: () => openSettings(true, "shortcuts") },
+    { label: "Settings…", shortcut: keysFor("settings"), onSelect: () => openSettings(true) },
+    { label: "Keyboard shortcuts", shortcut: keysFor("shortcuts"), onSelect: () => openSettings(true, "shortcuts") },
     SEPARATOR,
     { label: "About Shooting Script Liner…", onSelect: () => openSettings(true, "about") },
     { label: "View source on GitHub", hint: "Free and open source under the MIT license", onSelect: openRepo },
@@ -180,7 +182,7 @@ export function TopBar() {
             <FolderOpen {...ICON} />
             Open
           </button>
-          <button type="button" className="topbar-btn" title="Save (Ctrl+S)" onClick={() => void commands.saveZip()}>
+          <button type="button" className="topbar-btn" title={withKey("Save", "save")} onClick={() => void commands.saveZip()}>
             <Save {...ICON} />
             Save
           </button>
@@ -212,7 +214,7 @@ export function TopBar() {
               </button>
             ))}
           </div>
-          <button type="button" className="topbar-btn" title="Settings (Ctrl+,)" onClick={() => openSettings(true)}>
+          <button type="button" className="topbar-btn" title={withKey("Settings", "settings")} onClick={() => openSettings(true)}>
             <Settings {...ICON} />
             Settings
           </button>

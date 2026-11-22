@@ -7,9 +7,11 @@ import {
   VIEWER_ZOOM_STEP_PERCENT,
 } from "../../types/appPreferences";
 import { usePrefsStore } from "../../stores/prefsStore";
+import { useShortcutKeys, withKey } from "../../hooks/useShortcutKeys";
 
 /** Zoom out, a typed percent, zoom in, and fit. Sits at the right of the script bottom bar. */
 export function PdfZoomControls() {
+  useShortcutKeys(); // redraw when a key changes
   const viewerZoomPercent = usePrefsStore((s) => s.viewerZoomPercent);
   const setViewerZoomPercent = usePrefsStore((s) => s.setViewerZoomPercent);
   const [draft, setDraft] = useState(String(viewerZoomPercent));
@@ -72,7 +74,7 @@ export function PdfZoomControls() {
       <button
         type="button"
         className="script-iconbtn"
-        title="Fit page (Ctrl+0)"
+        title={withKey("Fit page", "zoomFit")}
         aria-pressed={viewerZoomPercent === 100}
         onClick={() => commands.zoomToFit()}
       >

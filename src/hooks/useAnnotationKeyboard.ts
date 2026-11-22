@@ -1,6 +1,5 @@
 import { useEffect } from "react";
-import { toolForKey, normalizeToolKey } from "../lib/toolKeybinds";
-import { toggleSnap } from "../commands";
+import { toolForKey } from "../lib/toolKeybinds";
 import { usePrefsStore } from "../stores/prefsStore";
 import { useSessionStore } from "../stores/sessionStore";
 
@@ -21,11 +20,7 @@ export function useAnnotationKeyboard(_pageNum: number) {
       }
 
       const tool = toolForKey(e.key, toolKeybinds);
-      if (tool && !e.ctrlKey && !e.metaKey && !e.altKey) setActiveTool(tool);
-      else if (!e.ctrlKey && !e.metaKey && !e.altKey && normalizeToolKey(e.key) === "s") {
-        e.preventDefault();
-        toggleSnap();
-      }
+      if (tool && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) setActiveTool(tool);
     };
 
     window.addEventListener("keydown", onKeyDown);

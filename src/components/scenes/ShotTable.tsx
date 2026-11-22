@@ -32,6 +32,7 @@ import type { Scene, Shot } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { TABLE_ZOOM_MAX, TABLE_ZOOM_MIN, usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
+import { keysFor, useShortcutKeys, withKey } from "../../hooks/useShortcutKeys";
 
 type Cell = { shotId: string; columnId: string };
 
@@ -46,6 +47,7 @@ const STATUS_ICON: Record<string, typeof Check> = { shot: Check, pickup: RotateC
 const PRIORITY_ICON: Record<string, typeof Check> = { must: Star, low: ArrowDown };
 
 export function ShotTable() {
+  useShortcutKeys(); // redraw when a key changes
   const project = useProjectStore((s) => s.project);
   const selection = useSessionStore((s) => s.selection);
   const collapsed = useSessionStore((s) => s.collapsedSceneIds);
@@ -116,7 +118,7 @@ export function ShotTable() {
   const columnOf = (id: string) => columns.find((c) => c.id === id);
   const showAll = () => commands.showAllHidden();
   const hideColumn = (column: TableColumn) => column.id !== "shot" && usePrefsStore.getState().setTableColumnHidden(column.id, true);
-  const SHOW_ALL: ContextMenuItem = { label: "Show everything hidden", shortcut: "Alt+H", onSelect: showAll };
+  const SHOW_ALL: ContextMenuItem = { label: "Show everything hidden", shortcut: keysFor("showAll"), onSelect: showAll };
 
   const cellMenu = (e: React.MouseEvent, shot: Shot, column: TableColumn) => {
     const cell = { shotId: shot.id, columnId: column.id };
@@ -140,8 +142,8 @@ export function ShotTable() {
       SHOW_ALL,
       "separator",
       { label: "Show on script", onSelect: () => commands.jumpToShot(shot.id) },
-      { label: "Hide shot on the script", shortcut: "Ctrl+H", onSelect: commands.hideSelectedShot },
-      { label: "Duplicate shot", shortcut: "Ctrl+D", onSelect: () => commands.duplicateSelection() },
+      { label: "Hide shot on the script", shortcut: keysFor("hideShot"), onSelect: commands.hideSelectedShot },
+      { label: "Duplicate shot", shortcut: keysFor("duplicate"), onSelect: () => commands.duplicateSelection() },
       { label: "Delete shot", danger: true, onSelect: () => commands.deleteSelection() },
     ]);
   };
@@ -221,10 +223,10 @@ export function ShotTable() {
       "separator",
       { label: "Go to scene on script", onSelect: () => void commands.jumpToScene(sceneId) },
       { label: "Hide scene rows", onSelect: () => session().hideTableRow(sceneId) },
-      { label: "Hide scene on the script", shortcut: "Ctrl+Shift+H", onSelect: commands.hideSelectedScene },
+      { label: "Hide scene on the script", shortcut: keysFor("hideScene"), onSelect: commands.hideSelectedScene },
       SHOW_ALL,
       "separator",
-      { label: "Duplicate scene", shortcut: "Ctrl+D", onSelect: () => commands.duplicateSelection() },
+      { label: "Duplicate scene", shortcut: keysFor("duplicate"), onSelect: () => commands.duplicateSelection() },
       { label: "Delete scene", danger: true, onSelect: () => commands.deleteSelection() },
     ]);
   };
@@ -639,8 +641,8 @@ export function ShotTable() {
           {hiddenCount > 0 && (
             <>
               {" · "}
-              <button type="button" className="table-foot-link" title="Alt+H" onClick={showAll}>
-                {hiddenCount} hidden · show all (Alt+H)
+              <button type="button" className="table-foot-link" title={withKey("Show everything hidden", "showAll")} onClick={showAll}>
+                {withKey(`${hiddenCount} hidden · show all`, "showAll")}
               </button>
             </>
           )}

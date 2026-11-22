@@ -452,3 +452,29 @@
 .set-about img {
   border-radius: 9px;
 }
+
+.set-file-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.set-file-result {
+  margin-top: 8px;
+  font-size: var(--font-size-sm);
+}
+
+.set-file-result p {
+  margin: 0 0 4px;
+}
+
+.set-file-result.is-error p:first-child {
+  color: var(--color-error);
+}
+
+.set-file-result ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}

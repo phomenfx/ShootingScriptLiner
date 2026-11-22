@@ -13,7 +13,7 @@ export type MenuEntry =
       hint?: string;
       onSelect: () => void;
     }
-  | { kind: "check"; label: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }
+  | { kind: "check"; label: string; checked: boolean; shortcut?: string; disabled?: boolean; onChange: (checked: boolean) => void }
   | { kind: "radio"; label: string; checked: boolean; shortcut?: string; onSelect: () => void }
   /** A row that opens its own list to the side. */
   | { kind: "sub"; label: string; disabled?: boolean; entries: MenuEntry[] };
@@ -72,6 +72,7 @@ function MenuEntries({ entries }: { entries: MenuEntry[] }) {
             >
               <span className="menu-mark">{entry.checked ? "✓" : ""}</span>
               <span className="menu-text">{entry.label}</span>
+              {entry.shortcut && <span className="menu-shortcut">{entry.shortcut}</span>}
             </Dropdown.CheckboxItem>
           );
         }

@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import * as commands from "../commands";
 import { isProjectUnsaved, useProjectStore } from "../stores/projectStore";
 import { useSessionStore } from "../stores/sessionStore";
+import { usePrefsStore } from "../stores/prefsStore";
+import { COMMAND_BY_ID, comboFromEvent, commandForCombo, currentBindings, hasCtrl, type CommandId } from "../lib/shortcuts";
 
 function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -11,74 +13,66 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
-/** Ctrl (or Cmd) shortcuts that work everywhere, even while typing. */
-const ALWAYS: Record<string, () => void> = {
-  s: () => void commands.saveZip(),
-  o: () => void commands.requestOpenProject(),
-  e: () => commands.requestExportLinedPdf(),
-  ",": () => useSessionStore.getState().setSettingsOpen(true),
-  f: () => commands.openFind(),
-  "=": commands.zoomIn,
-  "+": commands.zoomIn,
-  "-": commands.zoomOut,
-  "0": commands.zoomToFit,
-};
-
-/** Ctrl (or Cmd) shortcuts that yield to a text field's own editing. */
-const OUTSIDE_FIELDS: Record<string, (shift: boolean) => void> = {
-  z: (shift) => (shift ? commands.redo() : commands.undo()),
-  y: () => commands.redo(),
-  x: () => commands.cut(),
-  c: () => commands.copy(),
-  v: (shift) => (shift ? commands.pasteInPlace() : commands.paste()),
-  d: () => commands.duplicateSelection(),
-  l: () => commands.toggleLockSelection(),
-  h: (shift) => (shift ? commands.hideSelectedScene() : commands.hideSelectedShot()),
+/** What each command does. Its keys live in lib/shortcuts and can be changed in Settings. */
+const ACTIONS: Record<CommandId, () => void> = {
+  save: () => void commands.saveZip(),
+  open: () => void commands.requestOpenProject(),
+  exportPdf: () => commands.requestExportLinedPdf(),
+  settings: () => useSessionStore.getState().setSettingsOpen(true),
+  shortcuts: () => useSessionStore.getState().setSettingsOpen(true, "shortcuts"),
+  find: () => commands.openFind(),
+  undo: () => commands.undo(),
+  redo: () => commands.redo(),
+  cut: () => commands.cut(),
+  copy: () => commands.copy(),
+  paste: () => commands.paste(),
+  pasteInPlace: () => commands.pasteInPlace(),
+  duplicate: () => commands.duplicateSelection(),
+  lock: () => commands.toggleLockSelection(),
+  hideShot: () => commands.hideSelectedShot(),
+  hideScene: () => commands.hideSelectedScene(),
+  showAll: () => commands.showAllHidden(),
+  scenesView: () => commands.toggleScenesView(),
+  zoomIn: () => commands.zoomIn(),
+  zoomOut: () => commands.zoomOut(),
+  zoomFit: () => commands.zoomToFit(),
+  snap: () => commands.toggleSnap(),
 };
 
 /** App-wide shortcuts, and the warning when leaving with unsaved work. */
 export function useGlobalShortcuts() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const key = e.key.toLowerCase();
       const typing = isTyping(e.target);
+      const combo = comboFromEvent(e);
+      const prefs = usePrefsStore.getState();
+      const id = combo ? commandForCombo(currentBindings(prefs.toolKeybinds, prefs.shortcuts), combo) : null;
 
-      // Alt+H shows everything hidden: shots, scenes, and table rows and columns.
-      if (e.altKey && !e.ctrlKey && !e.metaKey && key === "h" && !typing) {
+      if (id && !id.startsWith("tool.")) {
+        const command = COMMAND_BY_ID[id as CommandId];
+        const ctrl = hasCtrl(combo!);
+        // In a text field only Ctrl keys of commands meant for that act; the rest are typing.
+        if (typing && !(command.typing && ctrl)) return;
+        // Keys without Ctrl or Alt wait while a dialog or menu is open.
+        const plain = !ctrl && !e.altKey;
+        if (plain && document.querySelector('[role="dialog"], [role="menu"]')) return;
+        // Paste with nothing copied inside the app: let the browser paste, so a copied picture arrives.
+        if (id === "paste" && !commands.hasAppClipboard()) return;
         e.preventDefault();
-        commands.showAllHidden();
+        ACTIONS[id as CommandId]();
         return;
       }
 
-      if (!(e.ctrlKey || e.metaKey)) {
-        if (typing || e.altKey) return;
-        if (key === "delete" || key === "backspace") {
-          if (commands.hasDeletableSelection()) {
-            e.preventDefault();
-            commands.deleteSelection();
-          }
-        } else if (e.key === "?" && !document.querySelector('[role="dialog"]')) {
+      // Keys that stay fixed.
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === "delete" || key === "backspace") {
+        if (commands.hasDeletableSelection()) {
           e.preventDefault();
-          useSessionStore.getState().setSettingsOpen(true, "shortcuts");
-        } else if (key === "escape" && !document.querySelector('[role="dialog"], [role="menu"]')) {
-          commands.deselect();
+          commands.deleteSelection();
         }
-        return;
-      }
-      if (e.altKey) return;
-
-      const always = ALWAYS[key];
-      if (always) {
-        e.preventDefault();
-        always();
-        return;
-      }
-      const outside = OUTSIDE_FIELDS[key];
-      // Ctrl+V with nothing copied inside the app: let the browser paste, so a copied picture arrives.
-      if (key === "v" && !e.shiftKey && !commands.hasAppClipboard()) return;
-      if (outside && !typing) {
-        e.preventDefault();
-        outside(e.shiftKey);
+      } else if (key === "escape" && !document.querySelector('[role="dialog"], [role="menu"]')) {
+        commands.deselect();
       }
     };
 

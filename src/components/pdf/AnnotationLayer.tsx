@@ -70,6 +70,7 @@ import {
   type LaidOutRun,
   type TextFrame,
 } from "../../lib/textBox";
+import { keysFor } from "../../hooks/useShortcutKeys";
 
 type Props = {
   pageNum: number;
@@ -748,8 +749,8 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     const id = note?.text.id ?? label?.line.id ?? hitId ?? segment?.line.id ?? shapeGestures.shapeAt(pu)?.id ?? null;
     const hasClip = !!useSessionStore.getState().clipboard?.length;
     const pasteItems: ContextMenuItem[] = [
-      { label: "Paste", shortcut: "Ctrl+V", disabled: !hasClip, onSelect: () => commands.paste(pageNum) },
-      { label: "Paste in place", shortcut: "Ctrl+Shift+V", disabled: !hasClip, onSelect: () => commands.paste(pageNum, true) },
+      { label: "Paste", shortcut: keysFor("paste"), disabled: !hasClip, onSelect: () => commands.paste(pageNum) },
+      { label: "Paste in place", shortcut: keysFor("pasteInPlace"), disabled: !hasClip, onSelect: () => commands.paste(pageNum, true) },
     ];
     if (!id) {
       useSessionStore.getState().clearSelection();
@@ -770,11 +771,11 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     const isLine = mark?.kind === "line";
     if (isLine && segment?.line.id === id && mark.points.length > 2) useSessionStore.getState().setLineSegment(id, segment.index);
     openContextMenu(e, [
-      { label: "Cut", shortcut: "Ctrl+X", onSelect: commands.cut },
-      { label: "Copy", shortcut: "Ctrl+C", onSelect: commands.copy },
+      { label: "Cut", shortcut: keysFor("cut"), onSelect: commands.cut },
+      { label: "Copy", shortcut: keysFor("copy"), onSelect: commands.copy },
       ...pasteItems,
-      { label: "Duplicate", shortcut: "Ctrl+D", onSelect: commands.duplicateSelection },
-      { label: mark?.locked ? "Unlock position" : "Lock in place", shortcut: "Ctrl+L", onSelect: commands.toggleLockSelection },
+      { label: "Duplicate", shortcut: keysFor("duplicate"), onSelect: commands.duplicateSelection },
+      { label: mark?.locked ? "Unlock position" : "Lock in place", shortcut: keysFor("lock"), onSelect: commands.toggleLockSelection },
       ...(mark && mark.kind !== "image" ? [{ label: "Set as default", onSelect: commands.setSelectionAsDefault }] : []),
       ...(isLine
         ? [
@@ -788,13 +789,13 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
             "separator" as const,
             { label: `Select shot ${linkedShot.label}`, onSelect: () => useSessionStore.getState().select("shot", linkedShot.id) },
             // The same as the shot's eye in the Scenes list: all its lines, notes and shapes hide.
-            { label: `Hide shot ${linkedShot.label}`, shortcut: "Ctrl+H", onSelect: commands.hideSelectedShot },
-            { label: `Hide scene ${linkedShot.sceneNumber}`, shortcut: "Ctrl+Shift+H", onSelect: commands.hideSelectedScene },
+            { label: `Hide shot ${linkedShot.label}`, shortcut: keysFor("hideShot"), onSelect: commands.hideSelectedShot },
+            { label: `Hide scene ${linkedShot.sceneNumber}`, shortcut: keysFor("hideScene"), onSelect: commands.hideSelectedScene },
             { label: `Go to start of scene ${linkedShot.sceneNumber}`, onSelect: () => void commands.jumpToScene(found!.scene.id) },
           ]
         : []),
       "separator",
-      { label: "Show everything hidden", shortcut: "Alt+H", onSelect: commands.showAllHidden },
+      { label: "Show everything hidden", shortcut: keysFor("showAll"), onSelect: commands.showAllHidden },
       { label: "Delete", shortcut: "Del", danger: true, onSelect: commands.deleteSelection },
     ]);
   };

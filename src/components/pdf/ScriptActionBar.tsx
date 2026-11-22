@@ -11,6 +11,7 @@ import { usePrefsStore } from "../../stores/prefsStore";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { Menu, type MenuEntry } from "../topbar/Menu";
+import { keysFor, useShortcutKeys, withKey } from "../../hooks/useShortcutKeys";
 
 type Props = {
   /** The selected marks (one or several). */
@@ -26,6 +27,7 @@ type Props = {
 
 /** Color, a menu with copy, paste and link to shot, then duplicate, rejoin, split, lock and delete beside the selected mark. */
 export function ScriptActionBar({ markIds, shotId, isLine, anchorLeft, anchorTop, pageWidth, pageHeight }: Props) {
+  useShortcutKeys(); // redraw when a key changes
   const project = useProjectStore((s) => s.project);
   const markId = markIds[0]!;
   const several = markIds.length > 1;
@@ -174,8 +176,8 @@ export function ScriptActionBar({ markIds, shotId, isLine, anchorLeft, anchorTop
         triggerClassName="script-iconbtn"
         triggerLabel="More: copy, paste, link to shot"
         entries={[
-          { label: "Copy", shortcut: "Ctrl+C", onSelect: () => commands.copy() },
-          { label: "Paste", shortcut: "Ctrl+V", disabled: !canPaste, hint: canPaste ? undefined : "Copy something first", onSelect: () => commands.paste() },
+          { label: "Copy", shortcut: keysFor("copy"), onSelect: () => commands.copy() },
+          { label: "Paste", shortcut: keysFor("paste"), disabled: !canPaste, hint: canPaste ? undefined : "Copy something first", onSelect: () => commands.paste() },
           { kind: "separator" },
           { kind: "sub", label: "Link to shot", entries },
         ]}
@@ -196,7 +198,7 @@ export function ScriptActionBar({ markIds, shotId, isLine, anchorLeft, anchorTop
       <button
         type="button"
         className={`script-iconbtn${allLocked ? " on" : ""}`}
-        title={allLocked ? "Locked in place (Ctrl+L to unlock)" : several ? "Lock all in place (Ctrl+L)" : "Lock in place (Ctrl+L)"}
+        title={allLocked ? withKey("Locked in place", "lock", (k) => `(${k} to unlock)`) : withKey(several ? "Lock all in place" : "Lock in place", "lock")}
         aria-pressed={allLocked}
         onClick={() => commands.toggleLockSelection()}
       >

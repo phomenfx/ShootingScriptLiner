@@ -1038,6 +1038,13 @@ export function newShotForLine(): string {
   return shot.id;
 }
 
+/** Alt+T: switches the Scenes panel between list and table, showing the panel if it was closed. */
+export function toggleScenesView(): void {
+  const session = useSessionStore.getState();
+  usePrefsStore.getState().setPanelCollapsed("scenes", false);
+  session.setScenesView(session.scenesView === "table" ? "list" : "table");
+}
+
 /** Alt+H: shows every hidden shot and scene, and every row and column hidden in the table. */
 export function showAllHidden(): void {
   const p = project();

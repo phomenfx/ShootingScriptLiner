@@ -8,6 +8,7 @@ import type { ScriptTool } from "../../types/annotations";
 import { TOOL_KEYBIND_LABELS } from "../../types/toolKeybinds";
 import { choiceLabel } from "../../model/registry";
 import { SHAPE_KINDS } from "../../lib/shapeGeometry";
+import { useShortcutKeys, withKey } from "../../hooks/useShortcutKeys";
 
 /** An icon for each shape the Shape tool can draw. */
 export const SHAPE_ICONS: Record<string, typeof MousePointer2> = {
@@ -36,6 +37,7 @@ const PATH_TOOLS: { id: ScriptTool; Icon: typeof MousePointer2 }[] = [
 
 /** Icon tools, matching the script card in the mockup. Image comes later. */
 export function ScriptToolbar() {
+  useShortcutKeys(); // redraw when a key changes
   const activeTool = useSessionStore((s) => s.activeTool);
   const setActiveTool = useSessionStore((s) => s.setActiveTool);
   const snapOn = useSessionStore((s) => s.snapEnabled);
@@ -118,7 +120,7 @@ export function ScriptToolbar() {
         type="button"
         className={snapOn ? "script-tool on" : "script-tool"}
         aria-pressed={snapOn}
-        title="Snap (S)"
+        title={withKey("Snap", "snap")}
         onClick={() => commands.toggleSnap()}
       >
         <Magnet {...ICON} />
@@ -126,7 +128,7 @@ export function ScriptToolbar() {
       <button
         type="button"
         className="script-tool"
-        title="Duplicate (Ctrl+D)"
+        title={withKey("Duplicate", "duplicate")}
         disabled={!canDuplicate}
         onClick={() => commands.duplicateSelection()}
       >

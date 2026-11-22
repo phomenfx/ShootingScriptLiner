@@ -8,6 +8,7 @@ import {
   ArrowDown,
   ArrowUp,
   BookOpen,
+  FileCog,
   FileText,
   Film,
   Gauge,
@@ -48,7 +49,8 @@ import {
   type UiScale,
 } from "../../types/appPreferences";
 import { PatternPicker } from "../properties/PatternPicker";
-import { ToolKeybindSettings } from "../ToolKeybindSettings";
+import { ShortcutSettings } from "../ShortcutSettings";
+import { SettingsFileControls } from "./SettingsFileControls";
 
 /* Endings the script can draw today. The newer ones join with the next step. */
 
@@ -71,26 +73,11 @@ const GESTURES: [string, string][] = [
 /** A white halo reads well on a script page. */
 const DEFAULT_OUTLINE: Outline = { color: "#FFFFFF", widthPt: 1.5 };
 
+/** Keys that can't be changed. */
 const FIXED_SHORTCUTS: [string, string][] = [
-  ["Save", "Ctrl+S"],
-  ["Settings", "Ctrl+,"],
-  ["Find on script", "Ctrl+F (Enter / Shift+Enter: next / previous)"],
-  ["This list of shortcuts", "?"],
-  ["Open", "Ctrl+O"],
-  ["Export lined PDF", "Ctrl+E"],
-  ["Undo", "Ctrl+Z"],
-  ["Redo", "Ctrl+Shift+Z"],
-  ["Cut / Copy / Paste", "Ctrl+X / C / V"],
-  ["Paste in place", "Ctrl+Shift+V"],
-  ["Duplicate", "Ctrl+D"],
-  ["Lock in place / unlock", "Ctrl+L"],
-  ["Hide shot (selected shot, or a selected line's shot)", "Ctrl+H"],
-  ["Hide scene", "Ctrl+Shift+H"],
-  ["Show everything hidden", "Alt+H"],
   ["Delete", "Del"],
   ["Deselect", "Esc"],
-  ["Zoom in / out / fit", "Ctrl+= / - / 0"],
-  ["Toggle snap", "S"],
+  ["Find: next / previous match", "Enter / Shift+Enter in the find bar"],
   ["Snap angle while drawing", "Hold Shift"],
 ];
 
@@ -1031,7 +1018,7 @@ export function SettingsDialog() {
       title: "Shortcuts",
       icon: <Keyboard {...icon} />,
       rows: [
-        { label: "Tool keys", stacked: true, control: <ToolKeybindSettings /> },
+        { label: "Keys", stacked: true, control: <ShortcutSettings /> },
         {
           label: "Mouse and drawing",
           stacked: true,
@@ -1059,6 +1046,20 @@ export function SettingsDialog() {
               ))}
             </dl>
           ),
+        },
+      ],
+    },
+    {
+      id: "settings-file",
+      group: "Preferences",
+      title: "Settings file",
+      icon: <FileCog {...icon} />,
+      rows: [
+        {
+          label: "Export or import",
+          hint: "Export saves this browser's settings as a file you can read and edit: every setting on its own line, with its choices in a note above it. Import reads one back; settings missing from the file stay as they are, and any that can't be used are listed. Project settings stay in the project file.",
+          stacked: true,
+          control: <SettingsFileControls />,
         },
       ],
     },

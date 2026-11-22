@@ -23,6 +23,7 @@ import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { SceneBlock, ShotRow } from "./rows";
 import { ShotTable } from "./ShotTable";
+import { keysFor, useShortcutKeys, withKey } from "../../hooks/useShortcutKeys";
 
 /** One deliberate action is one undo step, however quickly the next one follows. */
 function step(edit: edits.Edit) {
@@ -38,12 +39,13 @@ function plural(count: number, word: string): string {
 /** The Scenes panel in list mode: scenes and their shots, editable in place. */
 /** List / Table switch in the Scenes panel header. */
 export function ScenesViewSwitch() {
+  useShortcutKeys(); // redraw when a key changes
   const view = useSessionStore((s) => s.scenesView);
   const setView = useSessionStore((s) => s.setScenesView);
   return (
     <div className="view-switch" role="tablist" aria-label="Scenes view">
       {(["list", "table"] as const).map((v) => (
-        <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? "on" : undefined} onClick={() => setView(v)}>
+        <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? "on" : undefined} title={withKey(`${v === "list" ? "List" : "Table"} view`, "scenesView", (k) => `(${k} switches)`)} onClick={() => setView(v)}>
           {v === "list" ? <List size={15} strokeWidth={1.75} /> : <Table2 size={15} strokeWidth={1.75} />}
           {v === "list" ? "List" : "Table"}
         </button>
@@ -191,17 +193,17 @@ export function ScenePanel() {
     const hasClip = !!session().outlineClipboard;
     const visible = shotId ? (edits.findShot(project, shotId)?.shot.visible ?? true) : (project.scenes.find((sc) => sc.id === sceneId)?.visible ?? true);
     openContextMenu(e, [
-      { label: "Cut", shortcut: "Ctrl+X", onSelect: commands.cut },
-      { label: "Copy", shortcut: "Ctrl+C", onSelect: commands.copy },
-      { label: "Paste", shortcut: "Ctrl+V", disabled: !hasClip, onSelect: () => commands.paste() },
-      { label: `Duplicate ${what}`, shortcut: "Ctrl+D", onSelect: commands.duplicateSelection },
+      { label: "Cut", shortcut: keysFor("cut"), onSelect: commands.cut },
+      { label: "Copy", shortcut: keysFor("copy"), onSelect: commands.copy },
+      { label: "Paste", shortcut: keysFor("paste"), disabled: !hasClip, onSelect: () => commands.paste() },
+      { label: `Duplicate ${what}`, shortcut: keysFor("duplicate"), onSelect: commands.duplicateSelection },
       "separator",
       shotId
         ? { label: "Show on script", onSelect: () => void commands.jumpToShot(shotId) }
         : { label: "Go to scene on script", onSelect: () => void commands.jumpToScene(sceneId!) },
       {
         label: visible ? `Hide ${what} on the script` : `Show ${what} on the script`,
-        shortcut: visible ? (shotId ? "Ctrl+H" : "Ctrl+Shift+H") : undefined,
+        shortcut: visible ? keysFor(shotId ? "hideShot" : "hideScene") : undefined,
         onSelect: () =>
           step(
             shotId

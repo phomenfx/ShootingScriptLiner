@@ -5,6 +5,7 @@ import * as edits from "../../model/edits";
 import { listScenes } from "../../model/shotList";
 import type { Project } from "../../model/types";
 import { Field, Footer, FooterButton, Group, Select } from "./parts";
+import { keysFor, useShortcutKeys } from "../../hooks/useShortcutKeys";
 
 const NAMES: Record<string, [string, string]> = {
   line: ["line", "lines"],
@@ -15,6 +16,7 @@ const NAMES: Record<string, [string, string]> = {
 
 /** Several marks selected: a count, a shared shot link, and actions for all of them. */
 export function MultiMarkInspector({ project, ids }: { project: Project; ids: string[] }) {
+  useShortcutKeys(); // redraw when a key changes
   const marks = ids.map((id) => edits.findMark(project, id)).filter((m): m is NonNullable<typeof m> => !!m);
   const counts = new Map<string, number>();
   for (const mark of marks) counts.set(mark.kind, (counts.get(mark.kind) ?? 0) + 1);
@@ -53,7 +55,7 @@ export function MultiMarkInspector({ project, ids }: { project: Project; ids: st
             )}
           </div>
           <Field label="Hide" wide>
-            <span className="pf-none">Ctrl+H hides the shots of every selected mark.</span>
+            <span className="pf-none">{keysFor("hideShot") || "Hide shot, in the right-click menu,"} hides the shots of every selected mark.</span>
           </Field>
         </Group>
       </div>
