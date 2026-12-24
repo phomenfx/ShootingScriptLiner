@@ -21,6 +21,7 @@ import type { Scene, Shot } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
+import { KeepPlace } from "./KeepPlace";
 import { SceneBlock, ShotRow } from "./rows";
 import { ShotTable } from "./ShotTable";
 import { keysFor, useShortcutKeys, withKey } from "../../hooks/useShortcutKeys";
@@ -41,11 +42,10 @@ function plural(count: number, word: string): string {
 export function ScenesViewSwitch() {
   useShortcutKeys(); // redraw when a key changes
   const view = useSessionStore((s) => s.scenesView);
-  const setView = useSessionStore((s) => s.setScenesView);
   return (
     <div className="view-switch" role="tablist" aria-label="Scenes view">
       {(["list", "table"] as const).map((v) => (
-        <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? "on" : undefined} title={withKey(`${v === "list" ? "List" : "Table"} view`, "scenesView", (k) => `(${k} switches)`)} onClick={() => setView(v)}>
+        <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? "on" : undefined} title={withKey(`${v === "list" ? "List" : "Table"} view`, "scenesView", (k) => `(${k} switches)`)} onClick={() => commands.showScenesView(v)}>
           {v === "list" ? <List size={15} strokeWidth={1.75} /> : <Table2 size={15} strokeWidth={1.75} />}
           {v === "list" ? "List" : "Table"}
         </button>
@@ -62,6 +62,7 @@ export function ScenePanel() {
   const session = useSessionStore.getState;
   const [search, setSearch] = useState("");
   const [dragLabel, setDragLabel] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const listed = useMemo(() => listScenes(project, search), [project, search]);
   const searching = search.trim() !== "";
@@ -265,7 +266,7 @@ export function ScenePanel() {
         </button>
       </div>
 
-      <div className="scene-list" role="grid" aria-label="Scenes and shots" onContextMenu={rowMenu}>
+      <div ref={listRef} className="scene-list" role="grid" aria-label="Scenes and shots" onContextMenu={rowMenu}>
         {project.scenes.length === 0 && (
           <div className="scene-list-empty">
             <p>No scenes yet. Add a scene, then add its shots.</p>
@@ -352,6 +353,7 @@ export function ScenePanel() {
           <DragOverlay dropAnimation={null}>{dragLabel && <div className="drag-chip">{dragLabel}</div>}</DragOverlay>
         </DndContext>
       </div>
+      <KeepPlace box={listRef} selectedId={highlightedShotId ?? (selection?.kind === "scene" ? selectedId : undefined)} />
     </div>
   );
 }

@@ -50,11 +50,11 @@ export function AppShell({ topBar, notices, properties, script, scenes, scenesAc
   // The shot list table needs the Scenes panel, so it is the open one.
   const openOne = table ? "scenes" : compactPanel;
   // Mid-size windows: picking a mark on the script brings its Properties into view.
-  // (Picking shots in the Scenes list keeps the list open.)
+  // (Picking shots in the Scenes list keeps the list open, and so does coming back from the table.)
   const selectionKey = useSessionStore((s) => (s.selection?.kind === "mark" ? s.selection.ids.join(",") : ""));
   useEffect(() => {
     if (mode === "compact" && selectionKey && !table) setCompactPanel("properties");
-  }, [selectionKey, mode, table, setCompactPanel]);
+  }, [selectionKey, mode, setCompactPanel]); // eslint-disable-line react-hooks/exhaustive-deps
   const isCollapsed = (panel: SidePanel) => (mode === "wide" ? panels.collapsed[panel] : openOne !== panel);
   const toggle = (panel: SidePanel) => {
     if (mode === "wide") setPanelCollapsed(panel, !panels.collapsed[panel]);

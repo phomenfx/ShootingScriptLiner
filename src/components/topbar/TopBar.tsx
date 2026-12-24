@@ -120,11 +120,7 @@ export function TopBar() {
       label: "Shot list table",
       checked: scenesView === "table",
       shortcut: keysFor("scenesView"),
-      onChange: (on) => {
-        // The table lives in the Scenes panel, so show the panel too.
-        if (on) prefs.setPanelCollapsed("scenes", false);
-        useSessionStore.getState().setScenesView(on ? "table" : "list");
-      },
+      onChange: (on) => commands.showScenesView(on ? "table" : "list"),
     },
     { kind: "check", label: "Swap side panels", checked: prefs.panels.swapSides, onChange: prefs.setSwapSides },
     SEPARATOR,

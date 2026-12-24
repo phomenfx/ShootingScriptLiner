@@ -32,6 +32,7 @@ import type { Scene, Shot } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { TABLE_ZOOM_MAX, TABLE_ZOOM_MIN, usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
+import { KeepPlace } from "./KeepPlace";
 import { keysFor, useShortcutKeys, withKey } from "../../hooks/useShortcutKeys";
 
 type Cell = { shotId: string; columnId: string };
@@ -404,7 +405,7 @@ export function ShotTable() {
   };
 
   const shotRow = (scene: Scene, shot: Shot) => (
-    <tr key={shot.id} className={`table-shot${shot.id === selectedShotId ? " selected" : ""}${shot.status === "cut" ? " is-cut" : ""}`}>
+    <tr key={shot.id} data-shot-id={shot.id} className={`table-shot${shot.id === selectedShotId ? " selected" : ""}${shot.status === "cut" ? " is-cut" : ""}`}>
       {columns.map((column) => (
         <TableCell
           key={column.id}
@@ -604,7 +605,7 @@ export function ShotTable() {
               const minutes = scene.shots.reduce((n, s) => n + (s.estimatedMinutes ?? 0), 0);
               const Fold = folded ? ChevronRight : ChevronDown;
               return [
-                <tr key={scene.id} onContextMenu={(e) => sceneMenu(e, scene.id)} className={`table-scene${selection?.kind === "scene" && selection.ids[0] === scene.id ? " selected" : ""}`}>
+                <tr key={scene.id} data-scene-id={scene.id} onContextMenu={(e) => sceneMenu(e, scene.id)} className={`table-scene${selection?.kind === "scene" && selection.ids[0] === scene.id ? " selected" : ""}`}>
                   <th className="pin" scope="row">
                     <button type="button" className="table-fold" aria-label={folded ? `Expand scene ${sceneNumber(project, sceneIndex)}` : `Collapse scene ${sceneNumber(project, sceneIndex)}`} onClick={() => session().setSceneCollapsed(scene.id, !folded)}>
                       <Fold size={13} strokeWidth={1.75} />
@@ -633,6 +634,7 @@ export function ShotTable() {
         </table>
         {project.scenes.length === 0 && <p className="scene-list-empty">No scenes yet. Add a scene, then add its shots.</p>}
       </div>
+      <KeepPlace box={gridRef} selectedId={selectedShotId ?? (selection?.kind === "scene" ? selection.ids[0] : undefined)} />
 
       <div className="shot-table-foot">
         <span>
