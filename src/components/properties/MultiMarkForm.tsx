@@ -1,4 +1,16 @@
-import { X } from "lucide-react";
+import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignHorizontalSpaceBetween,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalSpaceBetween,
+  BringToFront,
+  SendToBack,
+  X,
+} from "lucide-react";
 import * as commands from "../../commands";
 import { shotName } from "../../model/captions";
 import * as edits from "../../model/edits";
@@ -13,6 +25,19 @@ const NAMES: Record<string, [string, string]> = {
   shape: ["shape", "shapes"],
   image: ["image", "images"],
 };
+
+const ARRANGE = [
+  { title: "Align left edges", Icon: AlignStartVertical, run: () => commands.alignSelection("left") },
+  { title: "Align centers", Icon: AlignCenterVertical, run: () => commands.alignSelection("center") },
+  { title: "Align right edges", Icon: AlignEndVertical, run: () => commands.alignSelection("right") },
+  { title: "Align tops", Icon: AlignStartHorizontal, run: () => commands.alignSelection("top") },
+  { title: "Align middles", Icon: AlignCenterHorizontal, run: () => commands.alignSelection("middle") },
+  { title: "Align bottoms", Icon: AlignEndHorizontal, run: () => commands.alignSelection("bottom") },
+  { title: "Space evenly across", Icon: AlignHorizontalSpaceBetween, run: () => commands.distributeSelection("x"), least: 3 },
+  { title: "Space evenly down", Icon: AlignVerticalSpaceBetween, run: () => commands.distributeSelection("y"), least: 3 },
+  { title: "Bring to front", Icon: BringToFront, run: () => commands.restackSelection("front") },
+  { title: "Send to back", Icon: SendToBack, run: () => commands.restackSelection("back") },
+];
 
 /** Several marks selected: a count, a shared shot link, and actions for all of them. */
 export function MultiMarkInspector({ project, ids }: { project: Project; ids: string[] }) {
@@ -40,6 +65,23 @@ export function MultiMarkInspector({ project, ids }: { project: Project; ids: st
         <p className="pf-empty">
           {marks.length} marks selected: {summary}. Drag any of them to move them together; the color bar recolors them all.
         </p>
+        <Group name="multi-arrange" title="Arrange">
+          <div className="pf-wide pf-arrange">
+            {ARRANGE.map(({ title, Icon, run, least = 2 }) => (
+              <button
+                key={title}
+                type="button"
+                className="pf-icon-btn"
+                title={marks.length < least ? `${title} (needs ${least} marks)` : title}
+                aria-label={title}
+                disabled={marks.length < least}
+                onClick={run}
+              >
+                <Icon size={15} strokeWidth={1.75} />
+              </button>
+            ))}
+          </div>
+        </Group>
         <Group name="multi-link" title="Link">
           <div className="pf-wide pf-link">
             <Select

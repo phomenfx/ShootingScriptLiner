@@ -43,7 +43,8 @@ import { endingGeometry, shaftEnds } from "./geometry";
 import { legacyEnding } from "../legacy/legacyView";
 import { polylineStrands, segmentStrands, smoothSpan, trimPolyline, type StrokeStrand } from "./strokeGeometry";
 import { segmentLook } from "../model/segments";
-import type { LineMark, Project as V2Project, ShapeMark } from "../model/types";
+import type { LineMark, Mark, Project as V2Project, ShapeMark } from "../model/types";
+import { levelOf, levelsIn, stackOrder } from "../model/stacking";
 import { assetBlob } from "./assetStore";
 import { DEFAULT_PDF_OPTIONS, markPrints, pagesToKeep, type PdfExportOptions } from "../model/pdfOptions";
 import { isShapeShown, outlineStrands, shapeColor, shapeFill, shapeHalo, shapeHasStroke, shapeOutline, stampScalePercent, stampTip } from "./shapeGeometry";
@@ -206,10 +207,21 @@ export async function buildLinedPdfBytes(
     const ph = page.getHeight();
     const pageNum = i + 1;
 
-    // Images go under everything else, then shapes, then lines and notes, as on screen.
+    // Back to front, as on screen: on each level, images, then shapes, lines and notes. Highlights go under them all.
+    const onPage = (source?.marks ?? []).filter((mark) => mark.page === pageNum);
+    const isHighlight = (mark: Mark) => mark.kind === "shape" && mark.shape === "highlight";
+    const drawShapes = (shapes: Mark[]) => {
+      for (const mark of shapes) {
+        if (source && mark.kind === "shape" && isShapeShown(source, mark) && markPrints(source, mark, options)) drawShape(page, ph, source, mark);
+      }
+    };
+    const levels = levelsIn(onPage.filter((mark) => !isHighlight(mark)));
+    for (const level of levels) {
+    const here = (id: string) => levelOf(v2ById.get(id)) === level;
+
     if (source && options.include.shapes) {
       for (const mark of source.marks) {
-        if (mark.kind !== "image" || mark.page !== pageNum) continue;
+        if (mark.kind !== "image" || mark.page !== pageNum || levelOf(mark) !== level) continue;
         const asset = source.assets.find((a) => a.id === mark.assetId);
         const embedded = asset ? await embedAsset(asset.id, asset.type) : null;
         if (!asset || !embedded) continue;
@@ -218,19 +230,15 @@ export async function buildLinedPdfBytes(
       }
     }
 
-    // Shapes go under lines and notes, as on screen.
-    if (source) {
-      for (const mark of source.marks) {
-        if (mark.kind === "shape" && mark.page === pageNum && isShapeShown(source, mark) && markPrints(source, mark, options)) drawShape(page, ph, source, mark);
-      }
-    }
+    if (level === levels[0]) drawShapes(stackOrder(onPage.filter(isHighlight)));
+    drawShapes(onPage.filter((mark) => !isHighlight(mark) && levelOf(mark) === level));
 
     // Hidden shots and scenes stay out of the PDF, as they are off the page on screen.
     const lines = project.annotations.filter(
-      (a) => isLineAnnotation(a) && a.page === pageNum && isAnnotationVisible(project, a) && prints(a.id, lineOptions)
+      (a) => isLineAnnotation(a) && a.page === pageNum && isAnnotationVisible(project, a) && here(a.id) && prints(a.id, lineOptions)
     );
     const texts = project.annotations.filter(
-      (a) => isTextAnnotation(a) && a.page === pageNum && isTextShown(project, a) && prints(a.id)
+      (a) => isTextAnnotation(a) && a.page === pageNum && isTextShown(project, a) && here(a.id) && prints(a.id)
     );
 
     for (const line of lines) {
@@ -398,6 +406,7 @@ export async function buildLinedPdfBytes(
         false,
         noteOutline(t.id)
       );
+    }
     }
   }
 

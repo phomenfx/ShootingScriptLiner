@@ -9,6 +9,7 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { UI_SCALES, type ColorTheme } from "../../types/appPreferences";
 import { Menu, type MenuEntry } from "./Menu";
 import { ProjectName } from "./ProjectName";
+import { arrangeLists } from "../arrangeMenu";
 import { keysFor, withKey } from "../../hooks/useShortcutKeys";
 
 const NOT_YET = "Not built yet";
@@ -28,6 +29,8 @@ export function TopBar() {
   const scenesView = useSessionStore((s) => s.scenesView);
   const hasClipboard = useSessionStore((s) => !!s.clipboard?.length || !!s.outlineClipboard);
   const hasCopyable = useSessionStore((s) => !!s.selection?.ids.length);
+  const markCount = useSessionStore((s) => (s.selection?.kind === "mark" ? s.selection.ids.length : 0));
+  const hasGuides = useProjectStore((s) => !!s.project.guides?.length);
   const openSettings = useSessionStore((s) => s.setSettingsOpen);
   const prefs = usePrefsStore();
   const firstPageAlone = useProjectStore((s) => s.project.settings.drawing.firstPageAlone);
@@ -74,6 +77,8 @@ export function TopBar() {
     { label: "Paste in place", shortcut: keysFor("pasteInPlace"), disabled: !hasClipboard, onSelect: commands.pasteInPlace },
     { label: "Duplicate", shortcut: keysFor("duplicate"), disabled: !hasCopyable, onSelect: commands.duplicateSelection },
     { label: "Delete", shortcut: "Del", disabled: !hasCopyable, onSelect: commands.deleteSelection },
+    SEPARATOR,
+    ...arrangeLists(markCount).map(({ label, items }): MenuEntry => ({ kind: "sub", label, disabled: markCount === 0, entries: items })),
     SEPARATOR,
     { label: "Select all on page", shortcut: "Ctrl+A", disabled: true, hint: NOT_YET, onSelect: () => {} },
     { label: "Deselect", shortcut: "Esc", disabled: !hasSelection, onSelect: commands.deselect },
@@ -122,6 +127,9 @@ export function TopBar() {
       shortcut: keysFor("scenesView"),
       onChange: (on) => commands.showScenesView(on ? "table" : "list"),
     },
+    { kind: "check", label: "Alignment guides", checked: prefs.alignmentGuides, shortcut: keysFor("guides"), onChange: prefs.setAlignmentGuides },
+    { kind: "check", label: "Rulers and guide lines", checked: prefs.rulers, shortcut: keysFor("rulers"), onChange: prefs.setRulers },
+    { label: "Clear guide lines", disabled: !hasGuides, onSelect: commands.clearGuides },
     { kind: "check", label: "Swap side panels", checked: prefs.panels.swapSides, onChange: prefs.setSwapSides },
     SEPARATOR,
     { kind: "label", label: "Theme" },

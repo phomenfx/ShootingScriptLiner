@@ -37,7 +37,23 @@ const ACTIONS: Record<CommandId, () => void> = {
   zoomOut: () => commands.zoomOut(),
   zoomFit: () => commands.zoomToFit(),
   snap: () => commands.toggleSnap(),
+  bringToFront: () => commands.restackSelection("front"),
+  sendToBack: () => commands.restackSelection("back"),
+  guides: () => usePrefsStore.getState().setAlignmentGuides(!usePrefsStore.getState().alignmentGuides),
+  rulers: () => usePrefsStore.getState().setRulers(!usePrefsStore.getState().rulers),
 };
+
+/** Arrow keys move the selected marks, unless something else on screen wants them. */
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+function nudges(e: KeyboardEvent): boolean {
+  const by = ARROWS[e.key];
+  if (!by || e.defaultPrevented) return false;
+  if ((e.target as Element | null)?.closest?.('[role="grid"], [role="separator"], [role="slider"], [role="radiogroup"], [role="tablist"]')) return false;
+  if (document.querySelector('[role="dialog"], [role="menu"]')) return false;
+  const step = e.shiftKey ? 10 : 1;
+  return commands.nudgeSelection(by[0] * step, by[1] * step);
+}
 
 /** App-wide shortcuts, and the warning when leaving with unsaved work. */
 export function useGlobalShortcuts() {
@@ -65,6 +81,10 @@ export function useGlobalShortcuts() {
 
       // Keys that stay fixed.
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (nudges(e)) {
+        e.preventDefault();
+        return;
+      }
       const key = e.key.toLowerCase();
       if (key === "delete" || key === "backspace") {
         if (commands.hasDeletableSelection()) {

@@ -26,6 +26,7 @@ import { PdfScrollView } from "./PdfScrollView";
 import { PdfSingleView } from "./PdfSingleView";
 import { PdfSpreadView } from "./PdfSpreadView";
 import { PdfZoomControls } from "./PdfZoomControls";
+import { Rulers } from "./Rulers";
 import { ScriptToolbar } from "./ScriptToolbar";
 
 type Props = {
@@ -36,6 +37,8 @@ export function PdfViewer({ file }: Props) {
   const viewerRef = useRef<HTMLDivElement>(null);
   useTouchGestures(viewerRef);
   const [dropping, setDropping] = useState(false);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const rulers = usePrefsStore((s) => s.rulers);
   const canvasWrapRef = useRef<HTMLDivElement>(null);
   const viewerPage = useSessionStore((s) => s.viewerPage);
   const activePage = useSessionStore((s) => s.activePage);
@@ -204,7 +207,9 @@ export function PdfViewer({ file }: Props) {
           </div>
         </div>
       )}
-      {pdf && layoutMode === "single" && (
+      {pdf && (
+      <div className={rulers ? "pdf-stage pdf-stage--rulers" : "pdf-stage"} ref={stageRef}>
+      {layoutMode === "single" && (
         <PdfSingleView
           pdf={pdf}
           pageNum={viewerPage}
@@ -214,7 +219,7 @@ export function PdfViewer({ file }: Props) {
           wrapRef={canvasWrapRef}
         />
       )}
-      {pdf && layoutMode === "scroll" && (
+      {layoutMode === "scroll" && (
         <PdfScrollView
           pdf={pdf}
           pageCount={pageCount}
@@ -226,7 +231,7 @@ export function PdfViewer({ file }: Props) {
           wrapRef={canvasWrapRef}
         />
       )}
-      {pdf && layoutMode === "spread" && (
+      {layoutMode === "spread" && (
         <PdfSpreadView
           pdf={pdf}
           pageCount={pageCount}
@@ -237,6 +242,9 @@ export function PdfViewer({ file }: Props) {
           wrapRef={canvasWrapRef}
           spread={spread}
         />
+      )}
+      {rulers && <Rulers stageRef={stageRef} page={shownPage} />}
+      </div>
       )}
       <div className="script-bottombar">
         <Menu

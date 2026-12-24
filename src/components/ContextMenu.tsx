@@ -3,11 +3,14 @@
  * with the pointer event and its items; the host draws the menu at the pointer.
  */
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
+import { ChevronRight } from "lucide-react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { create } from "zustand";
 
 export type ContextMenuItem =
   | { label: string; shortcut?: string; disabled?: boolean; danger?: boolean; onSelect: () => void }
+  /** A row that opens its own list to the side. */
+  | { label: string; sub: ContextMenuItem[] }
   | "separator";
 
 type MenuState = { at: { x: number; y: number } | null; items: ContextMenuItem[] };
@@ -21,6 +24,31 @@ export function openContextMenu(e: ReactMouseEvent | MouseEvent, items: ContextM
   useMenu.setState({ at: { x: e.clientX, y: e.clientY }, items });
 }
 
+function Rows({ items }: { items: ContextMenuItem[] }) {
+  return items.map((item, index) =>
+    item === "separator" ? (
+      <Dropdown.Separator key={index} className="menu-separator" />
+    ) : "sub" in item ? (
+      <Dropdown.Sub key={index}>
+        <Dropdown.SubTrigger className="menu-item">
+          <span className="menu-text">{item.label}</span>
+          <ChevronRight className="menu-shortcut" size={13} strokeWidth={1.75} aria-hidden="true" />
+        </Dropdown.SubTrigger>
+        <Dropdown.Portal>
+          <Dropdown.SubContent className="menu menu-sub" sideOffset={2} alignOffset={-4}>
+            <Rows items={item.sub} />
+          </Dropdown.SubContent>
+        </Dropdown.Portal>
+      </Dropdown.Sub>
+    ) : (
+      <Dropdown.Item key={index} className={item.danger ? "menu-item menu-item-danger" : "menu-item"} disabled={item.disabled} onSelect={item.onSelect}>
+        <span className="menu-text">{item.label}</span>
+        {item.shortcut && <span className="menu-shortcut">{item.shortcut}</span>}
+      </Dropdown.Item>
+    )
+  );
+}
+
 export function ContextMenuHost() {
   const at = useMenu((s) => s.at);
   const items = useMenu((s) => s.items);
@@ -32,21 +60,7 @@ export function ContextMenuHost() {
       </Dropdown.Trigger>
       <Dropdown.Portal>
         <Dropdown.Content className="menu context-menu" align="start" side="bottom" sideOffset={2} collisionPadding={8}>
-          {items.map((item, index) =>
-            item === "separator" ? (
-              <Dropdown.Separator key={index} className="menu-separator" />
-            ) : (
-              <Dropdown.Item
-                key={index}
-                className={item.danger ? "menu-item menu-item-danger" : "menu-item"}
-                disabled={item.disabled}
-                onSelect={item.onSelect}
-              >
-                <span className="menu-text">{item.label}</span>
-                {item.shortcut && <span className="menu-shortcut">{item.shortcut}</span>}
-              </Dropdown.Item>
-            )
-          )}
+          <Rows items={items} />
         </Dropdown.Content>
       </Dropdown.Portal>
     </Dropdown.Root>

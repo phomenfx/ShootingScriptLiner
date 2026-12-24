@@ -627,3 +627,111 @@
 .pdf-spread-wrap {
   touch-action: pan-y;
 }
+
+/* The script area, with room for the rulers when they show. */
+.pdf-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.pdf-stage--rulers {
+  padding: 18px 0 0 18px;
+}
+.ruler {
+  position: absolute;
+  overflow: hidden;
+  background: var(--color-card);
+  touch-action: none;
+  user-select: none;
+}
+.ruler svg {
+  display: block;
+  pointer-events: none;
+}
+.ruler line {
+  stroke: var(--color-text-muted);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.ruler text {
+  fill: var(--color-text-muted);
+  font-size: 9px;
+}
+.ruler-top {
+  left: 18px;
+  right: 0;
+  top: 0;
+  height: 18px;
+  border-bottom: 1px solid var(--color-border);
+  cursor: row-resize;
+}
+.ruler-left {
+  top: 18px;
+  bottom: 0;
+  left: 0;
+  width: 18px;
+  border-right: 1px solid var(--color-border);
+  cursor: col-resize;
+}
+.ruler-corner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  font-size: 9px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  color: var(--color-text-muted);
+  background: var(--color-card);
+}
+.ruler-corner:hover {
+  color: var(--color-text);
+}
+/* The stretch of ruler beside the paper; past its edges the ruler is darker. */
+.ruler-paper {
+  fill: var(--color-text);
+  fill-opacity: 0.08;
+}
+.ruler-drag {
+  position: absolute;
+  background: #00a7b5;
+  pointer-events: none;
+  z-index: 3;
+}
+.ruler-drag-x {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.ruler-drag-y {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+/* Guide lines dragged out of the rulers, and the ones that appear while dragging. */
+.ruler-guide-line {
+  stroke: #00a7b5;
+  stroke-width: 1;
+  pointer-events: none;
+}
+.ruler-guide-grab {
+  stroke: transparent;
+  stroke-width: 9;
+}
+.tool-select .ruler-guide-x {
+  cursor: col-resize;
+}
+.tool-select .ruler-guide-y {
+  cursor: row-resize;
+}
+.align-guides line {
+  stroke: #ff3ea5;
+  stroke-width: 1;
+}

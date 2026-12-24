@@ -99,6 +99,7 @@ export function PdfPageStack({
       style={{ width: size.width || undefined, height: size.height || undefined }}
       onPointerDown={() => onFocus()}
       role="group"
+      data-page={pageNum}
       aria-label={`Page ${pageNum}`}
       aria-current={isActive ? "true" : undefined}
     >

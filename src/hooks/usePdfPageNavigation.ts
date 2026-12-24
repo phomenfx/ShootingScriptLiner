@@ -1,3 +1,4 @@
+import * as commands from "../commands";
 import { type RefObject, useEffect, useRef } from "react";
 import {
   anchorPageAfterSpreadDelta,
@@ -100,7 +101,9 @@ export function usePdfPageNavigation({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (isEditableTarget(e.target)) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      // With a mark selected on the page in view, arrows move it instead.
+      if (e.key.startsWith("Arrow") && commands.selectionInView()) return;
 
       if (e.key === "PageDown" || e.key === "ArrowRight") {
         e.preventDefault();

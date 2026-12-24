@@ -17,6 +17,7 @@ export function serializeProject(project: Project, now: Date = new Date()): stri
     scenes: project.scenes,
     marks: project.marks,
     assets: project.assets,
+    ...(project.guides?.length ? { guides: project.guides } : {}),
     ...(project.unplacedV1Marks?.length ? { unplacedV1Marks: project.unplacedV1Marks } : {}),
     ...(project.view ? { view: project.view } : {}),
   };

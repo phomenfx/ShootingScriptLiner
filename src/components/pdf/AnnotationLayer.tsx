@@ -1,6 +1,10 @@
-import { shapeOutline } from "../../lib/shapeGeometry";
+import { markBounds } from "../../lib/markBounds";
+import { shiftBox, unionBox, type Box } from "../../model/arrange";
+import { levelOf, levelsIn } from "../../model/stacking";
+import { arrangeLists } from "../arrangeMenu";
+import { pointBox, useAlignGuides } from "./useAlignGuides";
 import { touchScale } from "../../lib/touch";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   annotationsForPage,
   cloneLine,
@@ -53,7 +57,7 @@ import { lineAngleRad, renderLineCap } from "../../lib/lineCaps";
 import { labelDragPatch } from "../../gestures/labelDrag";
 import { useShapeGestures } from "./useShapeGestures";
 import * as edits from "../../model/edits";
-import type { Mark } from "../../model/types";
+import type { GuideLine, Mark } from "../../model/types";
 import { openContextMenu, type ContextMenuItem } from "../ContextMenu";
 import { clonedLinePoints, closestOnLine, dragLinePoints, drawPreviewEnd, finishDrawEnd, type LineHandle } from "../../gestures/lineDrag";
 import { noteMovePatch, noteResizePatch } from "../../gestures/noteDrag";
@@ -152,6 +156,8 @@ function pickImageFile(): Promise<File | null> {
 
 const NO_IDS: string[] = [];
 
+const arrangeItems = (count: number): ContextMenuItem[] => arrangeLists(count).map(({ label, items }) => ({ label, sub: items }));
+
 export function AnnotationLayer({ pageNum, width, height }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const v2Project = useProjectStore((s) => s.project);
@@ -177,11 +183,18 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
   const setActivePage = useSessionStore((s) => s.setActivePage);
   const linkedShotId = useSessionStore((s) => (s.selection?.kind === "shot" ? s.selection.ids[0] : undefined));
   const lineSegment = useSessionStore((s) => s.lineSegment);
-  const shapeGestures = useShapeGestures({ pageNum, width, selectedId, selectedIds, snapDegrees });
+  const ptPerPx = (v2Project.script?.pages[pageNum - 1]?.widthPt ?? 612) / Math.max(1, width);
+  const guides = useAlignGuides(pageNum, 1 / ptPerPx);
+  const shapeGestures = useShapeGestures({ pageNum, width, selectedId, selectedIds, snapDegrees, guides });
+
+  /* ---------- guide lines from the rulers ---------- */
+  const showRulers = usePrefsStore((s) => s.rulers);
+  const guideLines = showRulers ? (v2Project.guides ?? []).filter((g) => g.page === undefined || g.page === pageNum) : [];
+  const guideDrag = useRef<GuideLine | null>(null);
+  const guideAt = (px: { x: number; y: number }) => guideLines.find((g) => Math.abs(px[g.axis] * ptPerPx - g.at) <= 5 * touchScale() * ptPerPx);
 
   /* ---------- several marks: drag box, toggle, move together ---------- */
-  const ptPerPx = (v2Project.script?.pages[pageNum - 1]?.widthPt ?? 612) / Math.max(1, width);
-  const groupRef = useRef<{ startPx: { x: number; y: number }; origins: Mark[] } | null>(null);
+  const groupRef = useRef<{ startPx: { x: number; y: number }; origins: Mark[]; box: Box | null } | null>(null);
   const marqueeRef = useRef<{ start: { x: number; y: number }; end: { x: number; y: number }; add: boolean } | null>(null);
   const [marquee, setMarquee] = useState<{ start: { x: number; y: number }; end: { x: number; y: number } } | null>(null);
   const toggleMark = (id: string) => {
@@ -210,6 +223,8 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     setDragState(next);
   };
   const [previewEnd, setPreviewEnd] = useState<NormalizedPoint | null>(null);
+  /** The pointer while drawing a line, after lining up. */
+  const drawEnd = useRef<NormalizedPoint | null>(null);
 
   const lines = annotationsForPage(project, pageNum).filter((l) =>
     isAnnotationVisible(project, l)
@@ -228,6 +243,9 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
 
   // Outlines saved on the marks: a line's caption and a note each carry their own.
   const markById = useMemo(() => new Map(v2Project.marks.map((mark) => [mark.id, mark])), [v2Project.marks]);
+  const levelOfId = (id: string) => levelOf(markById.get(id));
+  /** Back to front. Highlights have a layer of their own. */
+  const levels = levelsIn(v2Project.marks.filter((mark) => mark.page === pageNum && !(mark.kind === "shape" && mark.shape === "highlight")));
   const captionOutlineOf = (id: string) => {
     const mark = markById.get(id);
     return mark?.kind === "line" ? mark.caption.outline : undefined;
@@ -362,9 +380,10 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
   });
 
   const smoothLineIds = new Set(v2Project.marks.filter((m) => m.kind === "line" && m.smooth).map((m) => m.id));
-  const findSegmentAt = (p: NormalizedPoint): { line: LineAnnotation; index: number } | null => {
+  const findSegmentAt = (p: NormalizedPoint, level?: number): { line: LineAnnotation; index: number } | null => {
     const threshold = (lineHitTolerancePx * touchScale()) / Math.max(width, height);
     for (const line of [...lines].reverse()) {
+      if (level !== undefined && levelOfId(line.id) !== level) continue;
       // A smooth line is hit along its curve, not the straight chord.
       const smooth = smoothLineIds.has(line.id) && line.points.length > 2;
       for (let index = 0; index < line.points.length - 1; index += 1) {
@@ -409,6 +428,8 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
   const lockedIds = new Set(v2Project.marks.filter((mark) => mark.locked).map((mark) => mark.id));
   const handlePointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
+    // Leave whatever field or list had the keyboard, so arrows and Delete act on the page.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     downProjectRef.current = useProjectStore.getState().project;
     e.preventDefault();
     window.getSelection()?.removeAllRanges();
@@ -478,6 +499,9 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
         anchor: label.anchor,
       });
       const hitId = (e.target as Element).closest?.("[data-hit-id]")?.getAttribute("data-hit-id") ?? null;
+      // Only marks on the front level under the pointer can be picked.
+      const top = topHit(e);
+      const onTop = (id: string) => levelOfId(id) === top?.level;
       const target = pickSelectTarget({
         altKey: e.altKey,
         px,
@@ -485,16 +509,16 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
         handles,
         selectedNote: placedNotes.find((note) => note.text.id === selectedId) ?? null,
         selectedLabels: placedLabels.filter((label) => label.line.id === selectedId).map(asLabel),
-        notesTopFirst: [...placedNotes].reverse(),
-        labelsTopFirst: [...placedLabels].reverse().map(asLabel),
-        hitId,
-        lineForHitId: hitId ? (lines.find((item) => item.id === hitId) ?? null) : null,
-        lineAtPoint: findLineAt(p),
+        notesTopFirst: placedNotes.filter((note) => onTop(note.text.id)).reverse(),
+        labelsTopFirst: placedLabels.filter((label) => onTop(label.line.id)).reverse().map(asLabel),
+        hitId: hitId && onTop(hitId) ? hitId : null,
+        lineForHitId: hitId && onTop(hitId) ? (lines.find((item) => item.id === hitId) ?? null) : null,
+        lineAtPoint: findSegmentAt(p, top?.level)?.line ?? null,
       });
       const startPx = { x: px.x, y: px.y };
       const additive = e.shiftKey || e.ctrlKey || e.metaKey;
       const grabsHandle = target.type === "handle" || target.type === "note-resize" || target.type === "label-resize" || target.type === "alt-clone";
-      const clickedId = grabsHandle ? null : markIdAt(e);
+      const clickedId = grabsHandle ? null : (top?.id ?? null);
       // A mark locked in place is only selected, never dragged.
       const targetId =
         target.type === "handle"
@@ -518,7 +542,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       if (!additive && clickedId && selectedIds.length > 1 && selectedSet.has(clickedId)) {
         const origins = v2Project.marks.filter((mark) => selectedSet.has(mark.id) && !mark.locked);
         breakUndoGroup();
-        groupRef.current = { startPx, origins };
+        groupRef.current = { startPx, origins, box: unionBox(origins.filter((mark) => mark.page === pageNum).map((mark) => markBounds(v2Project, mark, project))) };
         capture(e);
         return;
       }
@@ -584,7 +608,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       }
       if (target.type === "select-line") {
         selectLine(target.line);
-        const spot = findSegmentAt(p);
+        const spot = findSegmentAt(p, top?.level);
         if (spot && spot.line.id === target.line.id) useSessionStore.getState().setLineSegment(target.line.id, spot.index);
         return;
       }
@@ -593,6 +617,13 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
         return;
       }
       if (shapeGestures.grabShape(pu, e)) return;
+      const guide = guideAt(px);
+      if (guide) {
+        breakUndoGroup();
+        guideDrag.current = guide;
+        capture(e);
+        return;
+      }
       // Empty page: a drag draws a selection box; a plain click clears the selection.
       marqueeRef.current = { start: startPx, end: startPx, add: false };
       setMarquee({ start: startPx, end: startPx });
@@ -602,16 +633,41 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
 
     if (!isDrawTool) return;
 
+    drawEnd.current = null;
     setDrag({ type: "draw", start: pu });
     setPreviewEnd(pu);
     capture(e);
   };
 
+  /** How far a box is pulled into line, with the guides drawn for where it ends up. */
+  const pull = (box: Box, moving: string[], e: React.PointerEvent) => {
+    const by = guides.snap(box, moving, e);
+    guides.show(shiftBox(box, by));
+    return by;
+  };
+  const sheetPt = v2Project.script?.pages[pageNum - 1] ?? { widthPt: width * ptPerPx, heightPt: height * ptPerPx };
+  const toPt = (n: NormalizedPoint) => ({ x: n.x * sheetPt.widthPt, y: n.y * sheetPt.heightPt });
+  /** The pointer moved so that the points it drags line up. `place` gives those points for a pointer. */
+  const pullPointer = (pu: NormalizedPoint, moving: string[], e: React.PointerEvent, place: (at: NormalizedPoint) => NormalizedPoint[]): NormalizedPoint => {
+    const boxAt = (at: NormalizedPoint) => unionBox(place(at).map((point) => pointBox(toPt(point))))!;
+    const by = guides.snap(boxAt(pu), moving, e);
+    const next = { x: pu.x + by.dx / sheetPt.widthPt, y: pu.y + by.dy / sheetPt.heightPt };
+    guides.show(boxAt(next));
+    return next;
+  };
+
   const handlePointerMove = (e: React.PointerEvent) => {
+    if (guideDrag.current) {
+      const at = eventPx(e)[guideDrag.current.axis] * ptPerPx;
+      useProjectStore.getState().apply(edits.putGuide({ ...guideDrag.current, at }));
+      return;
+    }
     if (groupRef.current) {
       const px = eventPx(e);
       const g = groupRef.current;
-      useProjectStore.getState().apply(edits.translateMarks(g.origins, (px.x - g.startPx.x) * ptPerPx, (px.y - g.startPx.y) * ptPerPx));
+      const by = { dx: (px.x - g.startPx.x) * ptPerPx, dy: (px.y - g.startPx.y) * ptPerPx };
+      const extra = g.box ? pull(shiftBox(g.box, by), selectedIds, e) : { dx: 0, dy: 0 };
+      useProjectStore.getState().apply(edits.translateMarks(g.origins, by.dx + extra.dx, by.dy + extra.dy));
       return;
     }
     if (marqueeRef.current) {
@@ -625,14 +681,17 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     const pu = getPointUnclamped(e);
 
     if (current.type === "draw") {
-      setPreviewEnd(drawPreviewEnd(current.start, pu, snapDegrees, e.shiftKey));
+      const start = current.start;
+      drawEnd.current = pullPointer(pu, [], e, (at) => [drawPreviewEnd(start, at, snapDegrees, e.shiftKey)]);
+      setPreviewEnd(drawPreviewEnd(start, drawEnd.current, snapDegrees, e.shiftKey));
       return;
     }
 
     if (current.type === "handle") {
-      replaceLine(current.lineId, {
-        points: dragLinePoints(current.origin.points, current.handle, pu, snapDegrees, e.shiftKey),
-      });
+      const { origin, handle } = current;
+      const drag = (at: NormalizedPoint) => dragLinePoints(origin.points, handle, at, snapDegrees, e.shiftKey);
+      const at = pullPointer(pu, [current.lineId], e, (to) => drag(to).slice(handle.index, handle.index + (handle.kind === "vertex" ? 1 : 2)));
+      replaceLine(current.lineId, { points: drag(at) });
       return;
     }
 
@@ -648,7 +707,11 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     const live = toLegacyProject(useProjectStore.getState().project);
 
     if (current.type === "note-move") {
-      updateText(current.origin.id, noteMovePatch(current.startFrame, dx, dy, px));
+      const f = current.startFrame;
+      const box = { left: f.left, top: f.top, right: f.left + f.width, bottom: f.top + f.height };
+      const inPt = (v: number) => v * ptPerPx;
+      const by = pull({ left: inPt(box.left + dx), top: inPt(box.top + dy), right: inPt(box.right + dx), bottom: inPt(box.bottom + dy) }, [current.origin.id], e);
+      updateText(current.origin.id, noteMovePatch(f, dx + by.dx / ptPerPx, dy + by.dy / ptPerPx, px));
       return;
     }
 
@@ -699,18 +762,25 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     }
   };
 
-  /** The mark under the pointer, the way a click would pick it: notes, captions, lines, then shapes. */
-  const markIdAt = (e: { clientX: number; clientY: number; target: EventTarget | null }): string | null => {
+  /** The mark under the pointer: the front level first, and on each level notes, captions, lines, then shapes. */
+  const topHit = (e: { clientX: number; clientY: number; target: EventTarget | null }): { id: string; level: number } | null => {
     const pu = getPointUnclamped(e as React.PointerEvent);
     const p = { x: clamp01(pu.x), y: clamp01(pu.y) };
     const px = eventPx(e);
-    const note = [...placedNotes].reverse().find((n) => pointInFrame(px.x, px.y, n.frame));
-    if (note) return note.text.id;
-    const label = [...placedLabels].reverse().find((l) => pointInFrame(px.x, px.y, l.frame));
-    if (label) return label.line.id;
     const hitId = (e.target as Element | null)?.closest?.("[data-hit-id]")?.getAttribute("data-hit-id");
-    if (hitId) return hitId;
-    return findSegmentAt(p)?.line.id ?? shapeGestures.shapeAt(pu)?.id ?? null;
+    for (const level of [...levels].reverse()) {
+      const on = (id: string) => levelOfId(id) === level;
+      const id =
+        [...placedNotes].reverse().find((n) => on(n.text.id) && pointInFrame(px.x, px.y, n.frame))?.text.id ??
+        [...placedLabels].reverse().find((l) => on(l.line.id) && pointInFrame(px.x, px.y, l.frame))?.line.id ??
+        (hitId && on(hitId) ? hitId : undefined) ??
+        findSegmentAt(p, level)?.line.id ??
+        shapeGestures.shapeAt(pu, level)?.id;
+      if (id) return { id, level };
+    }
+    // Highlights are under everything.
+    const highlight = shapeGestures.shapeAt(pu)?.id;
+    return highlight ? { id: highlight, level: -Infinity } : null;
   };
 
   /** Marks touching a box (page pixels): lines, captions, notes and shapes. */
@@ -742,19 +812,53 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     const pu = getPointUnclamped(e);
     const p = { x: clamp01(pu.x), y: clamp01(pu.y) };
     const px = eventPx(e);
-    const hitId = (e.target as Element).closest?.("[data-hit-id]")?.getAttribute("data-hit-id") ?? null;
-    const note = [...placedNotes].reverse().find((n) => pointInFrame(px.x, px.y, n.frame));
-    const label = [...placedLabels].reverse().find((l) => pointInFrame(px.x, px.y, l.frame));
-    const segment = findSegmentAt(p);
-    const id = note?.text.id ?? label?.line.id ?? hitId ?? segment?.line.id ?? shapeGestures.shapeAt(pu)?.id ?? null;
+    const top = topHit(e);
+    const segment = findSegmentAt(p, top?.level);
+    const id = top?.id ?? null;
     const hasClip = !!useSessionStore.getState().clipboard?.length;
     const pasteItems: ContextMenuItem[] = [
       { label: "Paste", shortcut: keysFor("paste"), disabled: !hasClip, onSelect: () => commands.paste(pageNum) },
       { label: "Paste in place", shortcut: keysFor("pasteInPlace"), disabled: !hasClip, onSelect: () => commands.paste(pageNum, true) },
     ];
+    const guide = id ? undefined : guideAt(px);
+    if (guide) {
+      const { page: _only, ...everywhere } = guide;
+      const step = (edit: edits.Edit) => {
+        breakUndoGroup();
+        useProjectStore.getState().apply(edit);
+        breakUndoGroup();
+      };
+      openContextMenu(e, [
+        guide.page === undefined
+          ? { label: "Only on this page", onSelect: () => step(edits.putGuide({ ...guide, page: pageNum })) }
+          : { label: "Show on every page", onSelect: () => step(edits.putGuide(everywhere)) },
+        "separator",
+        { label: "Delete guide line", danger: true, onSelect: () => step(edits.removeGuides(guide.id)) },
+        { label: "Delete all guide lines", danger: true, onSelect: commands.clearGuides },
+      ]);
+      return;
+    }
     if (!id) {
       useSessionStore.getState().clearSelection();
       openContextMenu(e, pasteItems);
+      return;
+    }
+    // Right-clicking one of several selected marks keeps them all, so the menu acts on every one.
+    const several = selectedIds.length > 1 && selectedSet.has(id);
+    if (several) {
+      openContextMenu(e, [
+        { label: "Cut", shortcut: keysFor("cut"), onSelect: commands.cut },
+        { label: "Copy", shortcut: keysFor("copy"), onSelect: commands.copy },
+        ...pasteItems,
+        { label: "Duplicate", shortcut: keysFor("duplicate"), onSelect: commands.duplicateSelection },
+        { label: commands.selectionLocked() ? "Unlock position" : "Lock in place", shortcut: keysFor("lock"), onSelect: commands.toggleLockSelection },
+        "separator",
+        ...arrangeItems(selectedIds.length),
+        "separator",
+        { label: "Hide shots", shortcut: keysFor("hideShot"), onSelect: commands.hideSelectedShot },
+        { label: "Show everything hidden", shortcut: keysFor("showAll"), onSelect: commands.showAllHidden },
+        { label: "Delete", shortcut: "Del", danger: true, onSelect: commands.deleteSelection },
+      ]);
       return;
     }
     selectMark(id);
@@ -777,6 +881,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       ...pasteItems,
       { label: "Duplicate", shortcut: keysFor("duplicate"), onSelect: commands.duplicateSelection },
       { label: mark?.locked ? "Unlock position" : "Lock in place", shortcut: keysFor("lock"), onSelect: commands.toggleLockSelection },
+      ...arrangeItems(1),
       ...(mark && mark.kind !== "image" ? [{ label: "Set as default", onSelect: commands.setSelectionAsDefault }] : []),
       ...(isLine
         ? [
@@ -830,6 +935,8 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
 
   /** A gesture cut short (two fingers became a pinch): nothing is added, and anything moved goes back. */
   const handlePointerCancel = () => {
+    guideDrag.current = null;
+    guides.clear();
     groupRef.current = null;
     marqueeRef.current = null;
     setMarquee(null);
@@ -845,6 +952,16 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
+    guides.clear();
+    if (guideDrag.current) {
+      // Dropped off the page: the guide line goes away.
+      const { id, axis } = guideDrag.current;
+      const at = eventPx(e)[axis];
+      if (at < 0 || at > (axis === "x" ? width : height)) useProjectStore.getState().apply(edits.removeGuides(id));
+      guideDrag.current = null;
+      breakUndoGroup();
+      return;
+    }
     if (groupRef.current) {
       groupRef.current = null;
       breakUndoGroup();
@@ -872,7 +989,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     let trimHint: MarginTrimHint = "drawEnd";
 
     if (current.type === "draw") {
-      const pu = getPointUnclamped(e);
+      const pu = drawEnd.current ?? getPointUnclamped(e);
       const end = finishDrawEnd(current.start, pu, snapDegrees, e.shiftKey);
 
       if (e.ctrlKey || e.metaKey) {
@@ -928,45 +1045,15 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
   const firstSelected = selectedIds.length > 0 ? v2Project.marks.find((m) => m.id === selectedIds[0]) : undefined;
   const barBounds = (() => {
     if (!firstSelected || firstSelected.page !== pageNum) return null;
-    const boxes: { left: number; top: number; right: number; bottom: number }[] = [];
-    const ptBox = (pts: { x: number; y: number }[]) => ({
-      left: Math.min(...pts.map((p) => p.x)) / ptPerPx,
-      top: Math.min(...pts.map((p) => p.y)) / ptPerPx,
-      right: Math.max(...pts.map((p) => p.x)) / ptPerPx,
-      bottom: Math.max(...pts.map((p) => p.y)) / ptPerPx,
+    const boxes = selectedIds.flatMap((id) => {
+      const mark = markById.get(id);
+      if (!mark || mark.page !== pageNum) return [];
+      if (mark.kind === "line" && !lines.some((line) => line.id === id)) return [];
+      if (mark.kind === "text" && !placedNotes.some((note) => note.text.id === id)) return [];
+      return [markBounds(v2Project, mark, project)];
     });
-    for (const id of selectedIds) {
-      const mark = v2Project.marks.find((m) => m.id === id);
-      if (!mark || mark.page !== pageNum) continue;
-      if (mark.kind === "line") {
-        const line = lines.find((l) => l.id === id);
-        if (!line) continue;
-        const px = line.points.map((point) => normalizedToPx(point, width, height));
-        boxes.push({
-          left: Math.min(...px.map((p) => p.x)),
-          top: Math.min(...px.map((p) => p.y)),
-          right: Math.max(...px.map((p) => p.x)),
-          bottom: Math.max(...px.map((p) => p.y)),
-        });
-      } else if (mark.kind === "text") {
-        const note = placedNotes.find((n) => n.text.id === id);
-        if (note) boxes.push({ left: note.frame.left, top: note.frame.top, right: note.frame.left + note.frame.width, bottom: note.frame.top + note.frame.height });
-      } else if (mark.kind === "shape") {
-        const outline = shapeOutline(mark);
-        boxes.push(ptBox(outline?.points ?? [{ x: mark.x, y: mark.y }, { x: mark.x + mark.widthPt, y: mark.y + mark.heightPt }]));
-      } else {
-        const asset = v2Project.assets.find((a) => a.id === mark.assetId);
-        const h = asset && asset.widthPx > 0 ? mark.widthPt * (asset.heightPx / asset.widthPx) : mark.widthPt;
-        boxes.push(ptBox([{ x: mark.x, y: mark.y }, { x: mark.x + mark.widthPt, y: mark.y + h }]));
-      }
-    }
-    if (boxes.length === 0) return null;
-    return {
-      left: Math.min(...boxes.map((b) => b.left)),
-      top: Math.min(...boxes.map((b) => b.top)),
-      right: Math.max(...boxes.map((b) => b.right)),
-      bottom: Math.max(...boxes.map((b) => b.bottom)),
-    };
+    const box = unionBox(boxes);
+    return box && { left: box.left / ptPerPx, top: box.top / ptPerPx, right: box.right / ptPerPx, bottom: box.bottom / ptPerPx };
   })();
   const barPos = barBounds && showActionBar ? actionBarPosition(barBounds, width, height) : null;
 
@@ -1000,8 +1087,10 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
         void commands.addImage(file, pageNum, sheet ? { x: clamp01(pu.x) * sheet.widthPt, y: clamp01(pu.y) * sheet.heightPt } : undefined);
       }}
     >
-      {shapeGestures.shapesLayer}
-      {lines.map((line) => {
+      {levels.map((level) => (
+      <Fragment key={level}>
+      {shapeGestures.shapesAt(level)}
+      {lines.filter((line) => levelOfId(line.id) === level).map((line) => {
         const style = resolveLineStyle(line, project);
         const pts = line.points.map((point) => normalizedToPx(point, width, height));
         const last = pts.length - 1;
@@ -1116,7 +1205,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
           </g>
         );
       })}
-      {placedLabels.map((label) => (
+      {placedLabels.filter((label) => levelOfId(label.line.id) === level).map((label) => (
         <ScriptTextBlock
           key={`${label.line.id}-${label.which}`}
           frame={label.frame}
@@ -1132,6 +1221,23 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
           halo={textHalo(captionOutlineOf(label.line.id))}
         />
       ))}
+      {placedNotes.filter((note) => levelOfId(note.text.id) === level).map((note) => (
+        <ScriptTextBlock
+          key={note.text.id}
+          frame={note.frame}
+          runs={note.runs}
+          fill={note.fill}
+          fontFamily={note.fontFamily}
+          bold={note.bold}
+          italic={note.italic}
+          selected={selectedSet.has(note.text.id)}
+          hitId={note.text.id}
+          halo={textHalo(noteOutlineOf(note.text.id))}
+        />
+      ))}
+      </Fragment>
+      ))}
+      {shapeGestures.drawingLayer}
       {lines.map((line) => {
         if (line.id !== selectedId) return null;
         const pts = line.points.map((point) => normalizedToPx(point, width, height));
@@ -1155,20 +1261,6 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
           </g>
         );
       })}
-      {placedNotes.map((note) => (
-        <ScriptTextBlock
-          key={note.text.id}
-          frame={note.frame}
-          runs={note.runs}
-          fill={note.fill}
-          fontFamily={note.fontFamily}
-          bold={note.bold}
-          italic={note.italic}
-          selected={selectedSet.has(note.text.id)}
-          hitId={note.text.id}
-          halo={textHalo(noteOutlineOf(note.text.id))}
-        />
-      ))}
       {drag?.type === "draw" && previewEnd && (
         <line
           x1={normalizedToPx(drag.start, width, height).x}
@@ -1181,7 +1273,18 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
           pointerEvents="none"
         />
       )}
+      {guideLines.map((g) => {
+        const at = g.at / ptPerPx;
+        const ends = g.axis === "x" ? { x1: at, x2: at, y1: 0, y2: height } : { y1: at, y2: at, x1: 0, x2: width };
+        return (
+          <g key={g.id} className={`ruler-guide ruler-guide-${g.axis}`}>
+            <line {...ends} className="ruler-guide-grab" />
+            <line {...ends} className="ruler-guide-line" />
+          </g>
+        );
+      })}
       {shapeGestures.handlesLayer}
+      {guides.layer}
       {marquee && (
         <rect
           className="select-box"

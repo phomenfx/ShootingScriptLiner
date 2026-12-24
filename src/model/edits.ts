@@ -4,7 +4,10 @@
  * identity. Stores, commands and tests all go through these.
  */
 import { newId } from "../lib/ids";
+import { onTop } from "./stacking";
+import type { Shift } from "./arrange";
 import type {
+  GuideLine,
   LineMark,
   Mark,
   Project,
@@ -228,7 +231,7 @@ function unlinkShots(project: Project, shots: Shot[]): Project {
 export const addMarks =
   (marks: Mark[]): Edit =>
   (project) =>
-    marks.length === 0 ? project : { ...project, marks: [...project.marks, ...marks] };
+    marks.length === 0 ? project : { ...project, marks: [...project.marks, ...onTop(marks, project.marks)] };
 
 export const updateMark =
   (markId: string, recipe: (mark: Mark) => Mark): Edit =>
@@ -263,25 +266,35 @@ export const deleteLinesForShot =
 /** How far a pasted or duplicated mark is nudged so it does not hide the original. */
 export const CLONE_NUDGE_PT = 12;
 
-/** A copy with a new ID, optionally on another page and nudged down and right. */
-/** Moves marks by a distance in points, as one edit. */
+/** A mark moved by a distance in points. */
+function movedBy(mark: Mark, dx: number, dy: number): Mark {
+  if (mark.kind === "line") return { ...mark, points: mark.points.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })) };
+  return { ...mark, x: mark.x + dx, y: mark.y + dy };
+}
+
+/** Moves each named mark by its own distance, as one edit. */
+export const shiftMarks =
+  (shifts: Map<string, Shift>): Edit =>
+  (project) =>
+    shifts.size === 0
+      ? project
+      : {
+          ...project,
+          marks: project.marks.map((mark) => {
+            const by = shifts.get(mark.id);
+            return by ? movedBy(mark, by.dx, by.dy) : mark;
+          }),
+        };
+
+/** Moves marks by a distance in points from where they were (`origins`), as one edit. */
 export const translateMarks =
   (origins: Mark[], dx: number, dy: number): Edit =>
   (project) => {
-    const moved = new Map(
-      origins.map((mark) => {
-        const next = structuredClone(mark);
-        if (next.kind === "line") next.points = next.points.map((p) => ({ x: p.x + dx, y: p.y + dy }));
-        else {
-          next.x += dx;
-          next.y += dy;
-        }
-        return [mark.id, next];
-      })
-    );
+    const moved = new Map(origins.map((mark) => [mark.id, movedBy(mark, dx, dy)]));
     return { ...project, marks: project.marks.map((mark) => moved.get(mark.id) ?? mark) };
   };
 
+/** A copy with a new ID, optionally on another page and nudged down and right. */
 export function cloneMark(mark: Mark, options: { page?: number; nudgePt?: number } = {}): Mark {
   const d = options.nudgePt ?? 0;
   const page = options.page ?? mark.page;
@@ -299,3 +312,24 @@ export function cloneMark(mark: Mark, options: { page?: number; nudgePt?: number
   }
   return base;
 }
+
+/* ---------- guide lines ---------- */
+
+/** Adds a guide line, or moves the one with the same id. */
+export const putGuide =
+  (guide: GuideLine): Edit =>
+  (project) => {
+    const guides = project.guides ?? [];
+    const known = guides.some((g) => g.id === guide.id);
+    return { ...project, guides: known ? guides.map((g) => (g.id === guide.id ? guide : g)) : [...guides, guide] };
+  };
+
+/** Removes one guide line, or all of them. */
+export const removeGuides =
+  (id?: string): Edit =>
+  (project) => {
+    if (!project.guides?.length) return project;
+    const { guides, ...rest } = project;
+    const kept = id === undefined ? [] : guides.filter((g) => g.id !== id);
+    return kept.length ? { ...rest, guides: kept } : rest;
+  };

@@ -1,3 +1,4 @@
+import { RULER_UNITS, type RulerUnit } from "../../lib/ruler";
 import { APP_VERSION, LICENSE_URL, REPO_URL } from "../../lib/about";
 import { defaultsFromProject, SUGGESTION_FIELDS, suggestionsFor } from "../../model/suggestions";
 import { fromPoints, lengthStep, toPoints, type LengthUnit } from "../../lib/units";
@@ -71,6 +72,8 @@ const GESTURES: [string, string][] = [
   ["Path: sharp or curved point", "Double-click the point"],
   ["Path: add a point / remove one", "Double-click the path (click it with the Pen) / pick it, then Delete"],
   ["Path: pull out new handles / split a pair", "Alt+drag the point / Alt+drag a handle"],
+  ["Drag without lining up with guides", "Hold Ctrl"],
+  ["Add a guide line / remove it", "Drag out of a ruler / drag it off the page"],
   ["Actions for anything", "Right-click"],
   ["Table: edit a cell / paste a block", "Type or Enter / Ctrl+V"],
 ];
@@ -82,6 +85,7 @@ const DEFAULT_OUTLINE: Outline = { color: "#FFFFFF", widthPt: 1.5 };
 const FIXED_SHORTCUTS: [string, string][] = [
   ["Delete", "Del"],
   ["Deselect", "Esc"],
+  ["Move selected marks a little / further", "Arrow keys / Shift+arrow keys"],
   ["Find: next / previous match", "Enter / Shift+Enter in the find bar"],
   ["Snap angle while drawing", "Hold Shift"],
 ];
@@ -949,6 +953,29 @@ export function SettingsDialog() {
               checked={prefs.showActionBar}
               onChange={(e) => prefs.setShowActionBar(e.target.checked)}
             />
+          ),
+        },
+        {
+          label: "Alignment guides",
+          hint: "While you drag a mark, lines show where it meets other marks or the middle of the page, and it is gently pulled into place.",
+          control: <input type="checkbox" checked={prefs.alignmentGuides} onChange={(e) => prefs.setAlignmentGuides(e.target.checked)} />,
+        },
+        {
+          label: "Rulers and guide lines",
+          hint: "Rulers beside the script. Drag out of one to add a guide line, which marks line up with. Guide lines are saved with the project and never printed.",
+          control: <input type="checkbox" checked={prefs.rulers} onChange={(e) => prefs.setRulers(e.target.checked)} />,
+        },
+        {
+          label: "Ruler unit",
+          hint: "Measures the real size of the paper. You can also click the unit where the rulers meet.",
+          control: (
+            <select value={prefs.rulerUnit} onChange={(e) => prefs.setRulerUnit(e.target.value as RulerUnit)}>
+              {RULER_UNITS.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+            </select>
           ),
         },
         {

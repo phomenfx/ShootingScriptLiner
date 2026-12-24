@@ -883,3 +883,13 @@ textarea.pf-input {
   flex: 1;
   color: var(--color-text);
 }
+/* Align, space and order buttons for several marks. */
+.pf-arrange {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pf-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}

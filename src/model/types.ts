@@ -230,6 +230,18 @@ type MarkBase = {
   shotId?: string;
   /** Locked in place: can be selected and edited, but not dragged on the page. */
   locked?: boolean;
+  /** Front and back order: above 0 is in front of the usual order, below 0 behind it. */
+  level?: number;
+};
+
+/** A guide line dragged out of a ruler. Never printed. Axis x is a vertical line. */
+export type GuideLine = {
+  id: string;
+  axis: "x" | "y";
+  /** Points from the page's left or top edge. */
+  at: number;
+  /** Missing means every page. */
+  page?: number;
 };
 
 export type LineMark = MarkBase & {
@@ -307,6 +319,8 @@ export type ImageMark = {
   id: string;
   kind: "image";
   page: number;
+  /** Front and back order, as for the other marks. */
+  level?: number;
   /** Top-left corner. */
   x: number;
   y: number;
@@ -445,6 +459,8 @@ export type Project = {
   scenes: Scene[];
   marks: Mark[];
   assets: Asset[];
+  /** Guide lines dragged out of the rulers. */
+  guides?: GuideLine[];
   /**
    * Version 1 marks that could not be placed yet because the script PDF (and so
    * the page sizes) was missing when the old save was opened. They are placed

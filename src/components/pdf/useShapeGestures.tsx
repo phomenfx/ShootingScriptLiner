@@ -46,11 +46,16 @@ import {
 import { POINT_KINDS } from "../../lib/pointKinds";
 import { isTyping } from "../../hooks/useGlobalShortcuts";
 import type { ContextMenuItem } from "../ContextMenu";
+import * as commands from "../../commands";
 import * as edits from "../../model/edits";
 import type { ImageMark, PathPoint, Project, ShapeMark } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
+import { shiftBox } from "../../model/arrange";
+import { imageHeightPt, markBounds } from "../../lib/markBounds";
+import { levelOf, stackOrder } from "../../model/stacking";
+import { pointBox, type AlignGuides } from "./useAlignGuides";
 import { useAssetStore } from "../../lib/assetStore";
 import type { LineCap } from "../../types/annotations";
 
@@ -180,6 +185,7 @@ export function useShapeGestures({
   selectedId,
   selectedIds = [],
   snapDegrees,
+  guides,
 }: {
   pageNum: number;
   width: number;
@@ -187,6 +193,7 @@ export function useShapeGestures({
   /** Every selected mark; with several, each selected shape gets a dashed box. */
   selectedIds?: string[];
   snapDegrees: number | null | undefined;
+  guides: AlignGuides;
 }) {
   const project = useProjectStore((s) => s.project);
   const shapeKind = useSessionStore((s) => s.shapeKind);
@@ -204,14 +211,15 @@ export function useShapeGestures({
   const urls = useAssetStore((s) => s.urls);
   const images = project.marks.filter((m): m is ImageMark => m.kind === "image" && m.page === pageNum);
   const imageBox = (img: ImageMark): ShapeMark => {
-    const asset = project.assets.find((a) => a.id === img.assetId);
-    const heightPt = asset && asset.widthPx > 0 ? img.widthPt * (asset.heightPx / asset.widthPx) : img.widthPt;
-    return { id: img.id, kind: "shape", page: img.page, shape: "rectangle", x: img.x, y: img.y, widthPt: img.widthPt, heightPt, rotation: 0 };
+    return { id: img.id, kind: "shape", page: img.page, shape: "rectangle", x: img.x, y: img.y, widthPt: img.widthPt, heightPt: imageHeightPt(project, img), rotation: 0 };
   };
   const selectedImage = images.find((img) => img.id === selectedId) ?? null;
   const replaceImage = (img: ImageMark) => useProjectStore.getState().apply(edits.replaceMark(img));
 
+  const isHighlight = (shape: ShapeMark) => shape.shape === "highlight";
   const dragRef = useRef<ShapeDrag | null>(null);
+  /** Where the box being drawn ends, after lining up. */
+  const drawEnd = useRef<Pt | null>(null);
   const [preview, setPreview] = useState<ShapeMark | null>(null);
 
   /** Normalized page point (0–1) to PDF points. */
@@ -408,8 +416,15 @@ export function useShapeGestures({
   useEffect(() => {
     if (!editable || activeIndex === null || draft) return;
     const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target) || (e.target as Element | null)?.closest?.("[role=dialog], [role=menu]")) return;
-      if (e.key === "Escape") pickPoint(editable, null);
+      if (isTyping(e.target) || (e.target as Element | null)?.closest?.("[role=dialog], [role=menu], [role=grid]")) return;
+      const by = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
+      if (by) {
+        if (e.ctrlKey || e.metaKey || e.altKey || !commands.selectionInView()) return;
+        const at = pagePath(editable).points[activeIndex]!;
+        const step = e.shiftKey ? 10 : 1;
+        commands.nudgeStep(`${editable.id}/${activeIndex}`);
+        replace(moveCorner(editable, activeIndex, { x: at.x + by[0] * step, y: at.y + by[1] * step }));
+      } else if (e.key === "Escape") pickPoint(editable, null);
       else if ((e.key === "Delete" || e.key === "Backspace") && editable.path!.points.length > 2) deletePoint(editable, activeIndex);
       else return;
       e.preventDefault();
@@ -433,6 +448,7 @@ export function useShapeGestures({
   /** Shape tool: starts drawing a box. */
   const startDraw = (n: Pt, e: ReactPointerEvent) => {
     dragRef.current = { type: "draw", start: toPt(n) };
+    drawEnd.current = null;
     setPreview(null);
     capture(e);
   };
@@ -487,14 +503,20 @@ export function useShapeGestures({
     return true;
   };
 
+  /** The front shape or image at a page point, on one level or any. Highlights lie under everything, so they come last. */
+  const topAt = (p: Pt, level?: number): ShapeMark | ImageMark | undefined => {
+    const stack = stackOrder([...images, ...shapes.filter((s) => !isHighlight(s))]).reverse() as (ShapeMark | ImageMark)[];
+    const hit = stack.find((m) => (level === undefined || levelOf(m) === level) && (m.kind === "image" ? hitsShape(imageBox(m), p, 0) : hitsShape(m, p, clickPx / k)));
+    return hit ?? (level === undefined ? (stackOrder(shapes.filter(isHighlight)).reverse() as ShapeMark[]).find((s) => hitsShape(s, p, clickPx / k)) : undefined);
+  };
+
   /** Select tool, after lines and notes: picks the top shape under the pointer and starts moving it. */
   const grabShape = (n: Pt, e: ReactPointerEvent): boolean => {
     const p = toPt(n);
-    const hit = [...shapes].reverse().find((shape) => hitsShape(shape, p, clickPx / k));
-    if (!hit) {
-      // Images sit under shapes, so they are tried last.
-      const img = [...images].reverse().find((image) => hitsShape(imageBox(image), p, 0));
-      if (!img) return false;
+    const hit = topAt(p);
+    if (!hit) return false;
+    if (hit.kind === "image") {
+      const img = hit;
       useSessionStore.getState().select("mark", img.id);
       if (img.locked) return true;
       breakUndoGroup();
@@ -522,13 +544,22 @@ export function useShapeGestures({
       .map((shape) => shape.id);
 
   /** The top shape under a normalized page point, if any. */
-  const shapeAt = (n: Pt): { id: string } | null => {
-    const p = toPt(n);
-    return (
-      [...shapes].reverse().find((shape) => hitsShape(shape, p, clickPx / k)) ??
-      [...images].reverse().find((image) => hitsShape(imageBox(image), p, 0)) ??
-      null
-    );
+  const shapeAt = (n: Pt, level?: number): { id: string } | null => topAt(toPt(n), level) ?? null;
+
+  /** A point pulled into line with other marks, and the guides for it. */
+  const lineUp = (p: Pt, moving: string[], e: ReactPointerEvent, along: { x: boolean; y: boolean } = { x: true, y: true }): Pt => {
+    const by = guides.snap(pointBox(p), moving, e);
+    const to = { x: along.x ? p.x + by.dx : p.x, y: along.y ? p.y + by.dy : p.y };
+    guides.show(pointBox(to));
+    return to;
+  };
+  /** Where a dragged shape or image lands: where the pointer took it, pulled into line. */
+  const dropAt = <M extends ShapeMark | ImageMark>(origin: M, start: Pt, p: Pt, e: ReactPointerEvent): M => {
+    const to = { ...origin, x: origin.x + p.x - start.x, y: origin.y + p.y - start.y };
+    const box = markBounds(project, to);
+    const by = guides.snap(box, [origin.id], e);
+    guides.show(shiftBox(box, by));
+    return { ...to, x: to.x + by.dx, y: to.y + by.dy };
   };
 
   /** Returns true when a shape gesture used the event. */
@@ -571,18 +602,21 @@ export function useShapeGestures({
     if (!drag) return false;
     const p = toPt(n);
     if (drag.type === "draw") {
-      setPreview(newShape(project, pageNum, boxFrom(drag.start, p, e.shiftKey), shapeKind, linkedShotId));
+      drawEnd.current = e.shiftKey ? p : lineUp(p, [], e);
+      setPreview(newShape(project, pageNum, boxFrom(drag.start, drawEnd.current, e.shiftKey), shapeKind, linkedShotId));
     } else if (drag.type === "image-move") {
-      replaceImage({ ...drag.origin, x: drag.origin.x + p.x - drag.start.x, y: drag.origin.y + p.y - drag.start.y });
+      replaceImage(dropAt(drag.origin, drag.start, p, e));
     } else if (drag.type === "image-resize") {
       const box = resizeShape(imageBox(drag.origin), drag.handle, p, true);
       replaceImage({ ...drag.origin, x: box.x, y: box.y, widthPt: box.widthPt });
     } else if (drag.type === "move") {
-      replace({ ...drag.origin, x: drag.origin.x + p.x - drag.start.x, y: drag.origin.y + p.y - drag.start.y });
+      replace(dropAt(drag.origin, drag.start, p, e));
     } else if (drag.type === "resize") {
-      replace(resizeShape(drag.origin, drag.handle, p, e.shiftKey));
+      // Only a straight, freely sized box has edges that follow the pointer exactly.
+      const free = !e.shiftKey && drag.origin.rotation % 360 === 0;
+      replace(resizeShape(drag.origin, drag.handle, free ? lineUp(p, [drag.origin.id], e, { x: drag.handle.sx !== 0, y: drag.handle.sy !== 0 }) : p, e.shiftKey));
     } else if (drag.type === "corner") {
-      replace(moveCorner(drag.origin, drag.index, p));
+      replace(moveCorner(drag.origin, drag.index, lineUp(p, [drag.origin.id], e)));
     } else if (drag.type === "handle" || drag.type === "pull") {
       const line = pagePath(drag.origin);
       const at = line.points[drag.index]!;
@@ -615,8 +649,9 @@ export function useShapeGestures({
     if (!drag) return false;
     dragRef.current = null;
     setPreview(null);
+    guides.clear();
     if (drag.type === "draw") {
-      const p = toPt(n);
+      const p = drawEnd.current ?? toPt(n);
       let box = boxFrom(drag.start, p, e.shiftKey);
       if (box.widthPt < MIN_SHAPE_PT && box.heightPt < MIN_SHAPE_PT) {
         // A click makes a shape of the usual size centered on the pointer.
@@ -635,7 +670,6 @@ export function useShapeGestures({
     return true;
   };
 
-  const isHighlight = (shape: ShapeMark) => shape.shape === "highlight";
   const draftShot = linkedShotId ? edits.findShot(project, linkedShotId) : null;
   const draftColor = draftShot?.shot.color ?? project.settings.general.newShotColor;
   const draftWidth = project.settings.markDefaults.shape.stroke?.widthPt ?? 2;
@@ -661,9 +695,10 @@ export function useShapeGestures({
         ))}
     </g>
   ) : null;
-  const shapesLayer: ReactNode = (
+  /** The images, then shapes, of one level. */
+  const shapesAt = (level: number): ReactNode => (
     <g className="shape-layer">
-      {images.map((img) => {
+      {images.filter((img) => levelOf(img) === level).map((img) => {
         const box = imageBox(img);
         const url = urls[img.assetId];
         return url ? (
@@ -673,9 +708,14 @@ export function useShapeGestures({
           <rect key={img.id} x={box.x * k} y={box.y * k} width={box.widthPt * k} height={box.heightPt * k} fill="#9e9e9e" fillOpacity={0.25} stroke="#9e9e9e" strokeDasharray="4 3" />
         );
       })}
-      {shapes.filter((shape) => !isHighlight(shape)).map((shape) => (
+      {shapes.filter((shape) => !isHighlight(shape) && levelOf(shape) === level).map((shape) => (
         <ShapeGraphic key={shape.id} project={project} shape={shape} k={k} />
       ))}
+    </g>
+  );
+  /** What is being drawn right now, over everything. */
+  const drawingLayer: ReactNode = (
+    <g className="shape-layer">
       {preview && !isHighlight(preview) && (
         <g opacity={0.7}>
           <ShapeGraphic project={project} shape={preview} k={k} />
@@ -689,7 +729,7 @@ export function useShapeGestures({
    * Highlights get their own layer just above the page image. The whole layer
    * multiplies with the page, so the script text stays dark under the color.
    */
-  const highlights = shapes.filter(isHighlight);
+  const highlights = stackOrder(shapes.filter(isHighlight)) as ShapeMark[];
   const highlightLayer: ReactNode =
     highlights.length > 0 || (preview && isHighlight(preview)) ? (
       <svg className="highlight-layer" width={width} height={width * (heightPt / widthPt)} aria-hidden="true">
@@ -797,5 +837,5 @@ export function useShapeGestures({
     setPreview(null);
   };
 
-  return { startDraw, startFreehand, pathDown, finishPath, drawingPath: () => !!pathRef.current, doubleClick, pathMenu, grabHandle, grabShape, shapeAt, shapesInBox, move, up, cancel, shapesLayer, highlightLayer, handlesLayer: multiLayer ?? handlesLayer ?? imageHandles };
+  return { startDraw, startFreehand, pathDown, finishPath, drawingPath: () => !!pathRef.current, doubleClick, pathMenu, grabHandle, grabShape, shapeAt, shapesInBox, move, up, cancel, shapesAt, drawingLayer, highlightLayer, handlesLayer: multiLayer ?? handlesLayer ?? imageHandles };
 }

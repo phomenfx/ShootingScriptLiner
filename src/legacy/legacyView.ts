@@ -376,6 +376,9 @@ export function lineToV2(line: LineAnnotation, project: V2.Project, base?: V2.Li
   if (base.outline) mark.outline = base.outline;
   if (base.caption.outline) mark.caption.outline = base.caption.outline;
   if (base.own) mark.own = structuredClone(base.own);
+  if (base.level) mark.level = base.level;
+  if (base.smooth) mark.smooth = true;
+  if (base.locked) mark.locked = true;
   return mark;
 }
 
@@ -383,6 +386,8 @@ export function textToV2(text: TextAnnotation, project: V2.Project, base?: V2.Te
   const mark = textFromV1(text as unknown as Record<string, unknown>, v1MarkContext(project, true));
   if (base?.outline) mark.outline = base.outline;
   if (base?.own) mark.own = structuredClone(base.own);
+  if (base?.level) mark.level = base.level;
+  if (base?.locked) mark.locked = true;
   return mark;
 }
 

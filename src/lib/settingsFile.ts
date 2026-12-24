@@ -31,6 +31,7 @@ export const SETTINGS_FILE_NAME = "shooting-script-liner-settings.jsonc";
 export type FileSettings = Pick<
   PrefsValues,
   | "colorTheme" | "uiScale" | "lengthUnit" | "viewerLayoutMode" | "viewerZoomPercent" | "showActionBar" | "actionBarSwatches"
+  | "alignmentGuides" | "rulers" | "rulerUnit"
   | "confirmDeletes" | "lineHitTolerancePx" | "touchFingers" | "autosave" | "autosaveSeconds" | "restorePoints"
   | "maxMountedPdfPages" | "tableGroupBy" | "tableZoom" | "toolKeybinds" | "shortcuts" | "suggestionDefaults" | "linedPdf" | "shotListPdf"
 >;
@@ -138,6 +139,9 @@ const ENTRIES: Entry[] = [
   plain("view.zoomPercent", "viewerZoomPercent", `Zoom in percent, ${MIN_VIEWER_ZOOM_PERCENT} to ${MAX_VIEWER_ZOOM_PERCENT}. 100 fits the page (or the spread) in the window`, range(MIN_VIEWER_ZOOM_PERCENT, MAX_VIEWER_ZOOM_PERCENT)),
   plain("view.actionBar", "showActionBar", "Show the bar of actions beside a selected line: true or false", bool),
   plain("view.actionBarSwatches", "actionBarSwatches", 'Where the action bar\'s color swatches open: "above" or "below"', oneOf(["above", "below"])),
+  plain("view.alignmentGuides", "alignmentGuides", "Show guides, with a gentle pull, when a dragged mark lines up with another: true or false", bool),
+  plain("view.rulers", "rulers", "Show rulers beside the script, and the guide lines dragged out of them: true or false", bool),
+  plain("view.rulerUnit", "rulerUnit", 'What the rulers measure in: "in" (inches), "cm" (centimeters), "mm" (millimeters) or "pt" (points)', oneOf(["in", "cm", "mm", "pt"])),
 
   { section: "Editing" },
   plain("editing.confirmDeletes", "confirmDeletes", "Ask before deleting a scene or shot that has lines: true or false", bool),
@@ -344,6 +348,7 @@ export function fileSettingsOf(p: PrefsValues): FileSettings {
   return {
     colorTheme: p.colorTheme, uiScale: p.uiScale, lengthUnit: p.lengthUnit, viewerLayoutMode: p.viewerLayoutMode,
     viewerZoomPercent: p.viewerZoomPercent, showActionBar: p.showActionBar, actionBarSwatches: p.actionBarSwatches,
+    alignmentGuides: p.alignmentGuides, rulers: p.rulers, rulerUnit: p.rulerUnit,
     confirmDeletes: p.confirmDeletes, lineHitTolerancePx: p.lineHitTolerancePx, touchFingers: p.touchFingers,
     autosave: p.autosave, autosaveSeconds: p.autosaveSeconds, restorePoints: p.restorePoints, maxMountedPdfPages: p.maxMountedPdfPages,
     tableGroupBy: p.tableGroupBy, tableZoom: p.tableZoom, toolKeybinds: p.toolKeybinds, shortcuts: p.shortcuts,

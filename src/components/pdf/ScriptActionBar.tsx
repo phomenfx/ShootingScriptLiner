@@ -10,6 +10,7 @@ import { listScenes } from "../../model/shotList";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
+import { arrangeLists } from "../arrangeMenu";
 import { Menu, type MenuEntry } from "../topbar/Menu";
 import { keysFor, useShortcutKeys, withKey } from "../../hooks/useShortcutKeys";
 
@@ -174,10 +175,12 @@ export function ScriptActionBar({ markIds, shotId, isLine, anchorLeft, anchorTop
       <Menu
         trigger={<MenuIcon size={14} strokeWidth={1.75} />}
         triggerClassName="script-iconbtn"
-        triggerLabel="More: copy, paste, link to shot"
+        triggerLabel="More: copy, paste, order, link to shot"
         entries={[
           { label: "Copy", shortcut: keysFor("copy"), onSelect: () => commands.copy() },
           { label: "Paste", shortcut: keysFor("paste"), disabled: !canPaste, hint: canPaste ? undefined : "Copy something first", onSelect: () => commands.paste() },
+          { kind: "separator" },
+          ...arrangeLists(markIds.length).map(({ label, items }): MenuEntry => ({ kind: "sub", label, entries: items })),
           { kind: "separator" },
           { kind: "sub", label: "Link to shot", entries },
         ]}

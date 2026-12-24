@@ -21,7 +21,7 @@ import { assetBlob, clearAssets, imageSize, loadMissingAssets, putAsset } from "
 import { newId } from "../lib/ids";
 import { createProject, createScene, createShot } from "../model/defaults";
 import { clearAutosave, readAutosave, startAutosave, type Autosave } from "../io/autosave";
-import { addScene, addShot, updateScene, updateShot } from "../model/edits";
+import { removeGuides, shiftMarks, addScene, addShot, updateScene, updateShot } from "../model/edits";
 import { CLONE_NUDGE_PT, addMarks, cloneMark, deleteMarks, deleteScene, deleteShot, findShot, setScript, unlinkMark, updateMark, updateSettings } from "../model/edits";
 import { insertOutline, outlineClipOf, type OutlineAnchor, type OutlineClip } from "../model/outlineClipboard";
 import { markAsDefaults } from "../model/markDefaults";
@@ -31,6 +31,9 @@ import { orderColumns, projectColumns, type TableColumn } from "../model/shotTab
 import { formatExcelDate } from "../lib/dateFormat";
 import { findHeadings, planScenes, scenePage, usableHeadings, type FoundHeading } from "../model/sceneDetect";
 import type { Mark, Project, ScriptInfo } from "../model/types";
+import { alignShifts, distributeShifts, type AlignTo, type Placed, type Shift } from "../model/arrange";
+import { restack } from "../model/stacking";
+import { markBounds } from "../lib/markBounds";
 import {
   applyWithoutUndo,
   breakUndoGroup,
@@ -754,6 +757,73 @@ export function deleteSelection(): void {
   breakUndoGroup();
   useProjectStore.getState().apply(deleteMarks(marks.map((m) => m.id)));
   session().clearSelection();
+}
+
+/* ---------- moving, ordering and lining up ---------- */
+
+/** Whether a page is at least partly on screen. */
+function pageInView(page: number): boolean {
+  const sheet = document.querySelector(`.pdf-page-stack[data-page="${page}"]`);
+  const frame = sheet?.closest(".pdf-canvas-wrap")?.getBoundingClientRect();
+  if (!sheet || !frame) return false;
+  const r = sheet.getBoundingClientRect();
+  return r.bottom > frame.top && r.top < frame.bottom && r.right > frame.left && r.left < frame.right;
+}
+
+/** Whether a selected mark is on a page being looked at. */
+export function selectionInView(): boolean {
+  return selectedMarks().some((mark) => pageInView(mark.page));
+}
+
+/** Presses this close together (holding a key, or tapping it) undo as one move. */
+const NUDGE_PAUSE_MS = 800;
+let lastNudge = { what: "", at: 0 };
+
+/** Call before each small keyboard move: starts a new undo step unless it carries on the last one. */
+export function nudgeStep(what: string): void {
+  const now = Date.now();
+  if (lastNudge.what !== what || now - lastNudge.at > NUDGE_PAUSE_MS) breakUndoGroup();
+  lastNudge = { what, at: now };
+}
+
+/** Moves the selected marks by points. Locked ones stay. Returns whether the key was used. */
+export function nudgeSelection(dx: number, dy: number): boolean {
+  if (!selectionInView()) return false;
+  const free = selectedMarks().filter((mark) => !mark.locked);
+  if (free.length > 0) {
+    nudgeStep(free.map((mark) => mark.id).join());
+    useProjectStore.getState().apply(shiftMarks(new Map(free.map((mark) => [mark.id, { dx, dy }]))));
+  }
+  return true;
+}
+
+export function restackSelection(to: "front" | "back"): void {
+  const ids = selectedMarks().map((mark) => mark.id);
+  if (ids.length === 0) return;
+  breakUndoGroup();
+  useProjectStore.getState().apply(restack(ids, to));
+  breakUndoGroup();
+}
+
+/** Works out moves page by page and applies them as one undo step. */
+function arrangeSelection(plan: (items: Placed[]) => Map<string, Shift>): void {
+  const p = project();
+  const legacy = toLegacyProject(p);
+  const pages = new Map<number, Placed[]>();
+  for (const mark of selectedMarks())
+    pages.set(mark.page, [...(pages.get(mark.page) ?? []), { id: mark.id, box: markBounds(p, mark, legacy), locked: mark.locked }]);
+  breakUndoGroup();
+  useProjectStore.getState().apply(shiftMarks(new Map([...pages.values()].flatMap((items) => [...plan(items)]))));
+  breakUndoGroup();
+}
+
+export const alignSelection = (to: AlignTo): void => arrangeSelection((items) => alignShifts(items, to));
+export const distributeSelection = (axis: "x" | "y"): void => arrangeSelection((items) => distributeShifts(items, axis));
+
+export function clearGuides(): void {
+  breakUndoGroup();
+  useProjectStore.getState().apply(removeGuides());
+  breakUndoGroup();
 }
 
 /** Whether every selected mark is locked in place. */

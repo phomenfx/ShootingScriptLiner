@@ -2,6 +2,7 @@
  * Preferences saved in this browser: theme, panel sizes, zoom, shortcuts.
  * Never part of a project file.
  */
+import { isRulerUnit, type RulerUnit } from "../lib/ruler";
 import type { SuggestionLists } from "../model/suggestions";
 import { isLengthUnit, type LengthUnit } from "../lib/units";
 import { DEFAULT_PDF_OPTIONS, type PdfExportOptions } from "../model/pdfOptions";
@@ -56,6 +57,12 @@ export type PrefsValues = {
   viewerZoomPercent: number;
   /** Bar beside the selected mark: Duplicate, Link, Delete. */
   showActionBar: boolean;
+  /** Lines that appear while dragging when marks line up, with a gentle pull. */
+  alignmentGuides: boolean;
+  /** Rulers beside the script, and the guide lines dragged out of them. */
+  rulers: boolean;
+  /** What the rulers measure in (forms use `lengthUnit`). */
+  rulerUnit: RulerUnit;
   /** Side panel widths, collapse state and order. */
   panels: PanelPrefs;
   /** Groups folded in the Properties forms, by group name. */
@@ -110,6 +117,9 @@ type PrefsState = PrefsValues & {
   setMaxMountedPdfPages: (count: number) => void;
   setViewerZoomPercent: (percent: number) => void;
   setShowActionBar: (show: boolean) => void;
+  setAlignmentGuides: (on: boolean) => void;
+  setRulers: (on: boolean) => void;
+  setRulerUnit: (unit: RulerUnit) => void;
   setPanelWidth: (panel: SidePanel, px: number) => void;
   resetPanelWidth: (panel: SidePanel) => void;
   setPanelCollapsed: (panel: SidePanel, collapsed: boolean) => void;
@@ -217,6 +227,9 @@ export const usePrefsStore = create<PrefsState>()(
       maxMountedPdfPages: DEFAULT_MAX_MOUNTED_PDF_PAGES,
       viewerZoomPercent: DEFAULT_VIEWER_ZOOM_PERCENT,
       showActionBar: true,
+      alignmentGuides: false,
+      rulers: false,
+      rulerUnit: "in",
       panels: defaultPanelPrefs(),
       foldedGroups: {},
       hiddenTableColumns: [],
@@ -291,6 +304,9 @@ export const usePrefsStore = create<PrefsState>()(
       setMaxMountedPdfPages: (count) => set({ maxMountedPdfPages: clampMaxMountedPdfPages(count) }),
       setViewerZoomPercent: (percent) => set({ viewerZoomPercent: clampViewerZoomPercent(percent) }),
       setShowActionBar: (showActionBar) => set({ showActionBar }),
+      setAlignmentGuides: (alignmentGuides) => set({ alignmentGuides }),
+      setRulers: (rulers) => set({ rulers }),
+      setRulerUnit: (rulerUnit) => set({ rulerUnit }),
       setPanelWidth: (panel, px) =>
         set((s) => ({
           panels: {
@@ -365,6 +381,9 @@ export const usePrefsStore = create<PrefsState>()(
           tableZoom: typeof s.tableZoom === "number" ? clampTableZoom(s.tableZoom) : 1,
           shotListPdf: { ...DEFAULT_SHOT_LIST_PDF, ...(s.shotListPdf && typeof s.shotListPdf === "object" ? s.shotListPdf : {}) },
           linedPdf: { ...DEFAULT_PDF_OPTIONS, ...(s.linedPdf && typeof s.linedPdf === "object" ? s.linedPdf : {}) },
+          alignmentGuides: s.alignmentGuides === true,
+          rulers: s.rulers === true,
+          rulerUnit: isRulerUnit(s.rulerUnit) ? s.rulerUnit : "in",
           autosave: s.autosave !== false,
           autosaveSeconds: typeof s.autosaveSeconds === "number" && s.autosaveSeconds > 0 ? s.autosaveSeconds : 3,
           restorePoints: typeof s.restorePoints === "number" && s.restorePoints >= 0 ? s.restorePoints : 5,
@@ -393,6 +412,9 @@ export const usePrefsStore = create<PrefsState>()(
         maxMountedPdfPages,
         viewerZoomPercent,
         showActionBar,
+        alignmentGuides,
+        rulers,
+        rulerUnit,
         panels,
         foldedGroups,
         hiddenTableColumns,
@@ -420,6 +442,9 @@ export const usePrefsStore = create<PrefsState>()(
         maxMountedPdfPages,
         viewerZoomPercent,
         showActionBar,
+        alignmentGuides,
+        rulers,
+        rulerUnit,
         panels,
         foldedGroups,
         hiddenTableColumns,

@@ -11,8 +11,8 @@ import { TOOL_KEYBIND_LABELS, TOOL_KEYBIND_ORDER, type ToolKeybinds } from "../t
 
 export type CommandId =
   | "save" | "open" | "exportPdf" | "settings" | "find" | "shortcuts"
-  | "undo" | "redo" | "cut" | "copy" | "paste" | "pasteInPlace" | "duplicate" | "lock"
-  | "hideShot" | "hideScene" | "showAll" | "scenesView" | "zoomIn" | "zoomOut" | "zoomFit" | "snap";
+  | "undo" | "redo" | "cut" | "copy" | "paste" | "pasteInPlace" | "duplicate" | "lock" | "bringToFront" | "sendToBack"
+  | "hideShot" | "hideScene" | "showAll" | "scenesView" | "zoomIn" | "zoomOut" | "zoomFit" | "snap" | "guides" | "rulers";
 
 export type ShortcutId = CommandId | `tool.${ScriptTool}`;
 
@@ -39,6 +39,8 @@ export const COMMANDS: CommandInfo[] = [
   { id: "pasteInPlace", label: "Paste in place", group: "Edit", keys: ["Ctrl+Shift+V"] },
   { id: "duplicate", label: "Duplicate", group: "Edit", keys: ["Ctrl+D"] },
   { id: "lock", label: "Lock in place / unlock", group: "Edit", keys: ["Ctrl+L"] },
+  { id: "bringToFront", label: "Bring to front", group: "Edit", keys: ["]"] },
+  { id: "sendToBack", label: "Send to back", group: "Edit", keys: ["["] },
   { id: "find", label: "Find on script", group: "Edit", keys: ["Ctrl+F"], typing: true },
   { id: "hideShot", label: "Hide shot", group: "View", keys: ["Ctrl+H"] },
   { id: "hideScene", label: "Hide scene", group: "View", keys: ["Ctrl+Shift+H"] },
@@ -48,6 +50,8 @@ export const COMMANDS: CommandInfo[] = [
   { id: "zoomOut", label: "Zoom out", group: "View", keys: ["Ctrl+-"], typing: true },
   { id: "zoomFit", label: "Fit page", group: "View", keys: ["Ctrl+0"], typing: true },
   { id: "snap", label: "Toggle snap", group: "View", keys: ["S"] },
+  { id: "guides", label: "Alignment guides on / off", group: "View", keys: ["Alt+G"] },
+  { id: "rulers", label: "Show or hide rulers and guide lines", group: "View", keys: ["Alt+R"] },
 ];
 
 export const COMMAND_BY_ID = Object.fromEntries(COMMANDS.map((c) => [c.id, c])) as Record<CommandId, CommandInfo>;

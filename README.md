@@ -13,6 +13,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 - **Lines** with any number of points, a different pattern per segment (straight, dashes, dotted, wavy, zigzag, double, triple, hashed, straight + wavy, hidden, or your own dash pattern), smooth or sharp bends, and endings (arrows, square, circle, diamond, bracket, double arrow and more).
 - **Captions** on each line built from the shot's fields, such as `1A-WS Subject (Info)`. Choose the fields, their order and the dividers between them; a line can hide fields just for itself.
 - **Notes, shapes and images**: text notes, rectangles, ellipses, highlights, polygons, stars and stamps, Freehand strokes, a point-by-point Pen (with curve handles, and corner, smooth, free or automatic points), and pictures dropped or pasted onto the page.
+- **Arranging**: nudge marks with the arrow keys, bring them to the front or send them to the back, and align or evenly space several at once. Alignment guides and rulers with draggable guide lines are there when you want them (View menu, off by default).
 - **Outlines** around lines, captions, notes and shapes so they read over the script.
 - **Verticle margin continuation**: drag a line past the page edge and it shows `(cont.)`.
 - **Find on script** (Ctrl+F), with every match highlighted.
@@ -69,6 +70,9 @@ Press **?** in the app for the full list.
 | Copy / Paste / Paste in place | Ctrl+C / Ctrl+V / Ctrl+Shift+V |
 | Duplicate / Delete | Ctrl+D / Del |
 | Lock in place | Ctrl+L |
+| Move selected marks | Arrow keys (Shift for bigger steps) |
+| Bring to front / Send to back | ] / [ |
+| Alignment guides / Rulers | Alt+G / Alt+R |
 | Find on script | Ctrl+F |
 | Hide shot / scene, show everything | Ctrl+H / Ctrl+Shift+H, Alt+H |
 | Zoom in / out / fit | Ctrl+= / Ctrl+- / Ctrl+0 |

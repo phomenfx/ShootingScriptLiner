@@ -15,6 +15,7 @@ import {
   defaultSettings,
 } from "../model/defaults";
 import type {
+  GuideLine,
   Asset,
   CameraRow,
   Caption,
@@ -477,6 +478,8 @@ function readMark(raw: unknown, ctx: MarkContext, notes: string[], what: string)
   if (!isRecord(raw)) throw new Skip("it is not a record");
   const mark = readMarkKind(raw, ctx, notes, what);
   if (raw.locked === true) mark.locked = true;
+  const level = Math.round(num(raw.level) ?? 0);
+  if (level !== 0) mark.level = level;
   return mark;
 }
 
@@ -748,6 +751,15 @@ export function readV2(input: unknown): ReadResult {
   if (Array.isArray(raw.unplacedV1Marks) && raw.unplacedV1Marks.length > 0) {
     project.unplacedV1Marks = raw.unplacedV1Marks;
   }
+  const guides = (Array.isArray(raw.guides) ? raw.guides : []).flatMap((g): GuideLine[] => {
+    if (!isRecord(g)) return [];
+    const at = num(g.at);
+    const id = nonEmpty(g.id);
+    if (at === undefined || !id || (g.axis !== "x" && g.axis !== "y")) return [];
+    const page = num(g.page);
+    return [{ id, axis: g.axis, at, ...(page !== undefined && page >= 1 ? { page: Math.floor(page) } : {}) }];
+  });
+  if (guides.length > 0) project.guides = guides;
   if (isRecord(raw.view)) {
     const v = raw.view;
     const layout = v.layout === "single" || v.layout === "scroll" || v.layout === "spread" ? v.layout : "scroll";
