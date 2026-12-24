@@ -15,7 +15,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 - **Notes, shapes and images**: text notes, rectangles, ellipses, highlights, polygons, stars and stamps, Freehand strokes, a point-by-point Pen (with curve handles, and corner, smooth, free or automatic points), and pictures dropped or pasted onto the page.
 - **Arranging**: nudge marks with the arrow keys, bring them to the front or send them to the back, and align or evenly space several at once. Alignment guides and rulers with draggable guide lines are there when you want them (View menu, off by default).
 - **Outlines** around lines, captions, notes and shapes so they read over the script.
-- **Verticle margin continuation**: drag a line past the page edge and it shows `(cont.)`.
+- **Vertical margin continuation**: drag a line past the page edge and it shows `(cont.)`.
 - **Find on script** (Ctrl+F), with every match highlighted.
 - **Detect scenes** from the script's headings, using its printed scene numbers if it has them.
 
@@ -86,6 +86,13 @@ npm run dev
 ```
 
 Open the URL shown (usually http://localhost:5173/ShootingScriptLiner/).
+
+Before pushing, run the same checks the website's deploy runs:
+
+```bash
+npm run lint
+npm test
+```
 
 ## Build
 

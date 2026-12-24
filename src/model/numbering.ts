@@ -9,7 +9,7 @@ import type { Project, Scene, Shot } from "./types";
 type Style = Project["settings"]["general"]["shotIdStyle"];
 
 /** Excel-style letters: 0 → A, 25 → Z, 26 → AA. */
-export function indexToLetters(index: number): string {
+function indexToLetters(index: number): string {
   let n = index;
   let result = "";
   while (n >= 0) {
@@ -20,7 +20,7 @@ export function indexToLetters(index: number): string {
 }
 
 /** A shot number's place in the count (A = 0, or 1 = 0), when it is one. */
-export function suffixValue(text: string, style: Style): number | undefined {
+function suffixValue(text: string, style: Style): number | undefined {
   const t = text.trim().toUpperCase();
   if (style === "letter") {
     if (!/^[A-Z]+$/.test(t)) return undefined;
@@ -34,7 +34,7 @@ export function suffixValue(text: string, style: Style): number | undefined {
 const formatSuffix = (value: number, style: Style) => (style === "letter" ? indexToLetters(value) : String(value + 1));
 
 /** Tidies a typed number: trimmed and upper case. */
-export const cleanNumber = (text: string) => text.trim().toUpperCase();
+const cleanNumber = (text: string) => text.trim().toUpperCase();
 
 const sceneCache = new WeakMap<Scene[], string[]>();
 
@@ -109,7 +109,7 @@ export function findSceneByNumber(project: Project, text: string): number {
 }
 
 /** Where a shot number is in a scene, or -1. */
-export function findShotBySuffix(project: Project, sceneIndex: number, text: string): number {
+function findShotBySuffix(project: Project, sceneIndex: number, text: string): number {
   const scene = project.scenes[sceneIndex];
   if (!scene) return -1;
   const wanted = cleanNumber(text);

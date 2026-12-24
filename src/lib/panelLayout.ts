@@ -3,7 +3,7 @@
 export type SidePanel = "properties" | "scenes";
 
 /** Where a panel sits. Only `docked` exists on desktop; the others are for the tablet layouts. */
-export type PanelPlacement = "docked" | "overlay" | "sheet";
+type PanelPlacement = "docked" | "overlay" | "sheet";
 
 export type PanelPrefs = {
   widthPx: Record<SidePanel, number>;
@@ -17,14 +17,14 @@ export const DEFAULT_PANEL_WIDTH_PX: Record<SidePanel, number> = { properties: 3
 export const MIN_PANEL_WIDTH_PX = 240;
 export const MAX_PANEL_WIDTH_PX = 640;
 /** One side panel may take at most this share of the window. */
-export const MAX_PANEL_WIDTH_RATIO = 0.4;
+const MAX_PANEL_WIDTH_RATIO = 0.4;
 /** Width of a collapsed panel's strip. */
 export const COLLAPSED_PANEL_WIDTH_PX = 34;
 
 /** Below this window width only one side panel is open at a time. */
-export const COMPACT_BELOW_PX = 1100;
+const COMPACT_BELOW_PX = 1100;
 /** Below this the open panel slides over the script instead of pushing it aside. */
-export const OVERLAY_BELOW_PX = 760;
+const OVERLAY_BELOW_PX = 760;
 
 export type ShellMode = "wide" | "compact" | "narrow";
 

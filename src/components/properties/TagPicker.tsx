@@ -5,7 +5,7 @@
  * angle, FPS) holds one tag: picking another replaces it.
  */
 import { X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { updateSettings } from "../../model/edits";
@@ -34,10 +34,7 @@ export function TagPicker({ field, values, label, placeholder = "Add…", single
 
   const shown = values.map(display);
   const lower = draft.trim().toLowerCase();
-  const options = useMemo(
-    () => list.filter((s) => (single || !shown.includes(s)) && (!lower || s.toLowerCase().includes(lower))),
-    [list, shown.join("\u0000"), lower, single]
-  );
+  const options = list.filter((s) => (single || !shown.includes(s)) && (!lower || s.toLowerCase().includes(lower)));
 
   /** Puts the chosen values in, and adds any new ones to the project's list. */
   const commit = (next: string[]) => {

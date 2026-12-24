@@ -58,7 +58,7 @@ export function distributeShifts(items: Placed[], axis: "x" | "y"): Map<string, 
 /* ---------- alignment guides ---------- */
 
 /** Something to line up with: a position, and how far along the other axis it reaches. */
-export type SnapLine = { at: number; from: number; to: number };
+type SnapLine = { at: number; from: number; to: number };
 export type SnapLines = { x: SnapLine[]; y: SnapLine[] };
 /** A guide drawn on the page: axis x is a vertical line at `at`. */
 export type ShownGuide = SnapLine & { axis: "x" | "y" };

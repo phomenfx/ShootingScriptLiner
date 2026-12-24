@@ -7,7 +7,7 @@ import { downloadBlob } from "../../io/projectFiles";
 import { fileSettingsOf, readSettingsFile, SETTINGS_FILE_NAME, writeSettingsFile } from "../../lib/settingsFile";
 import { usePrefsStore } from "../../stores/prefsStore";
 
-export function exportSettingsFile(): void {
+function exportSettingsFile(): void {
   const text = writeSettingsFile(fileSettingsOf(usePrefsStore.getState()));
   downloadBlob(new Blob([text], { type: "application/json" }), SETTINGS_FILE_NAME);
 }

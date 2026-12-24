@@ -5,10 +5,6 @@ export type NormPoint = { x: number; y: number };
 export type PxPoint = { x: number; y: number };
 export type PdfPoint = { x: number; y: number };
 
-export function midpoint(a: PxPoint, b: PxPoint): PxPoint {
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-}
-
 /** Project settings, or a dragged label's offset from the line start. */
 export function primaryLayoutForLine(
   line: { labelOffsetXPt?: number; labelOffsetYPt?: number },
@@ -49,7 +45,7 @@ export function secondaryLabelAnchor<P extends { x: number; y: number }>(
   return endIndex === 0 ? start : end;
 }
 
-export function labelLayoutFromProject(project: Project): LabelLayout {
+function labelLayoutFromProject(project: Project): LabelLayout {
   return {
     labelOffsetXPt: project.labelOffsetXPt,
     labelOffsetYPt: project.labelOffsetYPt,
@@ -120,7 +116,4 @@ export function secondaryLabelPositionPx(
     y: anchorPx.y + fontSizePx + gap,
   };
 }
-
-export function labelFontWeight(bold: boolean): number {
-  return bold ? 600 : 400;
-}
+

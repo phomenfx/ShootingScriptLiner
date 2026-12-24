@@ -1,3 +1,4 @@
+import type { TableFilter } from "../model/shotTable";
 import type { ProjectSettings } from "../model/types";
 /**
  * What is going on in this window right now: selection, tool, page, open
@@ -12,7 +13,7 @@ import type { ScriptTool } from "../types/annotations";
 import { usePrefsStore } from "./prefsStore";
 
 /** One or more things of one kind. A single ID until multi-select exists. */
-export type Selection = { kind: "scene" | "shot" | "mark"; ids: string[] } | null;
+type Selection = { kind: "scene" | "shot" | "mark"; ids: string[] } | null;
 
 export type ConfirmRequest = {
   message: string;
@@ -34,6 +35,14 @@ type SessionState = {
   lineSegment: { lineId: string; index: number } | null;
   /** One point of the selected pen path. Cleared with the selection. Not saved. */
   pathPoint: { markId: string; index: number } | null;
+  /** Points placed on the Pen path being drawn (0: none). */
+  pathDrawing: number;
+  setPathDrawing: (points: number) => void;
+  /** The shot table's search and filters, kept while it is out of sight. */
+  tableSearch: string;
+  setTableSearch: (search: string) => void;
+  tableFilters: TableFilter[];
+  setTableFilters: (filters: TableFilter[]) => void;
   setPathPoint: (point: { markId: string; index: number } | null) => void;
   /** Scenes folded in the Scenes list. */
   collapsedSceneIds: Record<string, true>;
@@ -139,7 +148,9 @@ function clampPage(page: number, pageCount: number): number {
 export const useSessionStore = create<SessionState>((set) => ({
   selection: null,
   markTab: "own",
-  lineSegment: null, pathPoint: null,
+  lineSegment: null, pathPoint: null, pathDrawing: 0,
+  tableSearch: "",
+  tableFilters: [],
   collapsedSceneIds: {},
   activeTool: "select",
   shapeKind: "rectangle",
@@ -186,6 +197,9 @@ export const useSessionStore = create<SessionState>((set) => ({
     set({ selection: ids.length > 0 ? { kind: "mark", ids: [...new Set(ids)] } : null, lineSegment: null, pathPoint: null, markTab: "own" }),
   clearSelection: () => set({ selection: null, lineSegment: null, pathPoint: null }),
   setPathPoint: (pathPoint) => set({ pathPoint }),
+  setPathDrawing: (pathDrawing) => set({ pathDrawing }),
+  setTableSearch: (tableSearch) => set({ tableSearch }),
+  setTableFilters: (tableFilters) => set({ tableFilters }),
   setLineSegment: (lineId, index) => set({ lineSegment: { lineId, index } }),
   clearLineSegment: () => set({ lineSegment: null }),
   setMarkTab: (markTab) => set({ markTab }),
@@ -245,6 +259,9 @@ export const useSessionStore = create<SessionState>((set) => ({
     set({
       selection: null,
       lineSegment: null, pathPoint: null,
+      pathDrawing: 0,
+      tableSearch: "",
+      tableFilters: [],
       collapsedSceneIds: {},
       activeTool: "select",
       snapEnabled: true,

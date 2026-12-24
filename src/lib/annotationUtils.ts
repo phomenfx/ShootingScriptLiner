@@ -14,7 +14,7 @@ import { DEFAULT_LINE_DEFAULTS, type LineDefaults } from "../types/lineDefaults"
 import type { Project, Scene, Shot } from "../types/project";
 import { newId } from "./ids";
 
-export function findShot(
+function findShot(
   project: Project,
   shotId: string | undefined
 ): { scene: Scene; shot: Shot } | null {
@@ -76,11 +76,6 @@ export function getLineScriptLabels(
   return { primary: base };
 }
 
-/** @deprecated Prefer getLineScriptLabels for layout; returns primary only. */
-export function getLineScriptLabel(line: LineAnnotation, project: Project): string {
-  return getLineScriptLabels(line, project).primary;
-}
-
 export function resolveLineStyle(line: LineAnnotation, project: Project): LineStyle {
   const found = line.shotId ? findShot(project, line.shotId) : null;
   const style = { ...line.style };
@@ -107,16 +102,7 @@ export function getTextLabelBold(text: TextAnnotation, project: Project): boolea
   return text.labelBold ?? project.defaultLine.labelBold;
 }
 
-export function lineHasCustomLabelOffset(line: LineAnnotation): boolean {
-  return (
-    line.labelOffsetXPt !== undefined ||
-    line.labelOffsetYPt !== undefined ||
-    line.secondaryOffsetXPt !== undefined ||
-    line.secondaryGapPt !== undefined
-  );
-}
-
-export function textFieldLocks(text: TextAnnotation): TextFieldLocks {
+function textFieldLocks(text: TextAnnotation): TextFieldLocks {
   return {
     shotId: text.locks?.shotId === true,
     color: text.locks?.color === true,
@@ -132,7 +118,7 @@ export function resolveTextColor(text: TextAnnotation, project: Project): string
   return text.color;
 }
 
-export function textIsVisible(text: TextAnnotation): boolean {
+function textIsVisible(text: TextAnnotation): boolean {
   return text.showText !== false;
 }
 
@@ -391,7 +377,7 @@ export function createLineFromShot(
   };
 }
 
-export function cloneLineStyle(style: LineStyle): LineStyle {
+function cloneLineStyle(style: LineStyle): LineStyle {
   return {
     ...style,
     start: { ...style.start },
@@ -471,17 +457,6 @@ export function migrateTextAnnotation(
   if (minHeightPt !== undefined) text.minHeightPt = minHeightPt;
   if (align) text.align = align;
   return text;
-}
-
-export function cloneText(text: TextAnnotation): TextAnnotation {
-  const offset = 0.02;
-  return {
-    ...text,
-    id: newId(),
-    x: text.x + offset,
-    y: text.y + offset,
-    locks: text.locks ? { ...text.locks } : undefined,
-  };
 }
 
 export function cacheKeyFor(name: string, scriptFileName: string | undefined): string {

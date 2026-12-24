@@ -21,7 +21,7 @@ export function normalizeColorTheme(value: unknown): ColorTheme {
 }
 
 /** The theme actually shown: `system` becomes dark or light from the device setting. */
-export function resolveColorTheme(theme: ColorTheme, prefersLight: boolean): "dark" | "light" {
+function resolveColorTheme(theme: ColorTheme, prefersLight: boolean): "dark" | "light" {
   if (theme === "system") return prefersLight ? "light" : "dark";
   return theme;
 }

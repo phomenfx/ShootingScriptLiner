@@ -146,4 +146,4 @@ export async function resolvePdfExportFont(
   );
 }
 
-export { parseFontFamilies, sanitizePdfExportText } from "./bundledFonts";
+export { sanitizePdfExportText } from "./bundledFonts";

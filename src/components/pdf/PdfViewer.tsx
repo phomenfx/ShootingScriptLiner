@@ -27,6 +27,7 @@ import { PdfSingleView } from "./PdfSingleView";
 import { PdfSpreadView } from "./PdfSpreadView";
 import { PdfZoomControls } from "./PdfZoomControls";
 import { Rulers } from "./Rulers";
+import { ToolHint } from "./ToolHint";
 import { ScriptToolbar } from "./ScriptToolbar";
 
 type Props = {
@@ -38,6 +39,7 @@ export function PdfViewer({ file }: Props) {
   useTouchGestures(viewerRef);
   const [dropping, setDropping] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
+  const toolHints = usePrefsStore((s) => s.toolHints);
   const rulers = usePrefsStore((s) => s.rulers);
   const canvasWrapRef = useRef<HTMLDivElement>(null);
   const viewerPage = useSessionStore((s) => s.viewerPage);
@@ -72,6 +74,15 @@ export function PdfViewer({ file }: Props) {
       setActivePage(page);
     },
     [setActivePage]
+  );
+
+  const readPage = useCallback(
+    (page: number) => {
+      if (useSessionStore.getState().activePage === page) return;
+      setActivePage(page);
+      setViewerPage(page);
+    },
+    [setActivePage, setViewerPage]
   );
 
   usePdfPageNavigation({
@@ -228,6 +239,7 @@ export function PdfViewer({ file }: Props) {
           scrollToPage={scrollToPage}
           onScrollToPageDone={clearScrollRequest}
           onFocusPage={focusPage}
+          onReadPage={readPage}
           wrapRef={canvasWrapRef}
         />
       )}
@@ -246,6 +258,7 @@ export function PdfViewer({ file }: Props) {
       {rulers && <Rulers stageRef={stageRef} page={shownPage} />}
       </div>
       )}
+      {pdf && toolHints && <ToolHint />}
       <div className="script-bottombar">
         <Menu
           triggerClassName="script-view-picker"

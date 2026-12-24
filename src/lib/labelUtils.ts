@@ -26,7 +26,7 @@ export function indexToLetters(index: number): string {
   return result;
 }
 
-export function getSortedScenes(scenes: Scene[]): Scene[] {
+function getSortedScenes(scenes: Scene[]): Scene[] {
   return [...scenes].sort((a, b) => a.order - b.order);
 }
 
@@ -43,12 +43,6 @@ export function getSortedShots(scene: Scene): Shot[] {
 /** After reordering the shots array (drag), sync order fields to match indices. */
 export function assignShotOrders(shots: Shot[]): Shot[] {
   return shots.map((shot, idx) => ({ ...shot, order: idx }));
-}
-
-export function shotLetter(shot: Shot, scene: Scene): string {
-  const sorted = getSortedShots(scene);
-  const idx = sorted.findIndex((s) => s.id === shot.id);
-  return idx >= 0 ? indexToLetters(idx) : "";
 }
 
 export function formatShotLabel(

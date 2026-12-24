@@ -37,6 +37,7 @@ const ACTIONS: Record<CommandId, () => void> = {
   zoomOut: () => commands.zoomOut(),
   zoomFit: () => commands.zoomToFit(),
   snap: () => commands.toggleSnap(),
+  selectAll: () => commands.selectAllOnPage(),
   bringToFront: () => commands.restackSelection("front"),
   sendToBack: () => commands.restackSelection("back"),
   guides: () => usePrefsStore.getState().setAlignmentGuides(!usePrefsStore.getState().alignmentGuides),
@@ -72,6 +73,7 @@ export function useGlobalShortcuts() {
         // Keys without Ctrl or Alt wait while a dialog or menu is open.
         const plain = !ctrl && !e.altKey;
         if (plain && document.querySelector('[role="dialog"], [role="menu"]')) return;
+        if (id === "selectAll" && document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
         // Paste with nothing copied inside the app: let the browser paste, so a copied picture arrives.
         if (id === "paste" && !commands.hasAppClipboard()) return;
         e.preventDefault();

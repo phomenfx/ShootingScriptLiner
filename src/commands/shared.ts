@@ -1,0 +1,74 @@
+/** Small helpers every command file uses: the stores, notices, questions and the file picker. */
+import {
+  useProjectStore,
+} from "../stores/projectStore";
+import { useSessionStore } from "../stores/sessionStore";
+
+export const project = () => useProjectStore.getState().project;
+
+export const session = () => useSessionStore.getState();
+
+export function notify(...messages: string[]): void {
+  session().addNotices(messages);
+}
+
+export function errorText(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+/**
+ * Asks before doing something that cannot be taken back. The button names the
+ * action. Resolves false when declined or dismissed.
+ */
+export function confirm(message: string, confirmLabel: string, danger = false): Promise<boolean> {
+  return new Promise((resolve) => {
+    const unsubscribe = useSessionStore.subscribe((s) => {
+      if (s.confirm === null) {
+        unsubscribe();
+        resolve(false);
+      }
+    });
+    session().setConfirm({
+      message,
+      confirmLabel,
+      danger,
+      onYes: () => {
+        unsubscribe();
+        resolve(true);
+      },
+    });
+  });
+}
+
+/** Like confirm, with a checkbox under the message. Resolves null when declined. */
+export function confirmWithOption(message: string, confirmLabel: string, option: { label: string; checked: boolean }): Promise<boolean | null> {
+  return new Promise((resolve) => {
+    const unsubscribe = useSessionStore.subscribe((s) => {
+      if (s.confirm === null) {
+        unsubscribe();
+        resolve(null);
+      }
+    });
+    session().setConfirm({
+      message,
+      confirmLabel,
+      option,
+      onYes: (checked) => {
+        unsubscribe();
+        resolve(checked);
+      },
+    });
+  });
+}
+
+/** Opens the system file picker. Resolves null when nothing was chosen. */
+export function pickFile(accept: string): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = accept;
+    input.onchange = () => resolve(input.files?.[0] ?? null);
+    input.oncancel = () => resolve(null);
+    input.click();
+  });
+}

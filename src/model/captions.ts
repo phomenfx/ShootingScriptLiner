@@ -34,7 +34,7 @@ export function cameraNames(cameras: CameraRow[]): string[] {
   return cameras.map((camera) => camera.name).filter(Boolean);
 }
 
-export function cameraLenses(cameras: CameraRow[]): string[] {
+function cameraLenses(cameras: CameraRow[]): string[] {
   return cameras.flatMap((camera) => camera.lenses);
 }
 

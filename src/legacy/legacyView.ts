@@ -169,7 +169,7 @@ function compact<T extends object>(object: T): T {
   return object;
 }
 
-export function legacyShot(shot: V2.Shot, scene: V2.Scene, order: number): Shot {
+function legacyShot(shot: V2.Shot, scene: V2.Scene, order: number): Shot {
   const own = shot.own ?? {};
   // Version 1 let camera and lens inherit separately. A half that still
   // matches the scene is shown as blank, as it was before.
@@ -209,7 +209,7 @@ export function legacyShot(shot: V2.Shot, scene: V2.Scene, order: number): Shot 
 }
 
 /** With `project`, each shot also carries its finished caption, new fields included. */
-export function legacyScene(scene: V2.Scene, order: number, project?: V2.Project): Scene {
+function legacyScene(scene: V2.Scene, order: number, project?: V2.Project): Scene {
   const { indicator, location, time } = scene.heading;
   return {
     id: scene.id,
@@ -512,4 +512,4 @@ export function applyLegacyDefaultLinePatch(
   return { ...settings, markDefaults: { ...settings.markDefaults, line, text } };
 }
 
-export { V2_CAPTION_FIELD_IDS };
+

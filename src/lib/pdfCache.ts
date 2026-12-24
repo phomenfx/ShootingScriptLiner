@@ -1,5 +1,3 @@
-import { getProjectCacheKey } from "./annotationUtils";
-import type { Project } from "../types/project";
 
 const DB_NAME = "shooting-script-liner-pdf";
 const STORE = "pdfs";
@@ -50,11 +48,4 @@ export async function loadPdfFromCache(key: string): Promise<File | null> {
     req.onerror = () => reject(req.error);
   });
 }
-
-export async function cachePdfForProject(project: Project, file: File): Promise<void> {
-  await savePdfToCache(getProjectCacheKey(project), file);
-}
-
-export async function loadPdfForProject(project: Project): Promise<File | null> {
-  return loadPdfFromCache(getProjectCacheKey(project));
-}
+

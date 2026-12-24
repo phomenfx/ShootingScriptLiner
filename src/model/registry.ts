@@ -9,7 +9,7 @@
  */
 import type { ListEntry, Project } from "./types";
 
-export const CUSTOM_PREFIX = "custom:";
+const CUSTOM_PREFIX = "custom:";
 
 export type ChoiceField =
   | "status"
@@ -119,7 +119,7 @@ export function choiceEntries(
 }
 
 /** Always returns an entry. An unknown key shows as its raw text. */
-export function resolveChoice(
+function resolveChoice(
   field: ChoiceField,
   key: string,
   lists?: Project["settings"]["lists"]

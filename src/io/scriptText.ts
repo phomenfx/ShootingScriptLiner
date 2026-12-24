@@ -12,7 +12,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker;
 type Item = { str: string; x: number; y: number; width: number };
 
 /** Joins text pieces that share a baseline into lines, top to bottom. */
-export function itemsToLines(items: Item[], tolerance = 2): string[] {
+function itemsToLines(items: Item[], tolerance = 2): string[] {
   const rows: { y: number; items: Item[] }[] = [];
   for (const item of items) {
     if (!item.str.trim()) continue;

@@ -15,6 +15,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The site only updates when these pass.
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -30,7 +43,7 @@ jobs:
           path: dist
 
   deploy:
-    needs: build
+    needs: [checks, build]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

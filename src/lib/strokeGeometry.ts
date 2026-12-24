@@ -20,7 +20,7 @@ export type StrokeStrand = {
 };
 
 /** Patterns the page can draw. Older dash keys stay so saved lines look the same. */
-export const PRIMARY_PATTERNS = [
+const PRIMARY_PATTERNS = [
   "straight",
   "dashes",
   "dotted",
@@ -264,7 +264,7 @@ function moved(origin: StrokePoint, dir: StrokePoint, n: StrokePoint, along: num
 /* ---------- curves ---------- */
 
 /** Points on the smooth curve from `a` to `b` (Catmull-Rom), shaped by the points before and after. */
-export function curveSpan(prev: StrokePoint, a: StrokePoint, b: StrokePoint, next: StrokePoint, steps = 20): StrokePoint[] {
+function curveSpan(prev: StrokePoint, a: StrokePoint, b: StrokePoint, next: StrokePoint, steps = 20): StrokePoint[] {
   const out: StrokePoint[] = [];
   for (let i = 0; i <= steps; i += 1) {
     const t = i / steps;

@@ -37,7 +37,7 @@ export function ImportDialog() {
   }
 
   const rows = useMemo(() => parseTable(text), [text]);
-  const header = rows[0] ?? [];
+  const header = useMemo(() => rows[0] ?? [], [rows]);
   const plan = useMemo(
     () => (rows.length > 1 ? planImport(project, rows, mapping.length === header.length ? mapping : guessMapping(header, project.settings.importMapping), mode) : null),
     [project, rows, mapping, mode, header]

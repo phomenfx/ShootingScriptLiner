@@ -55,8 +55,10 @@ export function ShotTable() {
   const hidden = usePrefsStore((s) => s.hiddenTableColumns);
   const hiddenRows = useSessionStore((s) => s.hiddenTableRows);
   const setColumnHidden = usePrefsStore((s) => s.setTableColumnHidden);
-  const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<TableFilter[]>([]);
+  const search = useSessionStore((s) => s.tableSearch);
+  const setSearch = useSessionStore((s) => s.setTableSearch);
+  const filters = useSessionStore((s) => s.tableFilters);
+  const setFilters = useSessionStore((s) => s.setTableFilters);
   const [active, setActive] = useState<Cell | null>(null);
   const [editing, setEditing] = useState<{ cell: Cell; text: string } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);

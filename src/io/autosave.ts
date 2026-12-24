@@ -11,9 +11,9 @@ import { usePrefsStore } from "../stores/prefsStore";
 import { useProjectStore } from "../stores/projectStore";
 import { serializeProject } from "./writeProject";
 
-export const AUTOSAVE_KEY = "shooting-script-liner-autosave";
+const AUTOSAVE_KEY = "shooting-script-liner-autosave";
 /** Earlier copies to go back to, newest first. Kept after saving; cleared from Settings. */
-export const RESTORE_POINTS_KEY = "shooting-script-liner-restore-points";
+const RESTORE_POINTS_KEY = "shooting-script-liner-restore-points";
 /** A new restore point at most this often while working. */
 const RESTORE_POINT_EVERY_MS = 5 * 60 * 1000;
 

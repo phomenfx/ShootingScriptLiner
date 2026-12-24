@@ -1,0 +1,29 @@
+import type { ScriptTool } from "../types/annotations";
+
+export type HintState = {
+  tool: ScriptTool;
+  /** Points placed so far on a Pen path being drawn. */
+  drawing: number;
+  /** How many marks are selected. */
+  selected: number;
+  /** A point of the selected path is picked. */
+  pointPicked: boolean;
+};
+
+/** One line on what the active tool can do right now. */
+export function toolHint({ tool, drawing, selected, pointPicked }: HintState): string {
+  if (tool === "line") return "Drag to draw a line. Hold Ctrl to give it a new shot.";
+  if (tool === "text") return "Click where the note should go.";
+  if (tool === "shape") return "Drag to draw the shape, or click for the usual size. Hold Shift for equal sides.";
+  if (tool === "pen") return "Drag to draw freely. Hold Shift for a straight piece.";
+  if (tool === "image") return "Click where the picture should go, then choose the file.";
+  if (tool === "polygon") {
+    if (drawing === 0) return "Click to place sharp points, or click and drag for curves.";
+    const finish = drawing >= 3 ? "Click the first point to close the shape, or Enter to finish." : drawing === 2 ? "Enter to finish." : "";
+    return `C switches the point between sharp and curved. Backspace removes it. ${finish}`.trim();
+  }
+  if (pointPicked) return "Drag or use the arrow keys to move the point. Double-click it for sharp or curved. Delete removes it.";
+  if (selected > 1) return "Drag any of them to move them all. Shift+click adds or removes one.";
+  if (selected === 1) return "Arrow keys nudge it. Right-click for more.";
+  return "Click a mark to select it, or drag a box around several.";
+}

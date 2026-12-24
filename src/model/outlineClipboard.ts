@@ -12,11 +12,11 @@ export type OutlineClip = { kind: "shots"; shots: Shot[] } | { kind: "scenes"; s
 /** Where a paste lands: after the selected shot or scene, or at the end. */
 export type OutlineAnchor = { kind: "shot" | "scene"; id: string } | null;
 
-export function cloneShot(shot: Shot): Shot {
+function cloneShot(shot: Shot): Shot {
   return { ...structuredClone(shot), id: newId() };
 }
 
-export function cloneScene(scene: Scene): Scene {
+function cloneScene(scene: Scene): Scene {
   return { ...structuredClone(scene), id: newId(), shots: scene.shots.map(cloneShot) };
 }
 

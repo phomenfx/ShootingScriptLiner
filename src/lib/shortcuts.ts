@@ -11,7 +11,7 @@ import { TOOL_KEYBIND_LABELS, TOOL_KEYBIND_ORDER, type ToolKeybinds } from "../t
 
 export type CommandId =
   | "save" | "open" | "exportPdf" | "settings" | "find" | "shortcuts"
-  | "undo" | "redo" | "cut" | "copy" | "paste" | "pasteInPlace" | "duplicate" | "lock" | "bringToFront" | "sendToBack"
+  | "undo" | "redo" | "cut" | "copy" | "paste" | "pasteInPlace" | "duplicate" | "lock" | "selectAll" | "bringToFront" | "sendToBack"
   | "hideShot" | "hideScene" | "showAll" | "scenesView" | "zoomIn" | "zoomOut" | "zoomFit" | "snap" | "guides" | "rulers";
 
 export type ShortcutId = CommandId | `tool.${ScriptTool}`;
@@ -38,6 +38,7 @@ export const COMMANDS: CommandInfo[] = [
   { id: "paste", label: "Paste", group: "Edit", keys: ["Ctrl+V"] },
   { id: "pasteInPlace", label: "Paste in place", group: "Edit", keys: ["Ctrl+Shift+V"] },
   { id: "duplicate", label: "Duplicate", group: "Edit", keys: ["Ctrl+D"] },
+  { id: "selectAll", label: "Select all on page", group: "Edit", keys: ["Ctrl+A"] },
   { id: "lock", label: "Lock in place / unlock", group: "Edit", keys: ["Ctrl+L"] },
   { id: "bringToFront", label: "Bring to front", group: "Edit", keys: ["]"] },
   { id: "sendToBack", label: "Send to back", group: "Edit", keys: ["["] },
@@ -74,7 +75,7 @@ function join({ ctrl, alt, shift, key }: Parts): string {
   return [ctrl && "Ctrl", alt && "Alt", shift && "Shift", key].filter(Boolean).join("+");
 }
 
-export function parseCombo(combo: string): Parts | null {
+function parseCombo(combo: string): Parts | null {
   const parts: Parts = { ctrl: false, alt: false, shift: false, key: "" };
   let rest = combo.trim();
   for (;;) {
@@ -122,7 +123,7 @@ export function comboFromEvent(e: Pick<KeyboardEvent, "key" | "code" | "ctrlKey"
   return join({ ctrl, alt: e.altKey, shift, key });
 }
 
-export const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 /** How a key reads on screen: Cmd instead of Ctrl on a Mac. */
 export function formatCombo(combo: string, mac = isMac()): string {

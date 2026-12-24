@@ -1,0 +1,114 @@
+/** Reads the settings of a project file. */
+import { DEFAULT_PDF_OPTIONS, type PdfExportOptions } from "../model/pdfOptions";
+import { DEFAULT_SHOT_LIST_PDF, type ShotListPdfOptions } from "../model/shotListPdf";
+import {
+  completeCaptionFields,
+  defaultSettings,
+} from "../model/defaults";
+import type {
+  ProjectSettings,
+} from "../model/types";
+import { bool, isRecord, nonEmpty, num, readEnding, readOutline, readStroke, readTextStyle, stringList } from "./readValues";
+import { readListEntries } from "./readScenes";
+
+export function readSettings(raw: unknown): ProjectSettings {
+  const settings = defaultSettings();
+  if (!isRecord(raw)) return settings;
+
+  const general = isRecord(raw.general) ? raw.general : {};
+  if (general.shotIdStyle === "decimal") settings.general.shotIdStyle = "decimal";
+  if (general.additionalInfoStyle === "hyphen") settings.general.additionalInfoStyle = "hyphen";
+  settings.general.newShotColor = nonEmpty(general.newShotColor) ?? settings.general.newShotColor;
+  settings.general.newShotPriority =
+    nonEmpty(general.newShotPriority) ?? settings.general.newShotPriority;
+  const newShotStatus = nonEmpty(general.newShotStatus);
+  if (newShotStatus) settings.general.newShotStatus = newShotStatus;
+
+  const captions = isRecord(raw.captions) ? raw.captions : {};
+  settings.captions.fields = completeCaptionFields(captions.fields, settings.general.additionalInfoStyle);
+  for (const key of ["offsetAcrossPt", "offsetAbovePt", "contGapPt"] as const) {
+    settings.captions[key] = num(captions[key]) ?? settings.captions[key];
+  }
+  settings.captions.dateFormat = nonEmpty(captions.dateFormat) ?? settings.captions.dateFormat;
+
+  const marks = isRecord(raw.markDefaults) ? raw.markDefaults : {};
+  if (isRecord(marks.line)) {
+    const d = settings.markDefaults.line;
+    settings.markDefaults.line = {
+      stroke: readStroke(marks.line.stroke, d.stroke),
+      start: readEnding(marks.line.start, d.start),
+      end: readEnding(marks.line.end, d.end),
+      caption: readTextStyle(marks.line.caption, d.caption),
+    };
+    const outline = readOutline(marks.line.outline);
+    const captionOutline = readOutline(marks.line.captionOutline);
+    if (outline) settings.markDefaults.line.outline = outline;
+    if (captionOutline) settings.markDefaults.line.captionOutline = captionOutline;
+  }
+  if (isRecord(marks.shape)) {
+    const d = settings.markDefaults.shape;
+    settings.markDefaults.shape = { shape: nonEmpty(marks.shape.shape) ?? d.shape };
+    if (isRecord(marks.shape.stroke)) {
+      settings.markDefaults.shape.stroke = readStroke(marks.shape.stroke, {
+        pattern: "straight",
+        widthPt: 2,
+      });
+    }
+    if (isRecord(marks.shape.fill)) {
+      settings.markDefaults.shape.fill = { opacityPct: num(marks.shape.fill.opacityPct) ?? 100 };
+    }
+    const outline = readOutline(marks.shape.outline);
+    if (outline) settings.markDefaults.shape.outline = outline;
+    const highlightColor = nonEmpty(marks.shape.highlightColor);
+    if (highlightColor) settings.markDefaults.shape.highlightColor = highlightColor;
+  }
+  if (isRecord(marks.text)) {
+    const d = settings.markDefaults.text;
+    settings.markDefaults.text = {
+      color: nonEmpty(marks.text.color) ?? d.color,
+      style: readTextStyle(marks.text.style, d.style),
+    };
+    const outline = readOutline(marks.text.outline);
+    if (outline) settings.markDefaults.text.outline = outline;
+  }
+
+  const drawing = isRecord(raw.drawing) ? raw.drawing : {};
+  settings.drawing = {
+    angleSnapDegrees: num(drawing.angleSnapDegrees) ?? settings.drawing.angleSnapDegrees,
+    firstPageAlone: bool(drawing.firstPageAlone, settings.drawing.firstPageAlone),
+    newLineCopiesPrevious: bool(drawing.newLineCopiesPrevious, false),
+  };
+
+  if (isRecord(raw.lists)) {
+    const lists: ProjectSettings["lists"] = {};
+    for (const [name, entries] of Object.entries(raw.lists)) lists[name] = readListEntries(entries);
+    if (!lists.tags) lists.tags = settings.lists.tags ?? [];
+    settings.lists = lists;
+  }
+
+  if (isRecord(raw.importMapping)) {
+    const mapping: Record<string, string> = {};
+    for (const [header, field] of Object.entries(raw.importMapping)) {
+      if (typeof field === "string") mapping[header] = field;
+    }
+    settings.importMapping = mapping;
+  }
+  if (isRecord(raw.suggestions)) {
+    const lists: Record<string, string[]> = {};
+    for (const [field, values] of Object.entries(raw.suggestions)) {
+      const list = stringList(values);
+      if (list) lists[field] = list;
+    }
+    settings.suggestions = lists;
+  }
+  if (isRecord(raw.exportChoices)) {
+    const choices: NonNullable<ProjectSettings["exportChoices"]> = {};
+    if (isRecord(raw.exportChoices.linedPdf)) choices.linedPdf = { ...DEFAULT_PDF_OPTIONS, ...(raw.exportChoices.linedPdf as Partial<PdfExportOptions>) };
+    if (isRecord(raw.exportChoices.shotListPdf)) choices.shotListPdf = { ...DEFAULT_SHOT_LIST_PDF, ...(raw.exportChoices.shotListPdf as Partial<ShotListPdfOptions>) };
+    settings.exportChoices = choices;
+  }
+  if (isRecord(raw.revisions)) {
+    settings.revisions = { enabled: raw.revisions.enabled === true, current: nonEmpty(raw.revisions.current) ?? "white" };
+  }
+  return settings;
+}

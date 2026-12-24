@@ -83,7 +83,7 @@ export function setSegmentTune<K extends keyof PatternTune>(
 }
 
 /** Writes one adjustment on the line. 100 and the right-hand wave side are left out. */
-export function setStrokeTune<K extends keyof PatternTune>(stroke: Stroke, key: K, value: PatternTune[K] | undefined): Stroke {
+function setStrokeTune<K extends keyof PatternTune>(stroke: Stroke, key: K, value: PatternTune[K] | undefined): Stroke {
   const next = { ...stroke };
   const shown = shownTune(key, value);
   if (shown === defaultTune(key)) delete next[key];
@@ -119,7 +119,7 @@ function writeSegment(line: LineMark, index: number, patch: Partial<Record<(type
   const count = Math.max(0, line.points.length - 1);
   if (index < 0 || index >= count) return line;
   const segments: (SegmentStyle | null)[] = Array.from({ length: count }, (_, i) => clone(line.segments?.[i]));
-  const next: SegmentStyle = { ...(segments[index] ?? {}) };
+  const next: SegmentStyle = { ...segments[index] };
   for (const key of STYLE_KEYS) {
     if (!(key in patch)) continue;
     const value = patch[key];

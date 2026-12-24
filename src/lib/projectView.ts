@@ -10,7 +10,7 @@ import { useSessionStore } from "../stores/sessionStore";
 export type ProjectView = NonNullable<Project["view"]>;
 
 /** The view right now. */
-export function currentView(): ProjectView {
+function currentView(): ProjectView {
   const session = useSessionStore.getState();
   const prefs = usePrefsStore.getState();
   return { page: session.viewerPage, zoomPercent: prefs.viewerZoomPercent, layout: prefs.viewerLayoutMode, scenesView: session.scenesView };

@@ -6,7 +6,6 @@
 import { touchScale } from "../../lib/touch";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { newId } from "../../lib/ids";
-import { renderLineCap } from "../../lib/lineCaps";
 import {
   hitsShape,
   MAX_CORNER_HANDLES,
@@ -14,18 +13,10 @@ import {
   pagePath,
   isShapeShown,
   MIN_SHAPE_PT,
-  outlineStrands,
   resizeShape,
   rotationToward,
   shapeCenter,
-  shapeColor,
-  shapeFill,
   shapeHandles,
-  shapeHalo,
-  shapeHasStroke,
-  shapeOutline,
-  stampScalePercent,
-  stampTip,
   withPagePath,
   type ShapeHandle,
 } from "../../lib/shapeGeometry";
@@ -55,9 +46,9 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { shiftBox } from "../../model/arrange";
 import { imageHeightPt, markBounds } from "../../lib/markBounds";
 import { levelOf, stackOrder } from "../../model/stacking";
+import { ShapeGraphic } from "./ShapeGraphic";
 import { pointBox, type AlignGuides } from "./useAlignGuides";
 import { useAssetStore } from "../../lib/assetStore";
-import type { LineCap } from "../../types/annotations";
 
 type Pt = { x: number; y: number };
 
@@ -107,59 +98,6 @@ function newShape(project: Project, page: number, box: { x: number; y: number; w
   } else if (shotId && edits.findShot(project, shotId)) shape.shotId = shotId;
   else shape.color = project.settings.general.newShotColor;
   return shape;
-}
-
-/** SVG for one shape, in page pixels at `k` pixels per point. */
-export function ShapeGraphic({ project, shape, k }: { project: Project; shape: ShapeMark; k: number }) {
-  const color = shapeColor(project, shape);
-  if (shape.shape === "stamp") {
-    const ending = { cap: (shape.stamp ?? "arrow") as LineCap, scalePercent: stampScalePercent(shape), filled: !!shape.fill };
-    const widthPt = shape.stroke?.widthPt ?? 2;
-    const angle = (shape.rotation * Math.PI) / 180;
-    const cap = renderLineCap(ending, color, widthPt * k, angle, false, k);
-    const halo = shapeHalo(shape);
-    // The ending drawn again underneath, in the outline color and thicker.
-    const under = halo ? renderLineCap(ending, halo.color, (widthPt + (halo.widthPt * 2.5)) * k, angle, false, k) : null;
-    const tip = stampTip(shape);
-    return cap ? (
-      <g transform={`translate(${tip.x * k}, ${tip.y * k})`}>
-        {under?.elements}
-        {cap.elements}
-      </g>
-    ) : null;
-  }
-  const outline = shapeOutline(shape);
-  if (!outline) return null;
-  const fill = shapeFill(project, shape);
-  const points = outline.points.map((p) => `${p.x * k},${p.y * k}`).join(" ");
-  const stroke = shapeHasStroke(shape) ? shape.stroke! : null;
-  const halo = shapeHalo(shape);
-  const strands = stroke ? outlineStrands(outline, stroke) : [];
-  const drawStrands = (ink: string, extraPt: number, key: string) =>
-    strands.map((strand, index) => (
-      <polyline
-        key={`${key}-${index}`}
-        points={strand.points.map((p) => `${p.x * k},${p.y * k}`).join(" ")}
-        fill="none"
-        stroke={ink}
-        strokeWidth={(strand.widthPt + extraPt) * k}
-        strokeDasharray={strand.dash?.map((part) => part * k).join(" ")}
-        strokeOpacity={strand.opacity}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
-    ));
-  return (
-    <g>
-      {/* A fill with no stroke still gets its outline around the edge. */}
-      {halo && !stroke && fill && outline.closed && (
-        <polygon points={points} fill="none" stroke={halo.color} strokeWidth={halo.widthPt * 2 * k} strokeLinejoin="round" />
-      )}
-      {fill && outline.closed && <polygon points={points} fill={fill.color} fillOpacity={fill.opacity} stroke="none" />}
-      {halo && drawStrands(halo.color, halo.widthPt * 2, "halo")}
-      {drawStrands(color, 0, "stroke")}
-    </g>
-  );
 }
 
 /** A point's curve handles: a line out to a dot on each side. */
@@ -321,6 +259,13 @@ export function useShapeGestures({
       else if (e.key === "Escape") {
         pathRef.current = null;
         setDraft(null);
+      } else if (e.key.toLowerCase() === "c" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // Sharp or curved: the point under the pointer, or the last one placed.
+        const h = draft.hover;
+        const near = h ? points.findIndex((q) => Math.hypot(q.x - h.x, q.y - h.y) <= CLOSE_PX / k) : -1;
+        const index = near >= 0 ? near : points.length - 1;
+        points[index] = setPointKind({ points, closed: false }, index, pointKind(points[index]!) === "corner" ? "auto" : "corner").points[index]!;
+        setDraft({ points: [...points], hover: h });
       } else if (e.key === "Backspace" || e.key === "Delete") {
         points.pop();
         if (points.length === 0) {
@@ -334,6 +279,14 @@ export function useShapeGestures({
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   });
+
+  // The hint under the script follows the path being drawn.
+  const placed = draft && pathRef.current ? draft.points.length : 0;
+  useEffect(() => {
+    if (!placed) return;
+    useSessionStore.getState().setPathDrawing(placed);
+    return () => useSessionStore.getState().setPathDrawing(0);
+  }, [placed]);
 
   // Switching tools drops a path in progress.
   useEffect(() => {
@@ -589,7 +542,7 @@ export function useShapeGestures({
       }
       const at = points[pull.index]!;
       const p = toPt(n);
-      if (at.kind === undefined && Math.hypot(p.x - at.x, p.y - at.y) < DRAG_PX / k) return true;
+      if (at.kind !== "smooth" && at.kind !== "free" && Math.hypot(p.x - at.x, p.y - at.y) < DRAG_PX / k) return true;
       const to = e.shiftKey ? snapFrom(at, p, true) : p;
       const line = { points, closed: pull.closing };
       // Alt moves only the handle ahead, for a sharp turn into the next curve.

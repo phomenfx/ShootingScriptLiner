@@ -10,16 +10,12 @@ import {
   cloneLine,
   createLineFromShot,
   getLineFontFamily,
-  getLineFontSizePt,
   getLineLabelBold,
   getLineScriptLabels,
   getTextLabelBold,
   getTextDisplayText,
-  resolveTextColor,
   isTextShown,
   isAnnotationVisible,
-  lineEndIndexForContLabel,
-  resolveLineStyle,
   textAnnotationsForPage,
 } from "../../lib/annotationUtils";
 import type { MarginTrimHint } from "../../lib/lineMarginContinuation";
@@ -32,28 +28,19 @@ import {
 } from "../../lib/coords";
 import { newId } from "../../lib/ids";
 import * as commands from "../../commands";
-import { legacyEnding, toLegacyProject } from "../../legacy/legacyView";
+import { toLegacyProject } from "../../legacy/legacyView";
 import { addLine, addLineJoined, addText, applyMarginContinuationTrim, replaceLine, selectMark, updateText } from "../../drawing/marks";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { sceneNumber } from "../../model/numbering";
 import { shotIdLabel } from "../../model/shotList";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
-import type { LineAnnotation, NormalizedPoint, TextAlign, TextAnnotation } from "../../types/annotations";
+import type { LineAnnotation, NormalizedPoint, TextAnnotation } from "../../types/annotations";
 import {
-  primaryLabelAnchor,
-  primaryLabelPositionPx,
-  primaryLayoutForLine,
-  secondaryLabelAnchor,
-  secondaryLabelPositionPx,
-  secondaryLayoutForLine,
   viewerScalePxPerPt,
 } from "../../lib/labelLayout";
-import { endingGeometry, shaftEnds } from "../../lib/geometry";
-import { polylineStrands, segmentStrands, smoothSpan, trimPolyline } from "../../lib/strokeGeometry";
-import { segmentLook } from "../../model/segments";
+import { smoothSpan, } from "../../lib/strokeGeometry";
 import { actionBarPosition } from "../../lib/actionBarLayout";
-import { lineAngleRad, renderLineCap } from "../../lib/lineCaps";
 import { labelDragPatch } from "../../gestures/labelDrag";
 import { useShapeGestures } from "./useShapeGestures";
 import * as edits from "../../model/edits";
@@ -63,15 +50,14 @@ import { clonedLinePoints, closestOnLine, dragLinePoints, drawPreviewEnd, finish
 import { noteMovePatch, noteResizePatch } from "../../gestures/noteDrag";
 import { pickSelectTarget } from "../../gestures/priority";
 import { ScriptActionBar } from "./ScriptActionBar";
+import { LineGraphic } from "./LineGraphic";
+import { placeLine, placeNote, useFontsLoaded, type PlacedLabel, type Placing } from "./placeMarks";
 import { ScriptTextBlock } from "./ScriptTextBlock";
 import {
-  layoutTextBlock,
   measureViewerText,
-  pinBlockToOrigin,
   pointInFrame,
   viewerFontShorthand,
   type BoxHandle,
-  type LaidOutRun,
   type TextFrame,
 } from "../../lib/textBox";
 import { keysFor } from "../../hooks/useShortcutKeys";
@@ -117,30 +103,6 @@ type DragMode =
       anchor: { x: number; y: number };
     }
   | null;
-
-type PlacedLabel = {
-  line: LineAnnotation;
-  which: "primary" | "secondary";
-  /** Line point the origin is offset from. */
-  anchor: { x: number; y: number };
-  align: TextAlign;
-  frame: TextFrame;
-  runs: LaidOutRun[];
-  fill: string;
-  fontFamily: string;
-  bold: boolean;
-  italic: boolean;
-};
-
-type PlacedNote = {
-  text: TextAnnotation;
-  frame: TextFrame;
-  runs: LaidOutRun[];
-  fill: string;
-  fontFamily: string;
-  bold: boolean;
-  italic: boolean;
-};
 
 /** The system file picker for one JPG or PNG. */
 function pickImageFile(): Promise<File | null> {
@@ -246,138 +208,11 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
   const levelOfId = (id: string) => levelOf(markById.get(id));
   /** Back to front. Highlights have a layer of their own. */
   const levels = levelsIn(v2Project.marks.filter((mark) => mark.page === pageNum && !(mark.kind === "shape" && mark.shape === "highlight")));
-  const captionOutlineOf = (id: string) => {
-    const mark = markById.get(id);
-    return mark?.kind === "line" ? mark.caption.outline : undefined;
-  };
-  const noteOutlineOf = (id: string) => {
-    const mark = markById.get(id);
-    return mark?.kind === "text" ? mark.outline : undefined;
-  };
-  const textHalo = (outline: { color: string; widthPt: number } | undefined) =>
-    outline && outline.widthPt > 0 ? { color: outline.color, widthPx: outline.widthPt * labelScale } : undefined;
-
-  const placedLabels: PlacedLabel[] = lines.flatMap((line) => {
-    const labels = getLineScriptLabels(line, project);
-    const startPoint = line.points[0];
-    const endPoint = line.points[line.points.length - 1];
-    if (!startPoint || !endPoint) return [];
-    const p0 = normalizedToPx(startPoint, width, height);
-    const p1 = normalizedToPx(endPoint, width, height);
-    const fontSizePx = getLineFontSizePt(line, project) * labelScale;
-    const fontFamily = getLineFontFamily(line, project);
-    const bold = getLineLabelBold(line, project);
-    const italic = line.labelItalic === true;
-    const underline = line.labelUnderline === true;
-    const fill = resolveLineStyle(line, project).color;
-    const measure = (sample: string) =>
-      measureViewerText(sample, viewerFontShorthand(fontFamily, fontSizePx, bold, italic));
-    const place = (
-      which: "primary" | "secondary",
-      text: string,
-      parent: { x: number; y: number },
-      origin: { x: number; y: number },
-      widthPt: number | undefined,
-      minHeightPt: number | undefined,
-      align: TextAlign
-    ): PlacedLabel => {
-      const laid = pinBlockToOrigin(
-        layoutTextBlock({
-          text,
-          left: origin.x,
-          baseline: origin.y,
-          fontSize: fontSizePx,
-          width: widthPt != null ? widthPt * labelScale : undefined,
-          minHeight: minHeightPt != null ? minHeightPt * labelScale : undefined,
-          align,
-          underline,
-          yDown: true,
-          measure,
-        }),
-        align,
-        origin,
-        true
-      );
-      return {
-        line,
-        which,
-        anchor: parent,
-        align,
-        frame: laid.frame,
-        runs: laid.runs,
-        fill,
-        fontFamily,
-        bold,
-        italic,
-      };
-    };
-    const placed: PlacedLabel[] = [];
-    if (labels.primary) {
-      const parent = primaryLabelAnchor(p0);
-      const pos = primaryLabelPositionPx(parent, primaryLayoutForLine(line, project), labelScale);
-      placed.push(
-        place(
-          "primary",
-          labels.primary,
-          parent,
-          pos,
-          line.labelWidthPt,
-          line.labelMinHeightPt,
-          line.labelAlign ?? "left"
-        )
-      );
-    }
-    if (labels.secondary) {
-      const parent = secondaryLabelAnchor(p0, p1, lineEndIndexForContLabel(line));
-      const pos = secondaryLabelPositionPx(
-        parent,
-        fontSizePx,
-        secondaryLayoutForLine(line, project),
-        labelScale
-      );
-      placed.push(
-        place(
-          "secondary",
-          labels.secondary,
-          parent,
-          pos,
-          line.secondaryWidthPt,
-          line.secondaryMinHeightPt,
-          line.secondaryAlign ?? "left"
-        )
-      );
-    }
-    return placed;
-  });
-
-  const placedNotes: PlacedNote[] = texts.filter((text) => isTextShown(project, text)).map((text) => {
-    const fontSizePx = (text.fontSize ?? project.defaultLine.fontSizePt) * labelScale;
-    const fontFamily = text.fontFamily ?? project.defaultLine.fontFamily;
-    const bold = getTextLabelBold(text, project);
-    const italic = text.labelItalic === true;
-    const laid = layoutTextBlock({
-      text: getTextDisplayText(text, project),
-      left: text.x * width,
-      baseline: text.y * height,
-      fontSize: fontSizePx,
-      width: text.widthPt != null ? text.widthPt * labelScale : undefined,
-      minHeight: text.minHeightPt != null ? text.minHeightPt * labelScale : undefined,
-      align: text.align ?? "left",
-      underline: text.labelUnderline === true,
-      yDown: true,
-      measure: (sample) =>
-        measureViewerText(sample, viewerFontShorthand(fontFamily, fontSizePx, bold, italic)),
-    });
-    return {
-      text,
-      frame: laid.frame,
-      runs: laid.runs,
-      fill: resolveTextColor(text, project),
-      fontFamily,
-      bold,
-      italic,
-    };
-  });
+  // Lines and notes that did not change keep their finished layout, so only changed ones redraw.
+  const placing: Placing = { project, settings: v2Project.settings, width, height, labelScale, fonts: useFontsLoaded() };
+  const drawnLines = lines.map((line) => ({ line, mark: markById.get(line.id), ...placeLine(line, markById.get(line.id), placing) }));
+  const placedLabels = drawnLines.flatMap((drawn) => drawn.labels);
+  const placedNotes = texts.filter((text) => isTextShown(project, text)).map((text) => placeNote(text, markById.get(text.id), placing));
 
   const smoothLineIds = new Set(v2Project.marks.filter((m) => m.kind === "line" && m.smooth).map((m) => m.id));
   const findSegmentAt = (p: NormalizedPoint, level?: number): { line: LineAnnotation; index: number } | null => {
@@ -1090,121 +925,19 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       {levels.map((level) => (
       <Fragment key={level}>
       {shapeGestures.shapesAt(level)}
-      {lines.filter((line) => levelOfId(line.id) === level).map((line) => {
-        const style = resolveLineStyle(line, project);
-        const pts = line.points.map((point) => normalizedToPx(point, width, height));
-        const last = pts.length - 1;
-        if (last < 1) return null;
-        const isSel = selectedSet.has(line.id);
-        const strokePx = style.widthPt * labelScale;
-        const startInset = (endingGeometry(style.start, style.widthPt)?.shaftInsetPt ?? 0) * labelScale;
-        const endInset = (endingGeometry(style.end, style.widthPt)?.shaftInsetPt ?? 0) * labelScale;
-        const startAng = lineAngleRad(pts[0]!.x, pts[0]!.y, pts[1]!.x, pts[1]!.y);
-        const endAng = lineAngleRad(pts[last - 1]!.x, pts[last - 1]!.y, pts[last]!.x, pts[last]!.y);
-        const source = v2Project.marks.find((mark) => mark.id === line.id);
-        const owned = source?.kind === "line" ? source : undefined;
-        const smooth = !!owned?.smooth && last > 1;
-        // Outline: a halo under the whole line (every segment, strand and ending), drawn before the line itself.
-        const halo = owned?.outline && owned.outline.widthPt > 0 ? owned.outline : null;
-        const haloStrokePx = halo ? strokePx + halo.widthPt * 2.5 * labelScale : 0;
-        const capsFor = (color: string, width: number) => {
-          const startCap = renderLineCap(style.start, color, width, startAng, true, labelScale);
-          const endCap = renderLineCap(style.end, color, width, endAng, false, labelScale);
-          // Mid markers sit on each split point, pointing along the segment that arrives there
-          // (on a smooth line, along the curve).
-          const midEnding = owned?.mid ? legacyEnding(owned.mid) : null;
-          return (
-            <>
-              {startCap && <g transform={`translate(${pts[0]!.x}, ${pts[0]!.y})`}>{startCap.elements}</g>}
-              {endCap && <g transform={`translate(${pts[last]!.x}, ${pts[last]!.y})`}>{endCap.elements}</g>}
-              {midEnding &&
-                pts.slice(1, -1).map((point, index) => {
-                  const before = pts[index]!;
-                  const after = smooth ? pts[index + 2]! : point;
-                  const cap = renderLineCap(midEnding, color, width, lineAngleRad(before.x, before.y, after.x, after.y), false, labelScale);
-                  return cap && <g key={`mid-${index}`} transform={`translate(${point.x}, ${point.y})`}>{cap.elements}</g>;
-                })}
-            </>
-          );
-        };
-        const ptsPt = pts.map((p) => ({ x: p.x / labelScale, y: p.y / labelScale }));
-        const segments = pts.slice(0, -1).map((start, index) => {
-          const end = pts[index + 1]!;
-          const look = owned
-            ? segmentLook(owned, index)
-            : { pattern: style.stroke === "solid" ? "straight" : style.stroke, widthPt: style.widthPt };
-          const [shaftStart, shaftEnd] = shaftEnds(start, end, index === 0 ? startInset : 0, index === last - 1 ? endInset : 0);
-          // A smooth line curves through its points; each segment keeps its own pattern along its part of the curve.
-          const curve = smooth
-            ? trimPolyline(smoothSpan(ptsPt, index, false), index === 0 ? startInset / labelScale : 0, index === last - 1 ? endInset / labelScale : 0)
-            : null;
-          const strands = curve
-            ? polylineStrands(curve, look.pattern, look.widthPt, look)
-            : segmentStrands(
-                { x: shaftStart.x / labelScale, y: shaftStart.y / labelScale },
-                { x: shaftEnd.x / labelScale, y: shaftEnd.y / labelScale },
-                look.pattern,
-                look.widthPt,
-                look
-              );
-          return { index, look, shaftStart, shaftEnd, strands, curve };
-        });
-        const strandLines = (color: string, extraPt: number, key: string) =>
-          segments.flatMap(({ index, strands }) =>
-            strands.map((strand, strandIndex) => (
-              <polyline
-                key={`${key}-${index}-${strandIndex}`}
-                points={strand.points.map((point) => `${point.x * labelScale},${point.y * labelScale}`).join(" ")}
-                fill="none"
-                stroke={color}
-                strokeWidth={(strand.widthPt + extraPt) * labelScale}
-                strokeDasharray={strand.dash?.map((part) => part * labelScale).join(" ")}
-                strokeOpacity={strand.opacity}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-            ))
-          );
-
-        return (
-          <g key={line.id} className={isSel ? "line-selected" : undefined}>
-            {segments.map(({ index, look, shaftStart, shaftEnd, curve }) =>
-              last > 1 && lineSegment?.lineId === line.id && lineSegment.index === index && curve ? (
-                <polyline
-                  key={`sel-${index}`}
-                  points={curve.map((p) => `${p.x * labelScale},${p.y * labelScale}`).join(" ")}
-                  fill="none"
-                  stroke="#4a9eff"
-                  strokeWidth={look.widthPt * labelScale + 6}
-                  strokeOpacity={0.45}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              ) : last > 1 && lineSegment?.lineId === line.id && lineSegment.index === index ? (
-                <line
-                  key={`sel-${index}`}
-                  x1={shaftStart.x}
-                  y1={shaftStart.y}
-                  x2={shaftEnd.x}
-                  y2={shaftEnd.y}
-                  stroke="#4a9eff"
-                  strokeWidth={look.widthPt * labelScale + 6}
-                  strokeOpacity={0.45}
-                  strokeLinecap="round"
-                />
-              ) : null
-            )}
-            {halo && (
-              <g className="line-halo">
-                {strandLines(halo.color, halo.widthPt * 2, "halo")}
-                {capsFor(halo.color, haloStrokePx)}
-              </g>
-            )}
-            {strandLines(style.color, 0, "stroke")}
-            {capsFor(style.color, strokePx)}
-          </g>
-        );
-      })}
+      {drawnLines.filter(({ mark }) => levelOf(mark) === level).map(({ line, mark, style }) => (
+        <LineGraphic
+          key={line.id}
+          line={line}
+          mark={mark?.kind === "line" ? mark : undefined}
+          style={style}
+          width={width}
+          height={height}
+          scale={labelScale}
+          selected={selectedSet.has(line.id)}
+          segment={lineSegment?.lineId === line.id ? lineSegment.index : null}
+        />
+      ))}
       {placedLabels.filter((label) => levelOfId(label.line.id) === level).map((label) => (
         <ScriptTextBlock
           key={`${label.line.id}-${label.which}`}
@@ -1218,7 +951,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
           hitId={label.line.id}
           align={label.align}
           anchor={label.anchor}
-          halo={textHalo(captionOutlineOf(label.line.id))}
+          halo={label.halo}
         />
       ))}
       {placedNotes.filter((note) => levelOfId(note.text.id) === level).map((note) => (
@@ -1232,7 +965,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
           italic={note.italic}
           selected={selectedSet.has(note.text.id)}
           hitId={note.text.id}
-          halo={textHalo(noteOutlineOf(note.text.id))}
+          halo={note.halo}
         />
       ))}
       </Fragment>

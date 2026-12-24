@@ -1,4 +1,4 @@
-export const LINE_LABEL_FIELD_IDS = [
+const LINE_LABEL_FIELD_IDS = [
   "shotNumber",
   "shotType",
   "subject",
@@ -23,24 +23,6 @@ export type LineLabelField = {
   enabled: boolean;
 };
 
-export const LINE_LABEL_FIELD_LABELS: Record<LineLabelFieldId, string> = {
-  shotNumber: "Shot number",
-  shotType: "Shot type",
-  subject: "Subject",
-  additionalInfo: "Additional info",
-  cameraSupport: "System",
-  lens: "Lens",
-  audio: "Audio",
-  location: "Location",
-  scheduledDate: "Scheduled date",
-  notes: "Notes",
-  indicator: "Indicator",
-  timeOfDay: "Time",
-  camera: "Camera",
-  fps: "FPS",
-  sync: "Sync",
-};
-
 export const DEFAULT_LINE_LABEL_FIELDS: LineLabelField[] = [
   { id: "shotNumber", enabled: true },
   { id: "shotType", enabled: true },
@@ -63,7 +45,7 @@ export const DEFAULT_SCHEDULED_DATE_FORMAT = "dddd, mmmm d";
 
 const FIELD_ID_SET = new Set<string>(LINE_LABEL_FIELD_IDS);
 
-export function isLineLabelFieldId(value: unknown): value is LineLabelFieldId {
+function isLineLabelFieldId(value: unknown): value is LineLabelFieldId {
   return typeof value === "string" && FIELD_ID_SET.has(value);
 }
 

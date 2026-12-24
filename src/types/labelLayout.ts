@@ -1,9 +1,9 @@
-export const DEFAULT_LABEL_OFFSET_X_PT = 3;
-export const DEFAULT_LABEL_OFFSET_Y_PT = 4;
-export const DEFAULT_LABEL_SECONDARY_GAP_PT = 4;
+const DEFAULT_LABEL_OFFSET_X_PT = 3;
+const DEFAULT_LABEL_OFFSET_Y_PT = 4;
+const DEFAULT_LABEL_SECONDARY_GAP_PT = 4;
 
-export const MIN_LABEL_OFFSET_PT = 0;
-export const MAX_LABEL_OFFSET_PT = 48;
+const MIN_LABEL_OFFSET_PT = 0;
+const MAX_LABEL_OFFSET_PT = 48;
 
 export type LabelLayout = {
   labelOffsetXPt: number;
@@ -17,7 +17,7 @@ export const DEFAULT_LABEL_LAYOUT: LabelLayout = {
   labelSecondaryGapPt: DEFAULT_LABEL_SECONDARY_GAP_PT,
 };
 
-export function clampLabelOffsetPt(value: number): number {
+function clampLabelOffsetPt(value: number): number {
   const n = Number(value);
   if (!Number.isFinite(n)) return DEFAULT_LABEL_OFFSET_X_PT;
   return Math.max(MIN_LABEL_OFFSET_PT, Math.min(MAX_LABEL_OFFSET_PT, n));

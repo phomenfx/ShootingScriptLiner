@@ -4,8 +4,8 @@ export type Bounds = { left: number; top: number; right: number; bottom: number 
 
 /** Room the bar needs, including its move handle. */
 // Touch screens use bigger buttons, so the bar is wider and taller there.
-export const ACTION_BAR_WIDTH = coarsePointer() ? 345 : 250;
-export const ACTION_BAR_HEIGHT = coarsePointer() ? 46 : 32;
+const ACTION_BAR_WIDTH = coarsePointer() ? 345 : 250;
+const ACTION_BAR_HEIGHT = coarsePointer() ? 46 : 32;
 
 /** Places the action bar beside a mark: right, else left, else under or over it. */
 export function actionBarPosition(

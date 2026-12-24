@@ -1,0 +1,236 @@
+/** What the selected marks can do: nudge, order, line up, lock, split and link. */
+import { rejoinLine, splitLine } from "../drawing/marks";
+import { toLegacyProject } from "../legacy/legacyView";
+import { imageSize, putAsset } from "../lib/assetStore";
+import { newId } from "../lib/ids";
+import { removeGuides, shiftMarks, } from "../model/edits";
+import { CLONE_NUDGE_PT, addMarks, cloneMark, findShot, unlinkMark, updateMark, updateSettings } from "../model/edits";
+import { outlineClipOf, } from "../model/outlineClipboard";
+import { markAsDefaults } from "../model/markDefaults";
+import type { Mark, } from "../model/types";
+import { alignShifts, distributeShifts, type AlignTo, type Placed, type Shift } from "../model/arrange";
+import { restack } from "../model/stacking";
+import { markBounds, shownMarks } from "../lib/markBounds";
+import {
+  breakUndoGroup,
+  useProjectStore,
+} from "../stores/projectStore";
+import { usePrefsStore } from "../stores/prefsStore";
+import { pasteOutline, selectedOutline } from "./clipboard";
+import { notify, project, session } from "./shared";
+
+/**
+ * Places a JPG or PNG on a page: centered on `at` (page points), or in the
+ * middle of the page. It starts at most 40% of the page wide.
+ */
+export async function addImage(file: Blob & { name?: string }, page: number = session().activePage, at?: { x: number; y: number }): Promise<void> {
+  const type = file.type === "image/png" ? "image/png" : file.type === "image/jpeg" || file.type === "image/jpg" ? "image/jpeg" : null;
+  if (!type) {
+    notify("Only JPG and PNG images can be placed.");
+    return;
+  }
+  const p = project();
+  const sheet = p.script?.pages[page - 1];
+  if (!sheet) {
+    notify("Import the script PDF first, then add images.");
+    return;
+  }
+  try {
+    const size = await imageSize(file);
+    const id = newId();
+    putAsset(id, file);
+    const widthPt = Math.min(sheet.widthPt * 0.4, size.width * 0.75);
+    const heightPt = widthPt * (size.height / Math.max(1, size.width));
+    const center = at ?? { x: sheet.widthPt / 2, y: sheet.heightPt / 2 };
+    const asset = { id, name: file.name ?? "image", type, widthPx: size.width, heightPx: size.height } as const;
+    const mark = { id: newId(), kind: "image" as const, page, x: center.x - widthPt / 2, y: center.y - heightPt / 2, widthPt, assetId: id };
+    breakUndoGroup();
+    useProjectStore.getState().apply((current) => addMarks([mark])({ ...current, assets: [...current.assets, asset] }));
+    breakUndoGroup();
+    session().select("mark", mark.id);
+  } catch {
+    notify("Could not read this image.");
+  }
+}
+
+export function selectedMarks(): Mark[] {
+  const selection = session().selection;
+  if (selection?.kind !== "mark") return [];
+  return project().marks.filter((mark) => selection.ids.includes(mark.id));
+}
+
+export function addAndSelect(marks: Mark[]): void {
+  if (marks.length === 0) return;
+  breakUndoGroup();
+  useProjectStore.getState().apply(addMarks(marks));
+  session().select("mark", marks[marks.length - 1]!.id);
+}
+
+/** The selected line, note or shape's style becomes the default for new marks of its kind. */
+export function setSelectionAsDefault(): void {
+  const mark = selectedMarks()[0];
+  if (!mark || mark.kind === "image") return;
+  breakUndoGroup();
+  useProjectStore.getState().apply(updateSettings((s) => markAsDefaults(s, mark)));
+  breakUndoGroup();
+  const what = mark.kind === "line" ? "lines" : mark.kind === "text" ? "notes" : mark.kind === "shape" && mark.shape === "highlight" ? "highlights" : "shapes";
+  session().flashNotice(`New ${what} will start with this style (Settings > Mark defaults).`);
+}
+
+/** Whether a page is at least partly on screen. */
+function pageInView(page: number): boolean {
+  const sheet = document.querySelector(`.pdf-page-stack[data-page="${page}"]`);
+  const frame = sheet?.closest(".pdf-canvas-wrap")?.getBoundingClientRect();
+  if (!sheet || !frame) return false;
+  const r = sheet.getBoundingClientRect();
+  return r.bottom > frame.top && r.top < frame.bottom && r.right > frame.left && r.left < frame.right;
+}
+
+/** Whether a selected mark is on a page being looked at. */
+export function selectionInView(): boolean {
+  return selectedMarks().some((mark) => pageInView(mark.page));
+}
+
+/** Presses this close together (holding a key, or tapping it) undo as one move. */
+const NUDGE_PAUSE_MS = 800;
+
+let lastNudge = { what: "", at: 0 };
+
+/** Call before each small keyboard move: starts a new undo step unless it carries on the last one. */
+export function nudgeStep(what: string): void {
+  const now = Date.now();
+  if (lastNudge.what !== what || now - lastNudge.at > NUDGE_PAUSE_MS) breakUndoGroup();
+  lastNudge = { what, at: now };
+}
+
+/** Moves the selected marks by points. Locked ones stay. Returns whether the key was used. */
+export function nudgeSelection(dx: number, dy: number): boolean {
+  if (!selectionInView()) return false;
+  const free = selectedMarks().filter((mark) => !mark.locked);
+  if (free.length > 0) {
+    nudgeStep(free.map((mark) => mark.id).join());
+    useProjectStore.getState().apply(shiftMarks(new Map(free.map((mark) => [mark.id, { dx, dy }]))));
+  }
+  return true;
+}
+
+export function restackSelection(to: "front" | "back"): void {
+  const ids = selectedMarks().map((mark) => mark.id);
+  if (ids.length === 0) return;
+  breakUndoGroup();
+  useProjectStore.getState().apply(restack(ids, to));
+  breakUndoGroup();
+}
+
+/** Works out moves page by page and applies them as one undo step. */
+function arrangeSelection(plan: (items: Placed[]) => Map<string, Shift>): void {
+  const p = project();
+  const legacy = toLegacyProject(p);
+  const pages = new Map<number, Placed[]>();
+  for (const mark of selectedMarks())
+    pages.set(mark.page, [...(pages.get(mark.page) ?? []), { id: mark.id, box: markBounds(p, mark, legacy), locked: mark.locked }]);
+  breakUndoGroup();
+  useProjectStore.getState().apply(shiftMarks(new Map([...pages.values()].flatMap((items) => [...plan(items)]))));
+  breakUndoGroup();
+}
+
+export const alignSelection = (to: AlignTo): void => arrangeSelection((items) => alignShifts(items, to));
+
+export const distributeSelection = (axis: "x" | "y"): void => arrangeSelection((items) => distributeShifts(items, axis));
+
+export function clearGuides(): void {
+  breakUndoGroup();
+  useProjectStore.getState().apply(removeGuides());
+  breakUndoGroup();
+}
+
+/** Whether every selected mark is locked in place. */
+export function selectionLocked(): boolean {
+  const marks = selectedMarks();
+  return marks.length > 0 && marks.every((mark) => mark.locked);
+}
+
+/** Locks the selected marks in place, or unlocks them when all are locked (Ctrl+L). */
+export function toggleLockSelection(): void {
+  const marks = selectedMarks();
+  if (marks.length === 0) return;
+  const lock = !marks.every((mark) => mark.locked);
+  const ids = new Set(marks.map((mark) => mark.id));
+  breakUndoGroup();
+  useProjectStore.getState().apply((p) => ({
+    ...p,
+    marks: p.marks.map((mark) => {
+      if (!ids.has(mark.id)) return mark;
+      if (lock) return { ...mark, locked: true };
+      const { locked: _gone, ...rest } = mark;
+      return rest as Mark;
+    }),
+  }));
+  breakUndoGroup();
+}
+
+export function duplicateSelection(): void {
+  const outline = selectedOutline();
+  if (outline) {
+    const clip = outlineClipOf(project(), outline.kind, outline.ids);
+    if (clip) pasteOutline(clip, { kind: outline.kind, id: outline.ids[outline.ids.length - 1]! });
+    return;
+  }
+  addAndSelect(selectedMarks().map((mark) => cloneMark(mark, { nudgePt: CLONE_NUDGE_PT })));
+}
+
+/** Adds a vertex on the longest segment, or on the segment under a double-click. */
+export function splitSelection(segmentIndex?: number, atNormalized?: { x: number; y: number }): void {
+  const line = selectedMarks().find((mark) => mark.kind === "line");
+  if (line) splitLine(line.id, segmentIndex, atNormalized);
+}
+
+/** Removes the middle vertex so two segments become one. */
+export function rejoinSelection(): void {
+  const line = selectedMarks().find((mark) => mark.kind === "line");
+  if (line) rejoinLine(line.id);
+}
+
+export function linkMarkToShot(markId: string, shotId: string): void {
+  linkMarksToShot([markId], shotId);
+}
+
+/**
+ * Links lines, notes and shapes to a shot, or unlinks them when `shotId` is
+ * empty, as one undo step. A linked mark follows the shot's color and text.
+ */
+export function linkMarksToShot(markIds: string[], shotId: string): void {
+  const p = project();
+  breakUndoGroup();
+  useProjectStore.getState().apply((current) =>
+    markIds.reduce(
+      (acc, id) =>
+        updateMark(id, (mark) => {
+          if (mark.kind === "image") return mark;
+          if (!shotId) return mark.shotId ? unlinkMark(p, mark) : mark;
+          if (mark.shotId === shotId || !findShot(p, shotId)) return mark;
+          const next = structuredClone(mark);
+          next.shotId = shotId;
+          delete next.color;
+          if (next.kind === "line") {
+            delete next.own;
+            delete next.caption.text;
+          } else if (next.kind === "text") {
+            delete next.own;
+            delete next.text;
+          }
+          return next;
+        })(acc),
+      current
+    )
+  );
+  breakUndoGroup();
+}
+
+/** Selects every mark showing on the current page. */
+export function selectAllOnPage(): void {
+  const { viewerPage, activePage } = session();
+  const page = usePrefsStore.getState().viewerLayoutMode === "single" ? viewerPage : activePage;
+  session().setActiveTool("select");
+  session().selectMarks(shownMarks(project(), page).map((mark) => mark.id));
+}

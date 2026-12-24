@@ -5,7 +5,7 @@
  */
 
 /** A run of characters in a line and where it sits across the page. */
-export type TextSpan = { from: number; to: number; x0: number; x1: number };
+type TextSpan = { from: number; to: number; x0: number; x1: number };
 export type TextLine = { text: string; spans: TextSpan[]; top: number; bottom: number };
 export type PageText = { lines: TextLine[] };
 

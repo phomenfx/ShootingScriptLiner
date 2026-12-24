@@ -24,14 +24,14 @@ import { VIEWER_LAYOUT_MODES } from "../types/viewerLayout";
 import { COMMANDS, currentBindings, normalizeCombo, sanitizeOverrides, toolShortcutId } from "./shortcuts";
 import { sanitizeToolKeybinds } from "./toolKeybinds";
 
-export const SETTINGS_FILE_VERSION = 1;
+const SETTINGS_FILE_VERSION = 1;
 export const SETTINGS_FILE_NAME = "shooting-script-liner-settings.jsonc";
 
 /** The settings the file carries (layout leftovers like panel widths stay out). */
 export type FileSettings = Pick<
   PrefsValues,
   | "colorTheme" | "uiScale" | "lengthUnit" | "viewerLayoutMode" | "viewerZoomPercent" | "showActionBar" | "actionBarSwatches"
-  | "alignmentGuides" | "rulers" | "rulerUnit"
+  | "alignmentGuides" | "rulers" | "rulerUnit" | "toolHints"
   | "confirmDeletes" | "lineHitTolerancePx" | "touchFingers" | "autosave" | "autosaveSeconds" | "restorePoints"
   | "maxMountedPdfPages" | "tableGroupBy" | "tableZoom" | "toolKeybinds" | "shortcuts" | "suggestionDefaults" | "linedPdf" | "shotListPdf"
 >;
@@ -140,6 +140,7 @@ const ENTRIES: Entry[] = [
   plain("view.actionBar", "showActionBar", "Show the bar of actions beside a selected line: true or false", bool),
   plain("view.actionBarSwatches", "actionBarSwatches", 'Where the action bar\'s color swatches open: "above" or "below"', oneOf(["above", "below"])),
   plain("view.alignmentGuides", "alignmentGuides", "Show guides, with a gentle pull, when a dragged mark lines up with another: true or false", bool),
+  plain("view.toolHints", "toolHints", "Show a line of help under the script for the tool in use: true or false", bool),
   plain("view.rulers", "rulers", "Show rulers beside the script, and the guide lines dragged out of them: true or false", bool),
   plain("view.rulerUnit", "rulerUnit", 'What the rulers measure in: "in" (inches), "cm" (centimeters), "mm" (millimeters) or "pt" (points)', oneOf(["in", "cm", "mm", "pt"])),
 
@@ -348,7 +349,7 @@ export function fileSettingsOf(p: PrefsValues): FileSettings {
   return {
     colorTheme: p.colorTheme, uiScale: p.uiScale, lengthUnit: p.lengthUnit, viewerLayoutMode: p.viewerLayoutMode,
     viewerZoomPercent: p.viewerZoomPercent, showActionBar: p.showActionBar, actionBarSwatches: p.actionBarSwatches,
-    alignmentGuides: p.alignmentGuides, rulers: p.rulers, rulerUnit: p.rulerUnit,
+    alignmentGuides: p.alignmentGuides, rulers: p.rulers, rulerUnit: p.rulerUnit, toolHints: p.toolHints,
     confirmDeletes: p.confirmDeletes, lineHitTolerancePx: p.lineHitTolerancePx, touchFingers: p.touchFingers,
     autosave: p.autosave, autosaveSeconds: p.autosaveSeconds, restorePoints: p.restorePoints, maxMountedPdfPages: p.maxMountedPdfPages,
     tableGroupBy: p.tableGroupBy, tableZoom: p.tableZoom, toolKeybinds: p.toolKeybinds, shortcuts: p.shortcuts,

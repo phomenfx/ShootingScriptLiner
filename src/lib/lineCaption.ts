@@ -5,21 +5,21 @@ import { DEFAULT_LINE_LABEL_FIELDS } from "../types/lineLabelFields";
 import type { AdditionalInfoStyle, Project, Scene, Shot } from "../types/project";
 
 /** Shot text wins when it is non-empty. Otherwise the scene value is used. */
-export function effectiveText(shotValue?: string, sceneValue?: string): string {
+function effectiveText(shotValue?: string, sceneValue?: string): string {
   const override = shotValue?.trim() ?? "";
   if (override) return override;
   return sceneValue?.trim() ?? "";
 }
 
-export function effectiveLocation(scene: Scene, shot: Shot): string {
+function effectiveLocation(scene: Scene, shot: Shot): string {
   return effectiveText(shot.location, scene.location);
 }
 
-export function effectiveScheduledDate(scene: Scene, shot: Shot): string {
+function effectiveScheduledDate(scene: Scene, shot: Shot): string {
   return effectiveText(shot.scheduledDate, scene.scheduledDate);
 }
 
-export function lineLabelFieldEnabled(
+function lineLabelFieldEnabled(
   project: Project,
   shot: Shot,
   id: LineLabelFieldId
@@ -29,23 +29,6 @@ export function lineLabelFieldEnabled(
   const field = project.lineLabelFields.find((item) => item.id === id);
   if (field) return field.enabled;
   return DEFAULT_LINE_LABEL_FIELDS.find((item) => item.id === id)?.enabled ?? false;
-}
-
-/** Drop an override that matches the project default so the shot keeps following Settings. */
-export function nextLineLabelInclude(
-  project: Project,
-  shot: Shot,
-  id: LineLabelFieldId,
-  enabled: boolean
-): Shot["lineLabelInclude"] {
-  const projectDefault =
-    project.lineLabelFields.find((item) => item.id === id)?.enabled ??
-    DEFAULT_LINE_LABEL_FIELDS.find((item) => item.id === id)?.enabled ??
-    false;
-  const next = { ...(shot.lineLabelInclude ?? {}) };
-  if (enabled === projectDefault) delete next[id];
-  else next[id] = enabled;
-  return Object.keys(next).length > 0 ? next : undefined;
 }
 
 function shotNumberToken(scene: Scene, shot: Shot, project: Project): string {

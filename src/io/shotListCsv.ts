@@ -44,11 +44,11 @@ export const SHOT_LIST_COLUMNS = [
   "Color",
 ] as const;
 
-export type ShotListColumn = (typeof SHOT_LIST_COLUMNS)[number];
+type ShotListColumn = (typeof SHOT_LIST_COLUMNS)[number];
 export type ShotListRow = Record<ShotListColumn, string>;
 
-export const MULTI_VALUE_SEPARATOR = "; ";
-export const LENS_SEPARATOR = " + ";
+const MULTI_VALUE_SEPARATOR = "; ";
+const LENS_SEPARATOR = " + ";
 
 const multi = (values: string[] | undefined) => (values ?? []).filter(Boolean).join(MULTI_VALUE_SEPARATOR);
 const lensCell = (cameras: CameraRow[]) =>

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { TextAlign } from "../../types/annotations";
 import type { LaidOutRun, TextFrame } from "../../lib/textBox";
 import {
@@ -25,7 +26,7 @@ type Props = {
   halo?: { color: string; widthPx: number };
 };
 
-export function ScriptTextBlock({
+export const ScriptTextBlock = memo(function ScriptTextBlock({
   frame,
   runs,
   fill,
@@ -131,4 +132,4 @@ export function ScriptTextBlock({
       )}
     </g>
   );
-}
+});

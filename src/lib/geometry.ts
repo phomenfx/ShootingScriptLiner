@@ -7,7 +7,7 @@ import type { LineEnding } from "../types/annotations";
 import { capSupportsFill } from "../types/annotations";
 
 /** Ending length at 100% size, in points. */
-export const ENDING_BASE_PT = 8;
+const ENDING_BASE_PT = 8;
 
 export type Point = { x: number; y: number };
 

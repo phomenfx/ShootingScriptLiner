@@ -33,10 +33,6 @@ function note(id: string): NoteHit {
   return { text: { id, kind: "text", page: 1, x: 0, y: 0, text: "Note", color: "#111" } as TextAnnotation, frame };
 }
 
-function label(id: string): LabelHit {
-  return { which: "primary", line: line(id), frame, align: "left", anchor: { x: 0, y: 0 } };
-}
-
 const empty = {
   altKey: false,
   selectedLine: null,

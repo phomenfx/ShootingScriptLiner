@@ -1,17 +1,17 @@
 import { touchScale } from "./touch";
 import type { TextAlign } from "../types/annotations";
 
-export const LINE_HEIGHT_EM = 1.2;
+const LINE_HEIGHT_EM = 1.2;
 export const ASCENT_EM = 0.8;
-export const UNDERLINE_OFFSET_EM = 0.15;
+const UNDERLINE_OFFSET_EM = 0.15;
 export const UNDERLINE_THICKNESS_EM = 0.06;
-export const MIN_BOX_EM = 1;
+const MIN_BOX_EM = 1;
 /** Horizontal shear for faux italic. Bundled fonts have no italic files. */
-export const ITALIC_SHEAR = 0.25;
+const ITALIC_SHEAR = 0.25;
 
-export const LABEL_SHIFT_MIN_PT = -2000;
-export const LABEL_SHIFT_MAX_PT = 2000;
-export const TEXT_BOX_MAX_PT = 4000;
+const LABEL_SHIFT_MIN_PT = -2000;
+const LABEL_SHIFT_MAX_PT = 2000;
+const TEXT_BOX_MAX_PT = 4000;
 
 export type BoxHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
@@ -75,7 +75,7 @@ export function clampBoxHeightPt(value: number): number {
   return Math.max(0, Math.min(TEXT_BOX_MAX_PT, value));
 }
 
-export function contentHeight(lineCount: number, fontSize: number): number {
+function contentHeight(lineCount: number, fontSize: number): number {
   return Math.max(1, lineCount) * fontSize * LINE_HEIGHT_EM;
 }
 
@@ -354,7 +354,7 @@ export function alignmentPoint(
   return { x, y };
 }
 
-export function shiftTextBlock<T extends { frame: TextFrame; runs: LaidOutRun[] }>(
+function shiftTextBlock<T extends { frame: TextFrame; runs: LaidOutRun[] }>(
   block: T,
   dx: number,
   dy: number

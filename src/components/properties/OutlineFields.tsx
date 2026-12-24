@@ -3,7 +3,7 @@ import { useProjectStore } from "../../stores/projectStore";
 import { ColorField, Field, NumberInput } from "./parts";
 
 /** A white halo reads well on a script page. */
-export const DEFAULT_OUTLINE: Outline = { color: "#FFFFFF", widthPt: 1.5 };
+const DEFAULT_OUTLINE: Outline = { color: "#FFFFFF", widthPt: 1.5 };
 
 /**
  * On/off, color and width for one outline. Turning it on starts from the

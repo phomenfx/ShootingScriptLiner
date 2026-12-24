@@ -1,4 +1,4 @@
-export type FontCategory = "monospace" | "sans-serif" | "serif";
+type FontCategory = "monospace" | "sans-serif" | "serif";
 
 export type BundledFontEntry = {
   family: string;
@@ -26,7 +26,7 @@ export function getBundledFontLoadErrors(): readonly string[] {
   return loadErrors;
 }
 
-export function fontsBaseUrl(): string {
+function fontsBaseUrl(): string {
   const base = import.meta.env.BASE_URL;
   return `${base}fonts/`;
 }
@@ -137,6 +137,23 @@ function fontMimeType(fileName: string): string {
   return fileName.toLowerCase().endsWith(".otf") ? "font/otf" : "font/ttf";
 }
 
+let facesLoaded = 0;
+const faceListeners = new Set<() => void>();
+
+/** How many font files are ready. Text measured before one arrived may have the wrong width. */
+export const fontsLoaded = (): number => facesLoaded;
+
+export function onFontsLoaded(listener: () => void): () => void {
+  faceListeners.add(listener);
+  return () => faceListeners.delete(listener);
+}
+
+function addFace(face: FontFace): void {
+  document.fonts.add(face);
+  facesLoaded += 1;
+  for (const listener of faceListeners) listener();
+}
+
 /** Load via blob URL (works better in Firefox than raw ArrayBuffer). */
 async function loadFontFaceFromBytes(
   entry: BundledFontEntry,
@@ -151,7 +168,7 @@ async function loadFontFaceFromBytes(
       style: "normal",
     });
     await face.load();
-    document.fonts.add(face);
+    addFace(face);
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -169,7 +186,7 @@ async function loadFontFace(
   });
   try {
     await face.load();
-    document.fonts.add(face);
+    addFace(face);
   } catch {
     const bytes = await fetchAndValidateFont(fileName);
     await loadFontFaceFromBytes(entry, bytes, fileName, weight);
@@ -220,17 +237,7 @@ export async function ensureViewerFontLoaded(fontFamily: string): Promise<void> 
   await pending;
 }
 
-/** @deprecated Prefer ensureViewerFontLoaded; loads every manifest family. */
-export async function registerBundledFontsForViewer(): Promise<FontOption[]> {
-  const manifest = await loadFontManifest();
-  loadErrors.length = 0;
-  for (const entry of manifest.fonts) {
-    await ensureViewerFontLoaded(cssFontFamily(entry));
-  }
-  return fontOptionsFromManifest(manifest);
-}
-
-export async function loadBundledTtfBytes(fileName: string): Promise<ArrayBuffer> {
+async function loadBundledTtfBytes(fileName: string): Promise<ArrayBuffer> {
   let pending = ttfBytesCache.get(fileName);
   if (!pending) {
     pending = fetchAndValidateFont(fileName);

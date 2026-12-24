@@ -15,13 +15,13 @@ import type {
 /** What version 1 saves used when they named no font. */
 export const DEFAULT_FONT = '"Arial", sans-serif';
 /** Captions and notes in new projects: typewriter type, like the script. */
-export const DEFAULT_TEXT_FONT = '"Courier New", monospace';
+const DEFAULT_TEXT_FONT = '"Courier New", monospace';
 export const DEFAULT_NOTE_COLOR = "#111111";
 export const DEFAULT_DATE_FORMAT = "dddd, mmmm d";
 
-export const NO_ENDING: Ending = { type: "none", sizePct: 100, filled: true };
+const NO_ENDING: Ending = { type: "none", sizePct: 100, filled: true };
 
-export function defaultTextStyle(): TextStyle {
+function defaultTextStyle(): TextStyle {
   return {
     font: DEFAULT_TEXT_FONT,
     sizePt: 11,
@@ -32,7 +32,7 @@ export function defaultTextStyle(): TextStyle {
   };
 }
 
-export function defaultCaptionFields(): CaptionField[] {
+function defaultCaptionFields(): CaptionField[] {
   return CAPTION_FIELDS.map(({ id, print }) => ({ id, print, divider: defaultDivider(id) }));
 }
 

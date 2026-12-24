@@ -58,12 +58,4 @@ export function migrateSceneSlugline<T extends Scene>(scene: T): T {
     slugline: composeSlugline(parts.indicator, parts.location, parts.timeOfDay),
   };
 }
-
-/** Rebuild slugline when one of the three name parts changes. */
-export function applyScenePatch(scene: Scene, patch: Partial<Scene>): Scene {
-  const next: Scene = { ...scene, ...patch };
-  if ("indicator" in patch || "location" in patch || "timeOfDay" in patch) {
-    next.slugline = composeSlugline(next.indicator ?? "", next.location ?? "", next.timeOfDay ?? "");
-  }
-  return next;
-}
+

@@ -40,7 +40,7 @@ import {
 import { DEFAULT_TOOL_KEYBINDS, type ToolKeybinds } from "../types/toolKeybinds";
 import { VIEWER_LAYOUT_MODES, type ViewerLayoutMode } from "../types/viewerLayout";
 
-export const PREFS_STORAGE_KEY = "shooting-script-liner-prefs";
+const PREFS_STORAGE_KEY = "shooting-script-liner-prefs";
 
 export type PrefsValues = {
   colorTheme: ColorTheme;
@@ -61,6 +61,8 @@ export type PrefsValues = {
   alignmentGuides: boolean;
   /** Rulers beside the script, and the guide lines dragged out of them. */
   rulers: boolean;
+  /** One line under the script on what the tool in use can do. */
+  toolHints: boolean;
   /** What the rulers measure in (forms use `lengthUnit`). */
   rulerUnit: RulerUnit;
   /** Side panel widths, collapse state and order. */
@@ -119,6 +121,7 @@ type PrefsState = PrefsValues & {
   setShowActionBar: (show: boolean) => void;
   setAlignmentGuides: (on: boolean) => void;
   setRulers: (on: boolean) => void;
+  setToolHints: (on: boolean) => void;
   setRulerUnit: (unit: RulerUnit) => void;
   setPanelWidth: (panel: SidePanel, px: number) => void;
   resetPanelWidth: (panel: SidePanel) => void;
@@ -211,7 +214,7 @@ function viewportWidth(): number | undefined {
 /** Table zoom runs from 50% to 200%. */
 export const TABLE_ZOOM_MIN = 0.5;
 export const TABLE_ZOOM_MAX = 2;
-export function clampTableZoom(zoom: number): number {
+function clampTableZoom(zoom: number): number {
   return Math.min(TABLE_ZOOM_MAX, Math.max(TABLE_ZOOM_MIN, Math.round(zoom * 10) / 10));
 }
 
@@ -229,6 +232,7 @@ export const usePrefsStore = create<PrefsState>()(
       showActionBar: true,
       alignmentGuides: false,
       rulers: false,
+      toolHints: true,
       rulerUnit: "in",
       panels: defaultPanelPrefs(),
       foldedGroups: {},
@@ -306,6 +310,7 @@ export const usePrefsStore = create<PrefsState>()(
       setShowActionBar: (showActionBar) => set({ showActionBar }),
       setAlignmentGuides: (alignmentGuides) => set({ alignmentGuides }),
       setRulers: (rulers) => set({ rulers }),
+      setToolHints: (toolHints) => set({ toolHints }),
       setRulerUnit: (rulerUnit) => set({ rulerUnit }),
       setPanelWidth: (panel, px) =>
         set((s) => ({
@@ -383,6 +388,7 @@ export const usePrefsStore = create<PrefsState>()(
           linedPdf: { ...DEFAULT_PDF_OPTIONS, ...(s.linedPdf && typeof s.linedPdf === "object" ? s.linedPdf : {}) },
           alignmentGuides: s.alignmentGuides === true,
           rulers: s.rulers === true,
+          toolHints: s.toolHints !== false,
           rulerUnit: isRulerUnit(s.rulerUnit) ? s.rulerUnit : "in",
           autosave: s.autosave !== false,
           autosaveSeconds: typeof s.autosaveSeconds === "number" && s.autosaveSeconds > 0 ? s.autosaveSeconds : 3,
@@ -414,6 +420,7 @@ export const usePrefsStore = create<PrefsState>()(
         showActionBar,
         alignmentGuides,
         rulers,
+        toolHints,
         rulerUnit,
         panels,
         foldedGroups,
@@ -444,6 +451,7 @@ export const usePrefsStore = create<PrefsState>()(
         showActionBar,
         alignmentGuides,
         rulers,
+        toolHints,
         rulerUnit,
         panels,
         foldedGroups,

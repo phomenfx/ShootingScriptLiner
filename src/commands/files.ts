@@ -1,0 +1,339 @@
+/** Projects and scripts: autosave, new, open, save, import and update. */
+import { restoreView, withCurrentView } from "../lib/projectView";
+import { compareScripts } from "../model/scriptCompare";
+import { placeUnplacedV1Marks } from "../io/migrateV1";
+import { buildProjectZip, downloadBlob, readProjectFile, scriptNameInJson } from "../io/projectFiles";
+import { readProjectJson } from "../io/readProject";
+import { compareScript, describeScript, scriptMismatchMessage } from "../io/scriptIdentity";
+import { projectFileStem } from "../io/writeProject";
+import { loadPdfFromCache, savePdfToCache } from "../lib/pdfCache";
+import { assetBlob, clearAssets, loadMissingAssets, putAsset } from "../lib/assetStore";
+import { createProject, } from "../model/defaults";
+import { clearAutosave, readAutosave, startAutosave, type Autosave } from "../io/autosave";
+import { setScript, } from "../model/edits";
+import { findHeadings, planScenes, usableHeadings, } from "../model/sceneDetect";
+import type { Project, ScriptInfo } from "../model/types";
+import {
+  applyWithoutUndo,
+  breakUndoGroup,
+  isProjectUnsaved,
+  markProjectSaved,
+  replaceProject,
+  useProjectStore,
+  markProjectUnsaved,
+} from "../stores/projectStore";
+import { scriptFileForExport } from "./exporting";
+import { confirm, confirmWithOption, errorText, notify, pickFile, project, session } from "./shared";
+
+/** Key of a project's script in the browser's PDF cache. */
+export function cacheKey(name: string, scriptFileName: string | undefined): string {
+  return `${name.replace(/[^\w.-]+/g, "_") || "project"}__${scriptFileName ?? "none"}`;
+}
+
+async function cacheScript(p: Project, file: File): Promise<void> {
+  try {
+    await savePdfToCache(cacheKey(p.name, p.script?.fileName), file);
+  } catch {
+    // The cache is a convenience; the project still works without it.
+  }
+}
+
+function hasUnsavedWork(): boolean {
+  const state = useProjectStore.getState();
+  return state.project !== state.savedProject;
+}
+
+let autosaveStarted = false;
+
+/**
+ * Starts autosave and, once per page load, offers to bring back unsaved work
+ * from last time. Keeps the script PDF cached under the project's current name
+ * so a restore finds it.
+ */
+export function startAutosaveAndOfferRestore(): void {
+  if (autosaveStarted) return;
+  autosaveStarted = true;
+  const saved = readAutosave();
+  startAutosave();
+  useProjectStore.subscribe((state, previous) => {
+    const file = session().scriptPdfFile;
+    if (!file) return;
+    const renamed = state.project.name !== previous.project.name || state.project.script?.fileName !== previous.project.script?.fileName;
+    if (renamed) void cacheScript(state.project, file);
+  });
+  if (saved) void offerRestore(saved);
+}
+
+/** Opens an earlier autosaved copy, asking first when there is unsaved work. */
+export async function restoreFromPoint(point: Autosave): Promise<void> {
+  if (isProjectUnsaved(useProjectStore.getState())) {
+    const ok = await confirm(`Open the copy of "${point.name || "a project"}" from ${new Date(point.savedAt).toLocaleString()}? Unsaved work in the open project will be lost.`, "Open copy", true);
+    if (!ok) return;
+  }
+  session().setRestorePointsOpen(false);
+  await openProject(new File([point.json], `${point.name || "autosave"}.json`, { type: "application/json" }));
+  markProjectUnsaved();
+}
+
+async function offerRestore(saved: Autosave): Promise<void> {
+  const when = new Date(saved.savedAt).toLocaleString();
+  const what = saved.name ? `"${saved.name}"` : "a project";
+  const ok = await confirm(
+    `You have unsaved work on ${what} from ${when}. Restore it? Choosing Cancel discards it.`,
+    "Restore"
+  );
+  if (!ok) {
+    clearAutosave();
+    return;
+  }
+  await openProject(new File([saved.json], `${saved.name || "autosave"}.json`, { type: "application/json" }));
+  // Restored work is still not saved to a file.
+  markProjectUnsaved();
+}
+
+/** The Snap button starts on when the project's angle snap is on. */
+export function syncSnapFromProject(): void {
+  session().setSnapEnabled(project().settings.drawing.angleSnapDegrees > 0);
+}
+
+export function newProject(): void {
+  session().reset();
+  clearAssets();
+  replaceProject(createProject());
+  syncSnapFromProject();
+}
+
+/** New project from the menu: asks first when there is unsaved work. */
+export async function requestNewProject(): Promise<void> {
+  if (hasUnsavedWork() && !(await confirm("Start a new project? Unsaved changes will be lost.", "New project", true))) {
+    return;
+  }
+  newProject();
+}
+
+/** Open from the menu: picks a file, and asks first when there is unsaved work. */
+export async function requestOpenProject(): Promise<void> {
+  const file = await pickFile(".zip,.json,application/zip,application/json");
+  if (!file) return;
+  if (
+    hasUnsavedWork() &&
+    !(await confirm(`Open "${file.name}"? Unsaved changes to this project will be lost.`, "Replace project", true))
+  ) {
+    return;
+  }
+  await openProject(file);
+}
+
+export async function requestImportPdf(): Promise<void> {
+  const file = await pickFile(".pdf,application/pdf");
+  if (file) await importPdf(file);
+}
+
+/**
+ * Reads scene headings from the script's text (INT., EXT., INT./EXT., I/E,
+ * EST.) and puts them into the scene list, after a summary and a confirm.
+ * Numbered headings keep their number, with blank scenes for any gap.
+ */
+export async function detectScenes(): Promise<void> {
+  const file = await scriptFileForExport();
+  if (!file) {
+    notify("Import the script PDF first, then detect scenes.");
+    return;
+  }
+  try {
+    const { readScriptLines } = await import("../io/scriptText");
+    const pages = await readScriptLines(file);
+    if (pages.every((lines) => lines.length === 0)) {
+      notify("This PDF has no text to read (it may be a scanned script), so no scene headings could be found.");
+      return;
+    }
+    const found = findHeadings(pages);
+    if (found.length === 0) {
+      notify("No scene headings found. A heading starts with INT., EXT., INT./EXT., I/E or EST.");
+      return;
+    }
+    // The script's own numbers (12, 12A) when its headings are numbered.
+    const numbered = usableHeadings(found).some((h) => h.label !== undefined);
+    const plan = planScenes(project(), found, numbered);
+    const used = plan.used;
+    if (plan.filled === 0 && plan.blanks === 0 && plan.project.scenes.length === project().scenes.length) {
+      notify(`Found ${used.length} scene headings, but those scenes already have headings. Nothing changed.`);
+      return;
+    }
+    const sample = used
+      .slice(0, 3)
+      .map((h) => `${h.label !== undefined ? `${h.label}. ` : ""}${h.heading.indicator} ${h.heading.location}${h.heading.time ? ` - ${h.heading.time}` : ""}`)
+      .join("; ");
+    const parts = [`Found ${used.length} scene ${used.length === 1 ? "heading" : "headings"} (${sample}${used.length > 3 ? "; …" : ""}).`];
+    parts.push(`This fills ${plan.filled} ${plan.filled === 1 ? "scene" : "scenes"}`);
+    if (plan.blanks) parts[1] += ` and adds ${plan.blanks} blank ${plan.blanks === 1 ? "scene" : "scenes"} so the numbers line up`;
+    parts[1] += ".";
+    if (plan.kept) parts.push(`${plan.kept} ${plan.kept === 1 ? "scene keeps its" : "scenes keep their"} own heading.`);
+    let useNumbers = false;
+    if (numbered) {
+      const answer = await confirmWithOption(parts.join(" "), "Add scenes", {
+        label: "Use the script's scene numbers (12, 12A…). Off: count 1, 2, 3 and add blank scenes for gaps.",
+        checked: true,
+      });
+      if (answer === null) return;
+      useNumbers = answer;
+    } else if (!(await confirm(parts.join(" "), "Add scenes"))) return;
+    breakUndoGroup();
+    useProjectStore.getState().apply((current) => planScenes(current, found, useNumbers).project);
+    breakUndoGroup();
+  } catch (error) {
+    notify(errorText(error, "Could not read the script's text."));
+  }
+}
+
+export async function openProject(file: File): Promise<void> {
+  try {
+    const contents = await readProjectFile(file);
+    let pdfFile = contents.pdfFile;
+    if (!pdfFile) {
+      // A bare JSON file: the script may still be in this browser from last time.
+      const name = (JSON.parse(contents.json) as { name?: string }).name ?? "";
+      pdfFile = await loadPdfFromCache(cacheKey(name, scriptNameInJson(contents.json))).catch(() => null);
+    }
+    const script = pdfFile ? await describeScript(await pdfFile.arrayBuffer(), pdfFile.name) : undefined;
+    const { project: loaded, notices } = readProjectJson(contents.json, script);
+
+    let opened = loaded;
+    if (script) {
+      const warning = scriptMismatchMessage(compareScript(loaded.script, script), loaded.script, script);
+      if (warning && !(await confirm(warning, "Open anyway"))) return;
+      opened = setScript({ ...script, fileName: loaded.script?.fileName ?? script.fileName })(loaded);
+      const placed = placeUnplacedV1Marks(opened);
+      opened = placed.project;
+      notices.push(...placed.notices);
+    } else if (loaded.script) {
+      notices.push(
+        `The script "${loaded.script.fileName}" is not in this file or this browser. Import it to see the pages.`
+      );
+    }
+
+    session().reset();
+    clearAssets();
+    for (const [id, blob] of Object.entries(contents.assets)) putAsset(id, blob);
+    replaceProject(opened);
+    session().setExportChoices(opened.settings.exportChoices ?? {});
+    syncSnapFromProject();
+    session().setScriptPdfFile(pdfFile);
+    // A JSON file or a restored autosave: images come from the browser's cache.
+    const missing = await loadMissingAssets(opened.assets.map((asset) => asset.id));
+    if (missing.length) notices.push(`${missing.length} image ${missing.length === 1 ? "file is" : "files are"} not in this file or this browser.`);
+    notify(...notices);
+    if (pdfFile) await cacheScript(opened, pdfFile);
+    // Back where it was left: page, zoom, layout, List or Table.
+    restoreView(opened.view);
+  } catch (error) {
+    notify(errorText(error, "Could not open this file. Use a project .zip or .json file."));
+  }
+}
+
+export async function saveZip(): Promise<void> {
+  try {
+    const p = project();
+    const pdfFile = await scriptFileForExport();
+    if (!pdfFile && p.script) {
+      notify(`The script "${p.script.fileName}" is not loaded, so this save has no PDF in it. Import the script and save again.`);
+    }
+    downloadBlob(await buildProjectZip(withCurrentView(p), pdfFile, assetBlob), `${projectFileStem(p)}.zip`);
+    if (useProjectStore.getState().project === p) markProjectSaved();
+    if (pdfFile) await cacheScript(p, pdfFile);
+  } catch (error) {
+    notify(errorText(error, "Could not save the project."));
+  }
+}
+
+/** Sets the script PDF the project is lined on. */
+export async function importPdf(file: File): Promise<void> {
+  try {
+    const script = await describeScript(await file.arrayBuffer(), file.name);
+    const current = project();
+    // A script is already in use: compare page by page, so marks can follow their pages.
+    const oldFile = current.script ? await scriptFileForExport() : null;
+    if (oldFile && current.marks.length > 0) {
+      await updateScript(oldFile, file, script);
+      return;
+    }
+    if (current.marks.length > 0) {
+      const warning = scriptMismatchMessage(compareScript(current.script, script), current.script, script);
+      if (warning && !(await confirm(warning, "Use this script"))) return;
+    }
+    await adoptScript(file, script);
+  } catch (error) {
+    notify(errorText(error, "Could not read this PDF."));
+  }
+}
+
+/** Picks an updated script PDF and compares it with the one in use. */
+export async function requestUpdateScript(): Promise<void> {
+  if (!project().script) return requestImportPdf();
+  const file = await pickFile(".pdf,application/pdf");
+  if (file) await importPdf(file);
+}
+
+/**
+ * Swaps in an updated script: says which pages changed, were added or were
+ * removed, and (when chosen) moves each mark to the page its text moved to.
+ */
+async function updateScript(oldFile: File, newFile: File, script: ScriptInfo): Promise<void> {
+  const { readScriptLines } = await import("../io/scriptText");
+  const [oldPages, newPages] = await Promise.all([readScriptLines(oldFile), readScriptLines(newFile)]);
+  const noText = (pages: string[][]) => pages.every((lines) => lines.length === 0);
+  if (noText(oldPages) || noText(newPages)) {
+    // Scanned pages have no text to compare; fall back to the plain warning.
+    const warning = scriptMismatchMessage(compareScript(project().script, script), project().script, script);
+    if (warning && !(await confirm(warning, "Use this script"))) return;
+    await adoptScript(newFile, script);
+    return;
+  }
+  const c = compareScripts(oldPages, newPages);
+  const moves = c.pageMap.some((to, i) => to !== i + 1);
+  const list = (pages: number[]) => (pages.length > 8 ? `${pages.slice(0, 8).join(", ")}…` : pages.join(", "));
+  const parts = [`Compared with the script in use (${oldPages.length} → ${newPages.length} pages).`];
+  if (c.changed.length === 0 && c.removed.length === 0) parts.push("No page text changed.");
+  else {
+    const changedOnly = c.changed.filter((p) => !c.added.includes(p));
+    if (changedOnly.length) parts.push(`Changed: ${changedOnly.length === 1 ? "page" : "pages"} ${list(changedOnly)}.`);
+    if (c.added.length) parts.push(`New: ${c.added.length === 1 ? "page" : "pages"} ${list(c.added)}.`);
+    if (c.removed.length) parts.push(`Gone: old ${c.removed.length === 1 ? "page" : "pages"} ${list(c.removed)} (their marks go to the next page).`);
+  }
+  const follow = moves
+    ? await confirmWithOption(parts.join(" "), "Use updated script", { label: "Move marks to follow their pages", checked: true })
+    : (await confirm(parts.join(" "), "Use updated script"))
+      ? false
+      : null;
+  if (follow === null) return;
+  await adoptScript(newFile, script);
+  if (follow) {
+    breakUndoGroup();
+    useProjectStore.getState().apply((p) => ({
+      ...p,
+      marks: p.marks.map((mark) => {
+        const to = c.pageMap[mark.page - 1];
+        return to !== undefined && to !== mark.page ? { ...mark, page: to } : mark;
+      }),
+    }));
+    breakUndoGroup();
+  }
+  if (c.changed.length) notify(`Check your lines on changed ${c.changed.length === 1 ? "page" : "pages"} ${list(c.changed)}.`);
+}
+
+/**
+ * Records a script's details on the project and shows it. Also places any
+ * version 1 marks that were waiting for page sizes.
+ */
+export async function adoptScript(file: File, known?: ScriptInfo): Promise<void> {
+  const script = known ?? (await describeScript(await file.arrayBuffer(), file.name));
+  let notices: string[] = [];
+  applyWithoutUndo((p) => {
+    const placed = placeUnplacedV1Marks(setScript(script)(p));
+    notices = placed.notices;
+    return placed.project;
+  });
+  session().setScriptPdfFile(file);
+  notify(...notices);
+  await cacheScript(project(), file);
+}

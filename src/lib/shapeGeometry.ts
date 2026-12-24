@@ -10,7 +10,7 @@ import { polylineStrands, segmentStrands, type PatternTune, type StrokeStrand } 
 /** Shapes offered by the Shape tool. Older files may still hold a "bracket", which keeps drawing. */
 export const SHAPE_KINDS = ["rectangle", "ellipse", "highlight", "polygon", "star", "stamp"] as const;
 /** Shapes whose outline closes and can be filled. A pen path fills when it is closed. */
-export const FILLABLE_SHAPES = ["rectangle", "ellipse", "highlight", "polygon", "star"];
+const FILLABLE_SHAPES = ["rectangle", "ellipse", "highlight", "polygon", "star"];
 
 export function isFillable(shape: ShapeMark): boolean {
   return FILLABLE_SHAPES.includes(shape.shape) || (shape.shape === "path" && !!shape.path?.closed);
@@ -35,7 +35,7 @@ export function shapeCenter(shape: Pick<ShapeMark, "x" | "y" | "widthPt" | "heig
 }
 
 /** Turns a point given relative to the box center (before rotation) into a page point. */
-export function rotateAround(center: Point, local: Point, degrees: number): Point {
+function rotateAround(center: Point, local: Point, degrees: number): Point {
   const r = (degrees * Math.PI) / 180;
   const cos = Math.cos(r);
   const sin = Math.sin(r);
@@ -43,7 +43,7 @@ export function rotateAround(center: Point, local: Point, degrees: number): Poin
 }
 
 /** The inverse: a page point as seen from the box center before rotation. */
-export function toLocal(center: Point, page: Point, degrees: number): Point {
+function toLocal(center: Point, page: Point, degrees: number): Point {
   const r = (-degrees * Math.PI) / 180;
   const dx = page.x - center.x;
   const dy = page.y - center.y;
@@ -134,7 +134,7 @@ export function outlineStrands(outline: ShapeOutline, stroke: { pattern: string;
 }
 
 /** The edges to stroke, each from one outline point to the next. */
-export function outlineEdges(outline: ShapeOutline): [Point, Point][] {
+function outlineEdges(outline: ShapeOutline): [Point, Point][] {
   const pts = outline.points;
   const count = outline.closed ? pts.length : pts.length - 1;
   return Array.from({ length: count }, (_, i) => [pts[i]!, pts[(i + 1) % pts.length]!]);

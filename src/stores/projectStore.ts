@@ -120,14 +120,6 @@ export function redoProject(): void {
   history().redo();
 }
 
-export function canUndo(): boolean {
-  return history().pastStates.length > 0;
-}
-
-export function canRedo(): boolean {
-  return history().futureStates.length > 0;
-}
-
 export function isProjectUnsaved(state: Pick<ProjectState, "project" | "savedProject">): boolean {
   return state.project !== state.savedProject;
 }

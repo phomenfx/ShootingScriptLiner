@@ -7,12 +7,12 @@ import type { Ending } from "../../model/types";
 import type { LineCap } from "../../types/annotations";
 
 /** Endings the page and the PDF can draw today. */
-export const DRAWABLE_ENDINGS = ["none", "square", "circle", "diamond", "arrow", "arrowReversed", "doubleArrow", "bracket", "dot", "butt", "slash"];
+const DRAWABLE_ENDINGS = ["none", "square", "circle", "diamond", "arrow", "arrowReversed", "doubleArrow", "bracket", "dot", "butt", "slash"];
 /** Endings with an inside that can be filled. */
-export const FILLABLE_ENDINGS = ["square", "circle", "diamond", "arrow", "arrowReversed", "doubleArrow"];
+const FILLABLE_ENDINGS = ["square", "circle", "diamond", "arrow", "arrowReversed", "doubleArrow"];
 
 /** A short line ending in the given shape, pointing right. */
-export function EndingSwatch({ type, filled }: { type: string; filled: boolean }) {
+function EndingSwatch({ type, filled }: { type: string; filled: boolean }) {
   const ending = { cap: type as LineCap, scalePercent: 130, filled };
   const tipX = 28;
   const inset = endingGeometry(ending, 1.25)?.shaftInsetPt ?? 0;

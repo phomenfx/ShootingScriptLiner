@@ -12,7 +12,6 @@ import { ProjectName } from "./ProjectName";
 import { arrangeLists } from "../arrangeMenu";
 import { keysFor, withKey } from "../../hooks/useShortcutKeys";
 
-const NOT_YET = "Not built yet";
 const ICON = { size: 15, strokeWidth: 1.75 } as const;
 const SEPARATOR: MenuEntry = { kind: "separator" };
 
@@ -35,6 +34,7 @@ export function TopBar() {
   const prefs = usePrefsStore();
   const firstPageAlone = useProjectStore((s) => s.project.settings.drawing.firstPageAlone);
 
+  const hasScript = useProjectStore((s) => !!s.project.script);
   const exportEntries: MenuEntry[] = [
     { label: "Lined script PDF…", shortcut: keysFor("exportPdf"), onSelect: commands.requestExportLinedPdf },
     { label: "Shot list PDF…", onSelect: commands.requestExportShotListPdf },
@@ -42,7 +42,6 @@ export function TopBar() {
     { label: "Both", onSelect: () => void commands.exportBoth() },
   ];
 
-  const hasScript = useProjectStore((s) => !!s.project.script);
   const canInstall = useCanInstall();
   const fileEntries: MenuEntry[] = [
     { label: "New project", onSelect: () => void commands.requestNewProject() },
@@ -80,7 +79,7 @@ export function TopBar() {
     SEPARATOR,
     ...arrangeLists(markCount).map(({ label, items }): MenuEntry => ({ kind: "sub", label, disabled: markCount === 0, entries: items })),
     SEPARATOR,
-    { label: "Select all on page", shortcut: "Ctrl+A", disabled: true, hint: NOT_YET, onSelect: () => {} },
+    { label: "Select all on page", shortcut: keysFor("selectAll"), disabled: !hasScript, onSelect: commands.selectAllOnPage },
     { label: "Deselect", shortcut: "Esc", disabled: !hasSelection, onSelect: commands.deselect },
     SEPARATOR,
     findEntry,

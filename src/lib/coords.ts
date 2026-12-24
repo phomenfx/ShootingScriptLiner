@@ -10,26 +10,13 @@ export function activeSnapDegrees(angleSnapDegrees: number, snapOn: boolean): nu
 }
 
 /** Snap on when degrees > 0, or while Shift is held (PDF-XChange style). */
-export function isSnapEnabled(snapAngleDegrees: number, shiftKey: boolean): boolean {
+function isSnapEnabled(snapAngleDegrees: number, shiftKey: boolean): boolean {
   return shiftKey || snapAngleDegrees > 0;
 }
 
-export function snapThresholdDegrees(snapAngleDegrees: number, shiftKey: boolean): number {
+function snapThresholdDegrees(snapAngleDegrees: number, shiftKey: boolean): number {
   if (shiftKey && snapAngleDegrees <= 0) return 15;
   return snapAngleDegrees;
-}
-
-export function clientToNormalized(
-  clientX: number,
-  clientY: number,
-  rect: DOMRect
-): NormalizedPoint {
-  const x = (clientX - rect.left) / rect.width;
-  const y = (clientY - rect.top) / rect.height;
-  return {
-    x: clamp01(x),
-    y: clamp01(y),
-  };
 }
 
 /** Page coordinates without clamping — for cross-page line drag. */
@@ -56,13 +43,6 @@ export function distance(a: NormalizedPoint, b: NormalizedPoint): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   return Math.sqrt(dx * dx + dy * dy);
-}
-
-export function midpoint(
-  a: NormalizedPoint,
-  b: NormalizedPoint
-): NormalizedPoint {
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
 /** Snap end point to horizontal or vertical from start when within threshold degrees. */
@@ -93,10 +73,6 @@ export function snapEndpoint(
 
 export function clamp01(n: number): number {
   return Math.max(0, Math.min(1, n));
-}
-
-export function offsetPoint(p: NormalizedPoint, dx: number, dy: number): NormalizedPoint {
-  return { x: clamp01(p.x + dx), y: clamp01(p.y + dy) };
 }
 
 export function offsetPointUnclamped(

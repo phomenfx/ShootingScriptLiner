@@ -1,0 +1,253 @@
+/** The controls Settings rows are made of. */
+import { fromPoints, lengthStep, toPoints, } from "../../lib/units";
+import { EndingPicker, FillToggle } from "../properties/EndingPicker";
+import { useState, type ReactNode } from "react";
+import type { Ending, LineDefaults, WaveSide } from "../../model/types";
+import { tuneLabel, type TuneField } from "../../lib/strokeGeometry";
+import { editStrokeTune, tunePercent } from "../../model/segments";
+import { usePrefsStore } from "../../stores/prefsStore";
+
+export type Row = { label: string; control: ReactNode; hint?: string; stacked?: boolean };
+export type Section = {
+  id: string;
+  group: "Project" | "Preferences";
+  title: string;
+  icon: ReactNode;
+  rows: Row[];
+};
+
+export function Segmented<T extends string | number>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="set-segmented" role="radiogroup">
+      {options.map((option) => (
+        <button
+          key={String(option.value)}
+          type="button"
+          role="radio"
+          aria-checked={option.value === value}
+          className={option.value === value ? "on" : undefined}
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function strokeTuneRow(stroke: LineDefaults["stroke"], field: TuneField, onChange: (stroke: LineDefaults["stroke"]) => void): Row {
+  const label = tuneLabel(stroke.pattern, field);
+  if (field === "side") {
+    return {
+      label,
+      hint: "Which side the wavy strand sits on, looking along the line.",
+      control: (
+        <Segmented
+          value={stroke.waveSide ?? "right"}
+          options={[
+            { value: "left", label: "Left" },
+            { value: "right", label: "Right" },
+          ]}
+          onChange={(waveSide: WaveSide) => onChange(editStrokeTune(stroke, "side", waveSide))}
+        />
+      ),
+    };
+  }
+  return {
+    label,
+    hint: tuneHint(field),
+    control: (
+      <NumberField
+        value={tunePercent(stroke, field)}
+        min={25}
+        step={5}
+        unit="%"
+        onChange={(next) => onChange(editStrokeTune(stroke, field, next))}
+      />
+    ),
+  };
+}
+
+export function tuneHint(field: TuneField): string {
+  if (field === "length") return "Dash or dot size, or the distance from one crest to the next.";
+  if (field === "gap") return "Space between the marks or the strands.";
+  return "How far the wave or zigzag swings.";
+}
+
+/** A number in Settings. Unit "len" is a length stored in points, shown in the chosen unit. */
+export function NumberField(props: { value: number; min: number; max?: number; step?: number; unit?: string; onChange: (value: number) => void }) {
+  const u = usePrefsStore((s) => s.lengthUnit);
+  if (props.unit !== "len") return <PlainNumberField {...props} />;
+  return (
+    <PlainNumberField
+      value={fromPoints(props.value, u)}
+      min={fromPoints(props.min, u)}
+      max={props.max === undefined ? undefined : fromPoints(props.max, u)}
+      step={lengthStep(props.step ?? 1, u)}
+      unit={u}
+      onChange={(v) => props.onChange(toPoints(v, u))}
+    />
+  );
+}
+
+export function PlainNumberField({
+  value,
+  min,
+  max,
+  step = 1,
+  unit,
+  onChange,
+}: {
+  value: number;
+  min: number;
+  /** Leave out for no upper limit. */
+  max?: number;
+  step?: number;
+  unit?: string;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <span className="set-number">
+      <input
+        type="number"
+        value={value}
+        min={min}
+        max={max}
+        step={step}
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          if (e.target.value !== "" && Number.isFinite(n)) onChange(Math.max(min, max === undefined ? n : Math.min(max, n)));
+        }}
+      />
+      {unit && <span className="set-unit">{unit}</span>}
+    </span>
+  );
+}
+
+/** Font, size and bold for captions or notes. */
+export function FontField({
+  style,
+  fonts,
+  onChange,
+}: {
+  style: { font: string; sizePt: number; bold: boolean };
+  fonts: { value: string; label: string }[];
+  onChange: (patch: { font?: string; sizePt?: number; bold?: boolean }) => void;
+}) {
+  return (
+    <span className="set-inline">
+      <select value={style.font} onChange={(e) => onChange({ font: e.target.value })}>
+        {!fonts.some((font) => font.value === style.font) && <option value={style.font}>{style.font}</option>}
+        {fonts.map((font) => (
+          <option key={font.value} value={font.value}>
+            {font.label}
+          </option>
+        ))}
+      </select>
+      <NumberField value={style.sizePt} min={4} max={96} unit="pt" onChange={(sizePt) => onChange({ sizePt })} />
+      <label className="set-check">
+        <input type="checkbox" checked={style.bold} onChange={(e) => onChange({ bold: e.target.checked })} />
+        Bold
+      </label>
+    </span>
+  );
+}
+
+export function EndingField({ value, onChange }: { value: Ending; onChange: (value: Ending) => void }) {
+  return (
+    <span className="set-inline set-ending">
+      <EndingPicker label="Ending shape" value={value} onChange={(type) => onChange({ ...value, type })} />
+      <NumberField value={value.sizePct} min={50} step={10} unit="%" onChange={(sizePct) => onChange({ ...value, sizePct })} />
+      <FillToggle label="Fill the ending" value={value} onChange={(filled) => onChange({ ...value, filled })} />
+    </span>
+  );
+}
+
+export function TagsField({
+  tags,
+  onChange,
+}: {
+  tags: { key: string; label: string }[];
+  onChange: (tags: { key: string; label: string }[]) => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const add = () => {
+    const label = draft.trim();
+    setDraft("");
+    if (!label || tags.some((tag) => tag.label.toLowerCase() === label.toLowerCase())) return;
+    const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "tag";
+    let key = `custom:${slug}`;
+    for (let n = 2; tags.some((tag) => tag.key === key); n += 1) key = `custom:${slug}-${n}`;
+    onChange([...tags, { key, label }]);
+  };
+  return (
+    <div className="set-tags">
+      {tags.map((tag) => (
+        <span className="set-tag" key={tag.key}>
+          {tag.label}
+          <button type="button" aria-label={`Remove ${tag.label}`} onClick={() => onChange(tags.filter((t) => t.key !== tag.key))}>
+            ×
+          </button>
+        </span>
+      ))}
+      <input
+        placeholder="Add tag…"
+        aria-label="Add tag"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={add}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            add();
+          }
+        }}
+      />
+    </div>
+  );
+}
+
+/** A list of plain values (a field's dropdown): remove with ×, add by typing and Enter. */
+export function ValueListField({ values, label, onChange }: { values: string[]; label: string; onChange: (values: string[]) => void }) {
+  const [draft, setDraft] = useState("");
+  const add = () => {
+    const parts = draft.split(";").map((p) => p.trim()).filter(Boolean);
+    setDraft("");
+    const next = [...values];
+    for (const part of parts) if (!next.some((v) => v.toLowerCase() === part.toLowerCase())) next.push(part);
+    if (next.length !== values.length) onChange(next);
+  };
+  return (
+    <div className="set-tags">
+      {values.map((value) => (
+        <span className="set-tag" key={value}>
+          {value}
+          <button type="button" aria-label={`Remove ${value}`} onClick={() => onChange(values.filter((v) => v !== value))}>
+            ×
+          </button>
+        </span>
+      ))}
+      <input
+        placeholder="Add…"
+        aria-label={`Add to ${label}`}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={add}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            add();
+          }
+        }}
+      />
+    </div>
+  );
+}

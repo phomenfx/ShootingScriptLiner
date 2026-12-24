@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { endingGeometry, type EndingPrimitive } from "./geometry";
 import type { LineCap, LineEnding } from "../types/annotations";
 
-export const CAP_OPTIONS: { value: LineCap; label: string }[] = [
+const CAP_OPTIONS: { value: LineCap; label: string }[] = [
   { value: "none", label: "None" },
   { value: "square", label: "Square" },
   { value: "circle", label: "Circle" },

@@ -102,7 +102,7 @@ function isAlign(value: unknown): value is TextAlign {
 }
 
 /** Points are kept to a thousandth, which is far below anything visible. */
-export function roundPt(value: number): number {
+function roundPt(value: number): number {
   const rounded = Math.round(value * 1000) / 1000;
   return rounded === 0 ? 0 : rounded;
 }
@@ -325,7 +325,7 @@ export function textFromV1(raw: Raw, ctx: V1MarkContext): TextMark {
 }
 
 /** Converts version 1 marks. Old continuation segments are dropped; unreadable marks are reported. */
-export function marksFromV1(
+function marksFromV1(
   rawMarks: unknown[],
   ctx: V1MarkContext
 ): { marks: Mark[]; notices: string[] } {
@@ -371,7 +371,7 @@ export function syncKeyFromV1(value: unknown): string {
   return keyForText("sync", str(value));
 }
 
-export function shotFromV1(raw: Raw, scene: Pick<Scene, "defaults">): Shot {
+function shotFromV1(raw: Raw, scene: Pick<Scene, "defaults">): Shot {
   const shot: Shot = {
     id: typeof raw.id === "string" && raw.id ? raw.id : newId(),
     color: str(raw.color) || "#FF0000",
@@ -425,7 +425,7 @@ export function camerasFromV1(camera: unknown, lens: unknown): CameraRow[] {
   return name || lenses.length > 0 ? [{ name, lenses }] : [];
 }
 
-export function sceneFromV1(raw: Raw): Scene {
+function sceneFromV1(raw: Raw): Scene {
   let indicator = trimmed(raw.indicator);
   let location = trimmed(raw.location);
   let time = trimmed(raw.timeOfDay);

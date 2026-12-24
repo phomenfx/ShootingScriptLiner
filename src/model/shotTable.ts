@@ -11,7 +11,7 @@ import { sceneNumber } from "./numbering";
 import { shotIdLabel } from "./shotList";
 import type { CameraRow, ListEntry, Project, Scene, Shot, ShotOwn } from "./types";
 
-export type CellValue = {
+type CellValue = {
   text: string;
   /** Shown dim and italic: the value comes from the scene. */
   inherited?: boolean;
@@ -283,8 +283,6 @@ export const TABLE_COLUMNS: TableColumn[] = ALL_COLUMNS.map((c, i) => ({ c, i })
   .sort((a, b) => rank(a.c.id) - rank(b.c.id) || a.i - b.i)
   .map(({ c }) => c);
 
-export const DEFAULT_HIDDEN_COLUMNS: string[] = [];
-
 /**
  * Columns in the user's order. The Shot column always stays first; columns the
  * saved order doesn't name (added later) keep their place after the one before them.
@@ -345,7 +343,7 @@ export function filterLabel(project: Project, filter: TableFilter): string {
 }
 
 /** A shot passes when it meets every filter. */
-export function passesFilters(shot: Shot, filters: TableFilter[]): boolean {
+function passesFilters(shot: Shot, filters: TableFilter[]): boolean {
   return filters.every((f) => (shot[f.field] === f.value) !== f.not);
 }
 

@@ -43,20 +43,6 @@ export function markShotId(mark: Mark): string | undefined {
   return mark.kind === "image" ? undefined : mark.shotId;
 }
 
-/** The value a shot uses for a scene field: its own when unlocked, else the scene's. */
-export function effectiveShotValue<K extends keyof ShotOwn>(
-  scene: Scene,
-  shot: Shot,
-  field: K
-): NonNullable<ShotOwn[K]> | undefined {
-  const own = shot.own?.[field];
-  if (own !== undefined) return own as NonNullable<ShotOwn[K]>;
-  if (field === "indicator" || field === "location" || field === "time") {
-    return scene.heading[field as keyof Scene["heading"]] as NonNullable<ShotOwn[K]>;
-  }
-  return scene.defaults[field as keyof Scene["defaults"]] as NonNullable<ShotOwn[K]> | undefined;
-}
-
 /* ---------- project ---------- */
 
 export const setName =

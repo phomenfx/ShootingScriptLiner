@@ -37,7 +37,7 @@ type RowPrint = {
   removed: (index: number) => void;
 };
 
-export function CameraRows({
+function CameraRows({
   cameras,
   disabled,
   print,

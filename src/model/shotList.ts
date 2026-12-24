@@ -6,7 +6,7 @@ import { builtInEntries, choiceEntries, choiceLabel } from "./registry";
 import { sceneNumber, shotNumber } from "./numbering";
 import type { Project, Scene, Shot } from "./types";
 
-export { indexToLetters } from "./numbering";
+
 
 /** A shot's number: typed, or counted on from the one before (1A, 1B… or 1.1, 1.2…). */
 export const shotIdLabel = (project: Project, sceneIndex: number, shotIndex: number): string => shotNumber(project, sceneIndex, shotIndex);

@@ -735,3 +735,18 @@
   stroke: #ff3ea5;
   stroke-width: 1;
 }
+/* One line of help for the tool in use. Always the same height, so the page never jumps. */
+.script-hint {
+  flex: none;
+  margin: 0;
+  padding: 0 10px;
+  height: 20px;
+  line-height: 20px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  background: var(--color-card);
+  border-top: 1px solid var(--color-border);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

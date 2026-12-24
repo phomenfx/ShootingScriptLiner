@@ -2,20 +2,20 @@ import { clamp01 } from "./coords";
 import type { MarginContinuation, NormalizedPoint } from "../types/annotations";
 
 /** Physical inset from top/bottom of PDF page when trimming a cross-margin drag. */
-export const MARGIN_CONTINUATION_IN = 0.25;
+const MARGIN_CONTINUATION_IN = 0.25;
 const PT_PER_INCH = 72;
 
 export type MarginTrimHint = "start" | "end" | "center" | "drawEnd";
 
 /** Normalized Y distance from page edge: (inches * 72) / page height in PDF points. */
-export function marginInsetYNormalized(pageHeightPt: number): number {
+function marginInsetYNormalized(pageHeightPt: number): number {
   const h = pageHeightPt > 1 ? pageHeightPt : 792;
   const raw = (MARGIN_CONTINUATION_IN * PT_PER_INCH) / h;
   return Math.min(0.49, Math.max(0, raw));
 }
 
 /** Liang–Barsky clip of segment (a→b) to the closed axis-aligned rectangle [x0,x1]×[y0,y1]. */
-export function clipSegmentToRect(
+function clipSegmentToRect(
   a: NormalizedPoint,
   b: NormalizedPoint,
   x0: number,

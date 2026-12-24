@@ -67,16 +67,6 @@ export type TextFieldLocks = {
   color: boolean;
 };
 
-export const DEFAULT_TEXT_LOCKS: TextFieldLocks = {
-  shotId: true,
-  color: true,
-};
-
-export const UNLINKED_TEXT_LOCKS: TextFieldLocks = {
-  shotId: false,
-  color: false,
-};
-
 export const DEFAULT_LINE_ENDING: LineEnding = {
   cap: "none",
   scalePercent: 100,

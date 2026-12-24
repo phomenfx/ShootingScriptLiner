@@ -13,8 +13,6 @@ import type { ShotListPdfOptions } from "./shotListPdf";
  * - Choice fields hold short keys (see `registry.ts`). Unknown keys are kept as they are.
  */
 
-export const PROJECT_VERSION = 2;
-
 export type Point = { x: number; y: number };
 
 /** corner: sharp. smooth: its two handles stay in line. free: each handle on its own. auto: curves by itself. */
@@ -46,7 +44,7 @@ export type SceneHeading = { indicator: string; location: string; time: string }
 export type CameraRow = { name: string; lenses: string[] };
 
 /** Scene values that its shots inherit until they override them. */
-export type SceneDefaults = {
+type SceneDefaults = {
   /** Camera moves: dolly in, pan, handheld push… */
   movement: string[];
   /** Camera system or support: sticks, Steadicam, gimbal… */
@@ -75,8 +73,6 @@ export type ShotOwn = {
   sync?: string;
   date?: string;
 };
-
-export type ShotOwnField = keyof ShotOwn;
 
 /**
  * Shot values a line or note replaces. A field that is present is unlocked,
@@ -220,7 +216,7 @@ export type ContCaption = {
   align?: TextAlign;
 };
 
-export type MarginContinuation = "top" | "bottom";
+type MarginContinuation = "top" | "bottom";
 
 type MarkBase = {
   id: string;
@@ -332,8 +328,6 @@ export type ImageMark = {
 };
 
 export type Mark = LineMark | TextMark | ShapeMark | ImageMark;
-
-export type MarkKind = Mark["kind"];
 
 /** An image file stored under `assets/` in the project ZIP. */
 export type Asset = {

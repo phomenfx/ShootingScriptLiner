@@ -8,7 +8,7 @@ import {
   type LineLabelFieldId,
 } from "./lineLabelFields";
 
-export type { Annotation, ScriptTool } from "./annotations";
+export type { Annotation } from "./annotations";
 export type { LabelLayout } from "./labelLayout";
 export type { LineDefaults } from "./lineDefaults";
 export type { LineLabelField, LineLabelFieldId } from "./lineLabelFields";
@@ -17,9 +17,6 @@ export type LabelMode = "letter" | "decimal";
 
 /** How Additional Info appears after the Label in shot names */
 export type AdditionalInfoStyle = "parens" | "hyphen";
-
-/** Blank on a shot means inherit the scene value. */
-export const SYNC_STATUSES = ["SYNC", "MOS", "ADR/Foley"] as const;
 
 export type Shot = {
   id: string;
