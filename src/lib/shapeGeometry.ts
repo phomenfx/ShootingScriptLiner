@@ -2,13 +2,14 @@
  * Box shapes in PDF points (top-left origin, y down), shared by the page and
  * the PDF export so both draw the same thing.
  */
-import type { Project, ShapeMark } from "../model/types";
+import type { PathPoint, Project, ShapeMark } from "../model/types";
 import type { Point } from "./geometry";
-import { polylineStrands, segmentStrands, smoothPath, type PatternTune, type StrokeStrand } from "./strokeGeometry";
+import { drawnPath, movePoint, type PathLine } from "./pathPoints";
+import { polylineStrands, segmentStrands, type PatternTune, type StrokeStrand } from "./strokeGeometry";
 
 /** Shapes offered by the Shape tool. Older files may still hold a "bracket", which keeps drawing. */
 export const SHAPE_KINDS = ["rectangle", "ellipse", "highlight", "polygon", "star", "stamp"] as const;
-/** Shapes whose outline closes and can be filled. A pen or polygon path fills when it is closed. */
+/** Shapes whose outline closes and can be filled. A pen path fills when it is closed. */
 export const FILLABLE_SHAPES = ["rectangle", "ellipse", "highlight", "polygon", "star"];
 
 export function isFillable(shape: ShapeMark): boolean {
@@ -23,8 +24,10 @@ export type ShapeOutline = {
   /** Page points after rotation. */
   points: Point[];
   closed: boolean;
-  /** A curve (ellipse, smoothed path): stroked as one continuous path, not edge by edge. */
+  /** A curve (ellipse): stroked as one continuous path, not edge by edge. */
   curved?: boolean;
+  /** Pen paths: the pieces between sharp points, each stroked as one. */
+  runs?: Point[][];
 };
 
 export function shapeCenter(shape: Pick<ShapeMark, "x" | "y" | "widthPt" | "heightPt">): Point {
@@ -54,6 +57,7 @@ export function shapeOutline(shape: ShapeMark): ShapeOutline | null {
   let local: Point[];
   let closed = true;
   let curved = false;
+  let runs: Point[][] | undefined;
   switch (shape.shape) {
     case "ellipse":
       local = Array.from({ length: ELLIPSE_STEPS }, (_, i) => {
@@ -95,14 +99,11 @@ export function shapeOutline(shape: ShapeMark): ShapeOutline | null {
     case "path": {
       const path = shape.path;
       if (!path || path.points.length < 2) return null;
-      local = path.points.map((p) => ({ x: (p.x - 0.5) * shape.widthPt, y: (p.y - 0.5) * shape.heightPt }));
+      const line = { ...path, points: path.points.map((p) => mapPathPoint(p, (q) => ({ x: (q.x - 0.5) * shape.widthPt, y: (q.y - 0.5) * shape.heightPt }))) };
+      const drawn = drawnPath(line);
+      local = drawn.points;
       closed = path.closed && path.points.length >= 3;
-      if (path.smooth && path.points.length >= 3) {
-        // The curve through the points; a closed one ends where it began, so drop the repeat.
-        const curve = smoothPath(local, closed);
-        local = closed ? curve.slice(0, -1) : curve;
-        curved = true;
-      }
+      runs = drawn.runs;
       break;
     }
     default:
@@ -114,66 +115,17 @@ export function shapeOutline(shape: ShapeMark): ShapeOutline | null {
       ];
   }
   const center = shapeCenter(shape);
-  return { points: local.map((p) => rotateAround(center, p, shape.rotation)), closed, curved };
-}
-
-/**
- * Drops points that sit within `tolerance` of the line through their
- * neighbours (Ramer–Douglas–Peucker), so a freehand stroke keeps its shape
- * with far fewer points.
- */
-export function simplifyPoints(points: Point[], tolerance: number): Point[] {
-  if (points.length <= 2) return points;
-  const keep = new Array<boolean>(points.length).fill(false);
-  keep[0] = keep[points.length - 1] = true;
-  const stack: [number, number][] = [[0, points.length - 1]];
-  while (stack.length) {
-    const [a, b] = stack.pop()!;
-    const pa = points[a]!;
-    const pb = points[b]!;
-    const dx = pb.x - pa.x;
-    const dy = pb.y - pa.y;
-    const len = Math.hypot(dx, dy) || 1;
-    let worst = -1;
-    let far = 0;
-    for (let i = a + 1; i < b; i += 1) {
-      const p = points[i]!;
-      const d = Math.abs((p.x - pa.x) * dy - (p.y - pa.y) * dx) / len;
-      if (d > far) {
-        far = d;
-        worst = i;
-      }
-    }
-    if (worst >= 0 && far > tolerance) {
-      keep[worst] = true;
-      stack.push([a, worst], [worst, b]);
-    }
-  }
-  return points.filter((_, i) => keep[i]);
-}
-
-/** The box and box-relative corners for a path drawn in page points. */
-export function pathBox(points: Point[]): { x: number; y: number; widthPt: number; heightPt: number; path: Point[] } {
-  const xs = points.map((p) => p.x);
-  const ys = points.map((p) => p.y);
-  let minX = Math.min(...xs);
-  let minY = Math.min(...ys);
-  let w = Math.max(...xs) - minX;
-  let h = Math.max(...ys) - minY;
-  // A flat stroke still gets a box that can be grabbed and resized.
-  if (w < MIN_SHAPE_PT) {
-    minX -= (MIN_SHAPE_PT - w) / 2;
-    w = MIN_SHAPE_PT;
-  }
-  if (h < MIN_SHAPE_PT) {
-    minY -= (MIN_SHAPE_PT - h) / 2;
-    h = MIN_SHAPE_PT;
-  }
-  return { x: minX, y: minY, widthPt: w, heightPt: h, path: points.map((p) => ({ x: (p.x - minX) / w, y: (p.y - minY) / h })) };
+  const place = (p: Point) => rotateAround(center, p, shape.rotation);
+  return { points: local.map(place), closed, curved, ...(runs ? { runs: runs.map((run) => run.map(place)) } : {}) };
 }
 
 /** The stroke of an outline: a curve as one path, so patterns run smoothly round it; corners edge by edge. */
 export function outlineStrands(outline: ShapeOutline, stroke: { pattern: string; widthPt: number } & PatternTune): StrokeStrand[] {
+  if (outline.runs) {
+    return outline.runs.flatMap((run) =>
+      run.length === 2 ? segmentStrands(run[0]!, run[1]!, stroke.pattern, stroke.widthPt, stroke) : polylineStrands(run, stroke.pattern, stroke.widthPt, stroke)
+    );
+  }
   if (outline.curved) {
     const path = outline.closed ? [...outline.points, outline.points[0]!] : outline.points;
     return polylineStrands(path, stroke.pattern, stroke.widthPt, stroke);
@@ -305,47 +257,42 @@ export function rotationToward(shape: ShapeMark, page: Point, snapDegrees?: numb
   return ((degrees % 360) + 360) % 360;
 }
 
-/* ---------- corners of Pen and Polygon paths ---------- */
+/* ---------- the points of Pen paths ---------- */
 
-/** Paths with more points than this (long freehand strokes) show no corner handles. */
+/** Paths with more points than this (long strokes from older versions) show no point handles. */
 export const MAX_CORNER_HANDLES = 40;
 
-/** Where each path point sits on the page. */
-export function pathCorners(shape: ShapeMark): Point[] {
-  if (!shape.path) return [];
+function mapPathPoint(point: PathPoint, map: (p: Point) => Point): PathPoint {
+  const next: PathPoint = { ...point, ...map(point) };
+  if (point.in) next.in = map(point.in);
+  if (point.out) next.out = map(point.out);
+  return next;
+}
+
+/** A shape's path in page points, ready for the edits in lib/pathPoints.ts. */
+export function pagePath(shape: ShapeMark): PathLine {
+  if (!shape.path) return { points: [], closed: false };
   const center = shapeCenter(shape);
-  return shape.path.points.map((p) => rotateAround(center, { x: (p.x - 0.5) * shape.widthPt, y: (p.y - 0.5) * shape.heightPt }, shape.rotation));
+  const place = (p: Point) => rotateAround(center, { x: (p.x - 0.5) * shape.widthPt, y: (p.y - 0.5) * shape.heightPt }, shape.rotation);
+  return { ...shape.path, points: shape.path.points.map((p) => mapPathPoint(p, place)) };
 }
 
-/** The shape with one corner moved to a page point (the box is refitted afterwards). */
+/** The shape drawing this page path, its box fitted around the whole curve. Rotation stays. */
+export function withPagePath(shape: ShapeMark, line: PathLine): ShapeMark {
+  const center = shapeCenter(shape);
+  const local = { ...line, points: line.points.map((p) => mapPathPoint(p, (q) => toLocal(center, q, shape.rotation))) };
+  const drawn = drawnPath(local).points;
+  const xs = drawn.map((p) => p.x);
+  const ys = drawn.map((p) => p.y);
+  const mid = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+  const w = Math.max(MIN_SHAPE_PT, Math.max(...xs) - Math.min(...xs));
+  const h = Math.max(MIN_SHAPE_PT, Math.max(...ys) - Math.min(...ys));
+  const at = rotateAround(center, mid, shape.rotation);
+  const path = { ...local, points: local.points.map((p) => mapPathPoint(p, (q) => ({ x: (q.x - mid.x) / w + 0.5, y: (q.y - mid.y) / h + 0.5 }))) };
+  return { ...shape, x: at.x - w / 2, y: at.y - h / 2, widthPt: w, heightPt: h, path };
+}
+
+/** The shape with one point moved to a spot on the page. */
 export function moveCorner(shape: ShapeMark, index: number, page: Point): ShapeMark {
-  if (!shape.path) return shape;
-  const local = toLocal(shapeCenter(shape), page, shape.rotation);
-  const points = shape.path.points.map((p, i) =>
-    i === index ? { x: local.x / Math.max(shape.widthPt, 1e-6) + 0.5, y: local.y / Math.max(shape.heightPt, 1e-6) + 0.5 } : p
-  );
-  return { ...shape, path: { ...shape.path, points } };
-}
-
-/** Fits the box to the path's points again, keeping rotation and where every point sits on the page. */
-export function refitPath(shape: ShapeMark): ShapeMark {
-  if (!shape.path || shape.path.points.length < 2) return shape;
-  const local = shape.path.points.map((p) => ({ x: (p.x - 0.5) * shape.widthPt, y: (p.y - 0.5) * shape.heightPt }));
-  const xs = local.map((p) => p.x);
-  const ys = local.map((p) => p.y);
-  const minX = Math.min(...xs);
-  const minY = Math.min(...ys);
-  const w = Math.max(MIN_SHAPE_PT, Math.max(...xs) - minX);
-  const h = Math.max(MIN_SHAPE_PT, Math.max(...ys) - minY);
-  const center = rotateAround(shapeCenter(shape), { x: minX + (Math.max(...xs) - minX) / 2, y: minY + (Math.max(...ys) - minY) / 2 }, shape.rotation);
-  const midX = minX + (Math.max(...xs) - minX) / 2;
-  const midY = minY + (Math.max(...ys) - minY) / 2;
-  return {
-    ...shape,
-    x: center.x - w / 2,
-    y: center.y - h / 2,
-    widthPt: w,
-    heightPt: h,
-    path: { ...shape.path, points: local.map((p) => ({ x: (p.x - midX) / w + 0.5, y: (p.y - midY) / h + 0.5 })) },
-  };
+  return shape.path ? withPagePath(shape, movePoint(pagePath(shape), index, page)) : shape;
 }

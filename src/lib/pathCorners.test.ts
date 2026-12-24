@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ShapeMark } from "../model/types";
-import { moveCorner, pathCorners, refitPath } from "./shapeGeometry";
+import { moveCorner, pagePath } from "./shapeGeometry";
 
 const tri = (rotation: number): ShapeMark =>
   ({
@@ -20,10 +20,10 @@ describe("moving one corner of a path", () => {
   for (const rotation of [0, 30]) {
     it(`moves only that corner and refits the box (rotated ${rotation}°)`, () => {
       const shape = tri(rotation);
-      const before = pathCorners(shape);
+      const before = pagePath(shape).points;
       const target = { x: before[1]!.x + 40, y: before[1]!.y - 30 };
-      const moved = refitPath(moveCorner(shape, 1, target));
-      const after = pathCorners(moved);
+      const moved = moveCorner(shape, 1, target);
+      const after = pagePath(moved).points;
       expect(after[1]!.x).toBeCloseTo(target.x);
       expect(after[1]!.y).toBeCloseTo(target.y);
       for (const i of [0, 2]) {

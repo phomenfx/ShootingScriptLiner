@@ -12,7 +12,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 
 - **Lines** with any number of points, a different pattern per segment (straight, dashes, dotted, wavy, zigzag, double, triple, hashed, straight + wavy, hidden, or your own dash pattern), smooth or sharp bends, and endings (arrows, square, circle, diamond, bracket, double arrow and more).
 - **Captions** on each line built from the shot's fields, such as `1A-WS Subject (Info)`. Choose the fields, their order and the dividers between them; a line can hide fields just for itself.
-- **Notes, shapes and images**: text notes, rectangles, ellipses, highlights, polygons, stars and stamps, freehand Pen and click-by-click Polygon paths (with smooth curves and draggable corners), and pictures dropped or pasted onto the page.
+- **Notes, shapes and images**: text notes, rectangles, ellipses, highlights, polygons, stars and stamps, Freehand strokes, a point-by-point Pen (with curve handles, and corner, smooth, free or automatic points), and pictures dropped or pasted onto the page.
 - **Outlines** around lines, captions, notes and shapes so they read over the script.
 - **Verticle margin continuation**: drag a line past the page edge and it shows `(cont.)`.
 - **Find on script** (Ctrl+F), with every match highlighted.
@@ -62,7 +62,7 @@ Press **?** in the app for the full list.
 
 | Action | Keys |
 | --- | --- |
-| Select, Line, Text, Shape, Pen, Polygon, Image tools | V, F, T, R, B, G, I (change them in Settings) |
+| Select, Line, Text, Shape, Freehand, Pen, Image tools | V, F, T, R, B, G, I (change them in Settings) |
 | Save / Open | Ctrl+S / Ctrl+O |
 | Export lined PDF | Ctrl+E |
 | Undo / Redo | Ctrl+Z / Ctrl+Shift+Z |

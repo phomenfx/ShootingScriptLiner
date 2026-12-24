@@ -17,6 +17,11 @@ export const PROJECT_VERSION = 2;
 
 export type Point = { x: number; y: number };
 
+/** corner: sharp. smooth: its two handles stay in line. free: each handle on its own. auto: curves by itself. */
+export type PathPointKind = "corner" | "smooth" | "free" | "auto";
+/** A point of a drawn path. Handles are positions, like the point itself, and only smooth and free points store them. */
+export type PathPoint = Point & { kind?: PathPointKind; in?: Point; out?: Point };
+
 export type TextAlign = "left" | "center" | "right";
 
 /** One page of the script as displayed. */
@@ -287,11 +292,11 @@ export type ShapeMark = MarkBase & {
   /** Ending stamps: which ending to draw. */
   stamp?: string;
   /**
-   * Pen and polygon shapes: corners as fractions of the box (0–1, before
+   * Pen paths: points (and their handles) as fractions of the box (0–1, before
    * rotation), so moving, resizing and rotating the box carries them along.
+   * `smooth` makes points with no kind of their own auto instead of corners.
    */
-  /** Pen and Polygon shapes. `smooth` draws a curve through the points instead of straight edges. */
-  path?: { points: Point[]; closed: boolean; smooth?: boolean };
+  path?: { points: PathPoint[]; closed: boolean; smooth?: boolean };
   color?: string;
   stroke?: Stroke;
   fill?: { color?: string; opacityPct: number };

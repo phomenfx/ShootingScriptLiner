@@ -164,6 +164,7 @@ export type TextAnnotation = {
 
 export type Annotation = LineAnnotation | TextAnnotation;
 
+/** "pen" is the Freehand tool and "polygon" the point-by-point Pen: saved shortcuts use these ids. */
 export type ScriptTool = "select" | "line" | "text" | "shape" | "pen" | "polygon" | "image";
 
 export function isLineAnnotation(a: Annotation): a is LineAnnotation {

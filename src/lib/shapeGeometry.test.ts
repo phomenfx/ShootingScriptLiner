@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ShapeMark } from "../model/types";
-import { hitsShape, pathBox, shapeHalo, resizeShape, rotationToward, shapeHandles, shapeOutline, simplifyPoints } from "./shapeGeometry";
+import { hitsShape, shapeHalo, resizeShape, rotationToward, shapeHandles, shapeOutline, withPagePath } from "./shapeGeometry";
 
 const box = (extra: Partial<ShapeMark> = {}): ShapeMark => ({
   id: "s",
@@ -68,35 +68,16 @@ describe("shape handles", () => {
   });
 });
 
-describe("pen and polygon paths", () => {
-  it("thins a freehand stroke but keeps its corners", () => {
-    const points = [
-      ...Array.from({ length: 50 }, (_, i) => ({ x: i, y: 0.1 * Math.sin(i) })),
-      ...Array.from({ length: 50 }, (_, i) => ({ x: 49, y: i })),
-    ];
-    const simple = simplifyPoints(points, 0.5);
-    expect(simple.length).toBeLessThan(6);
-    expect(simple).toContainEqual({ x: 49, y: expect.closeTo(0.1 * Math.sin(49), 6) });
-  });
-
-  it("stores corners inside the box, so the box handles move and stretch them", () => {
-    const box = pathBox([
-      { x: 100, y: 100 },
-      { x: 200, y: 150 },
-      { x: 100, y: 200 },
-    ]);
-    expect(box).toMatchObject({ x: 100, y: 100, widthPt: 100, heightPt: 100 });
-    const shape = box_(box, true);
+describe("pen paths", () => {
+  it("stores points inside the box, so the box handles move and stretch them", () => {
+    const blank: ShapeMark = { id: "p", kind: "shape", page: 1, shape: "path", x: 0, y: 0, widthPt: 1, heightPt: 1, rotation: 0 };
+    const shape = withPagePath(blank, { points: [{ x: 100, y: 100 }, { x: 200, y: 150 }, { x: 100, y: 200 }], closed: true });
+    expect(shape).toMatchObject({ x: 100, y: 100, widthPt: 100, heightPt: 100 });
     expect(shapeOutline(shape)!.points[1]).toEqual({ x: 200, y: 150 });
-    const wider = shapeOutline({ ...shape, widthPt: 200 })!;
-    expect(wider.points[1]).toEqual({ x: 300, y: 150 });
+    expect(shapeOutline({ ...shape, widthPt: 200 })!.points[1]).toEqual({ x: 300, y: 150 });
     expect(shapeOutline(shape)!.closed).toBe(true);
   });
 });
-
-function box_(b: ReturnType<typeof pathBox>, closed: boolean): ShapeMark {
-  return { id: "p", kind: "shape", page: 1, shape: "path", x: b.x, y: b.y, widthPt: b.widthPt, heightPt: b.heightPt, rotation: 0, path: { points: b.path, closed } };
-}
 
 describe("outlines", () => {
   it("draws a halo for shapes with an outline, but never under a highlight", () => {

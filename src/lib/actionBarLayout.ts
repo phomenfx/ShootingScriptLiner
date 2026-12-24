@@ -7,7 +7,7 @@ export type Bounds = { left: number; top: number; right: number; bottom: number 
 export const ACTION_BAR_WIDTH = coarsePointer() ? 345 : 250;
 export const ACTION_BAR_HEIGHT = coarsePointer() ? 46 : 32;
 
-/** Places the action bar to the right of a mark, flipping inside the page when it would hang off. */
+/** Places the action bar beside a mark: right, else left, else under or over it. */
 export function actionBarPosition(
   bounds: Bounds,
   pageWidth: number,
@@ -18,7 +18,14 @@ export function actionBarPosition(
   let left = bounds.right + 8;
   let top = bounds.top;
   if (left + barWidth > pageWidth - 4) left = bounds.left - barWidth - 8;
-  if (left < 4) left = Math.max(4, Math.min(bounds.left, pageWidth - barWidth - 4));
+  if (left < 4) {
+    // No room beside a wide mark: go under it, or over it (clear of the rotate handle), so its handles stay free.
+    left = Math.max(4, Math.min(bounds.left, pageWidth - barWidth - 4));
+    const under = bounds.bottom + 12;
+    const over = bounds.top - barHeight - 34;
+    if (under + barHeight <= pageHeight - 4) top = under;
+    else if (over >= 4) top = over;
+  }
   if (top + barHeight > pageHeight - 4) top = Math.max(4, pageHeight - barHeight - 4);
   if (top < 4) top = 4;
   return { left, top };

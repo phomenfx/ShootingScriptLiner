@@ -76,7 +76,14 @@ function sample(): Project {
       heightPt: 30,
       rotation: 0,
       color: "#000000",
-      path: { points: [{ x: 0, y: 0 }, { x: 0.5, y: 1 }, { x: 1, y: 0.25 }], closed: true },
+      path: {
+        points: [
+          { x: 0, y: 0, kind: "corner" },
+          { x: 0.5, y: 1, kind: "smooth", in: { x: 0.25, y: 1 }, out: { x: 0.75, y: 1 } },
+          { x: 1, y: 0.25, kind: "auto" },
+        ],
+        closed: true,
+      },
       stroke: { pattern: "straight", widthPt: 1.5 },
     },
     { id: "stamp", kind: "shape", page: 1, shape: "stamp", x: 10, y: 10, widthPt: 30, heightPt: 30, rotation: 90, stamp: "doubleArrow", color: "#123456" },

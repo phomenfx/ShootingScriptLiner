@@ -1,7 +1,9 @@
 import { recolor } from "../../model/recolor";
 import { X } from "lucide-react";
 import * as commands from "../../commands";
-import { isFillable, SHAPE_KINDS } from "../../lib/shapeGeometry";
+import { isFillable, MAX_CORNER_HANDLES, pagePath, SHAPE_KINDS, withPagePath } from "../../lib/shapeGeometry";
+import { pointKind, removePoint, setPointKind, type PathLine } from "../../lib/pathPoints";
+import { POINT_KINDS } from "../../lib/pointKinds";
 import { patternFields, tuneLabel } from "../../lib/strokeGeometry";
 import { shotName } from "../../model/captions";
 import * as edits from "../../model/edits";
@@ -10,6 +12,7 @@ import { editStrokeTune, tunePercent } from "../../model/segments";
 import { listScenes } from "../../model/shotList";
 import type { Project, ShapeMark, Stroke } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
+import { useSessionStore } from "../../stores/sessionStore";
 import { SHAPE_ICONS } from "../pdf/ScriptToolbar";
 import { EndingPicker } from "./EndingPicker";
 import { ColorField, Field, Footer, FooterButton, Group, NumberInput, Segmented, Select } from "./parts";
@@ -103,10 +106,10 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
             </Field>
           )}
           {shape.shape === "path" && shape.path && shape.path.points.length >= 3 && (
-            <Field label="Edges" wide>
+            <Field label="Path Defaults" wide>
               <Segmented
                 label="Path edges"
-                value={shape.path.smooth ? "smooth" : "straight"}
+                value={shape.path.points.some((p) => p.kind) ? "mixed" : shape.path.smooth ? "smooth" : "straight"}
                 options={[
                   { value: "straight", label: "Straight" },
                   { value: "smooth", label: "Smooth curve" },
@@ -114,12 +117,17 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
                 onChange={(v) =>
                   update((s) => {
                     if (!s.path) return s;
-                    const { smooth: _off, ...path } = s.path;
+                    // Every point starts over: all corners, or all auto.
+                    const { smooth: _off, ...rest } = s.path;
+                    const path = { ...rest, points: rest.points.map(({ x, y }) => ({ x, y })) };
                     return { ...s, path: v === "smooth" ? { ...path, smooth: true } : path };
                   })
                 }
               />
             </Field>
+          )}
+          {shape.shape === "path" && shape.path && !shape.locked && shape.path.points.length <= MAX_CORNER_HANDLES && (
+            <PathPointFields shape={shape} />
           )}
           {shape.shape !== "path" && (
           <div className="pf-wide pf-shape-kinds" role="radiogroup" aria-label="Shape">
@@ -325,6 +333,40 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
           Delete
         </FooterButton>
       </Footer>
+    </>
+  );
+}
+
+/** The picked point of a pen path: its kind, or how to pick one. */
+function PathPointFields({ shape }: { shape: ShapeMark }) {
+  const picked = useSessionStore((s) => (s.pathPoint?.markId === shape.id ? s.pathPoint.index : -1));
+  const point = shape.path?.points[picked];
+  const change = (edit: (line: PathLine) => PathLine) =>
+    step(edits.updateMark(shape.id, (m) => (m.kind === "shape" && m.path ? withPagePath(m, edit(pagePath(m))) : m)));
+  if (!shape.path || !point) return <p className="pf-empty pf-wide">Click a point on the path to shape its curve. Double-click the path to add one.</p>;
+  return (
+    <>
+      <Field label={`Point ${picked + 1} of ${shape.path.points.length}`} wide>
+        <Segmented
+          label="Point kind"
+          value={pointKind(point, shape.path.smooth)}
+          options={POINT_KINDS}
+          onChange={(kind) => change((line) => setPointKind(line, picked, kind))}
+        />
+      </Field>
+      <div className="pf-wide">
+        <button
+          type="button"
+          className="tool-btn"
+          disabled={shape.path.points.length <= 2}
+          onClick={() => {
+            change((line) => removePoint(line, picked));
+            useSessionStore.getState().setPathPoint(null);
+          }}
+        >
+          Delete point
+        </button>
+      </div>
     </>
   );
 }

@@ -32,6 +32,9 @@ type SessionState = {
   markTab: "own" | "shot";
   /** One segment of the selected line. Cleared with the selection. Not saved. */
   lineSegment: { lineId: string; index: number } | null;
+  /** One point of the selected pen path. Cleared with the selection. Not saved. */
+  pathPoint: { markId: string; index: number } | null;
+  setPathPoint: (point: { markId: string; index: number } | null) => void;
   /** Scenes folded in the Scenes list. */
   collapsedSceneIds: Record<string, true>;
   activeTool: ScriptTool;
@@ -136,7 +139,7 @@ function clampPage(page: number, pageCount: number): number {
 export const useSessionStore = create<SessionState>((set) => ({
   selection: null,
   markTab: "own",
-  lineSegment: null,
+  lineSegment: null, pathPoint: null,
   collapsedSceneIds: {},
   activeTool: "select",
   shapeKind: "rectangle",
@@ -174,14 +177,15 @@ export const useSessionStore = create<SessionState>((set) => ({
   select: (kind, id) =>
     set({
       selection: { kind, ids: [id] },
-      lineSegment: null,
+      lineSegment: null, pathPoint: null,
       // A line or note opens its own form. A shot opens the shot, with no mark tabs.
       ...(kind === "mark" ? { markTab: "own" as const } : {}),
     }),
-  selectMany: (kind, ids) => set({ selection: ids.length > 0 ? { kind, ids: [...new Set(ids)] } : null, lineSegment: null }),
+  selectMany: (kind, ids) => set({ selection: ids.length > 0 ? { kind, ids: [...new Set(ids)] } : null, lineSegment: null, pathPoint: null }),
   selectMarks: (ids) =>
-    set({ selection: ids.length > 0 ? { kind: "mark", ids: [...new Set(ids)] } : null, lineSegment: null, markTab: "own" }),
-  clearSelection: () => set({ selection: null, lineSegment: null }),
+    set({ selection: ids.length > 0 ? { kind: "mark", ids: [...new Set(ids)] } : null, lineSegment: null, pathPoint: null, markTab: "own" }),
+  clearSelection: () => set({ selection: null, lineSegment: null, pathPoint: null }),
+  setPathPoint: (pathPoint) => set({ pathPoint }),
   setLineSegment: (lineId, index) => set({ lineSegment: { lineId, index } }),
   clearLineSegment: () => set({ lineSegment: null }),
   setMarkTab: (markTab) => set({ markTab }),
@@ -240,7 +244,7 @@ export const useSessionStore = create<SessionState>((set) => ({
   reset: () =>
     set({
       selection: null,
-      lineSegment: null,
+      lineSegment: null, pathPoint: null,
       collapsedSceneIds: {},
       activeTool: "select",
       snapEnabled: true,

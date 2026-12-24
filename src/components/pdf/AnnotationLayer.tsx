@@ -421,11 +421,11 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       return;
     }
     if (activeTool === "pen") {
-      shapeGestures.startPen(pu, e);
+      shapeGestures.startFreehand(pu, e);
       return;
     }
     if (activeTool === "polygon") {
-      shapeGestures.polyClick(pu, e);
+      shapeGestures.pathDown(pu, e);
       return;
     }
     if (activeTool === "image") {
@@ -771,6 +771,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     const isLine = mark?.kind === "line";
     if (isLine && segment?.line.id === id && mark.points.length > 2) useSessionStore.getState().setLineSegment(id, segment.index);
     openContextMenu(e, [
+      ...shapeGestures.pathMenu(id, pu),
       { label: "Cut", shortcut: keysFor("cut"), onSelect: commands.cut },
       { label: "Copy", shortcut: keysFor("copy"), onSelect: commands.copy },
       ...pasteItems,
@@ -801,11 +802,12 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
   };
 
   const handleDoubleClick = (e: React.MouseEvent) => {
-    // Polygon: a double-click finishes the shape, left open.
-    if (activeTool === "polygon") {
-      shapeGestures.finishPoly(false);
+    // Pen: a double-click finishes the path, left open.
+    if (activeTool === "polygon" && shapeGestures.drawingPath()) {
+      shapeGestures.finishPath(false);
       return;
     }
+    if (shapeGestures.doubleClick(getPointUnclamped(e)) || activeTool === "polygon") return;
     const px = eventPx(e);
     if (placedNotes.some((note) => pointInFrame(px.x, px.y, note.frame))) {
       useSessionStore.getState().setActiveTool("select");

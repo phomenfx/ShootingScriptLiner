@@ -11,10 +11,7 @@ import {
   hitsShape,
   MAX_CORNER_HANDLES,
   moveCorner,
-  pathBox,
-  pathCorners,
-  refitPath,
-  simplifyPoints,
+  pagePath,
   isShapeShown,
   MIN_SHAPE_PT,
   outlineStrands,
@@ -29,10 +26,28 @@ import {
   shapeOutline,
   stampScalePercent,
   stampTip,
+  withPagePath,
   type ShapeHandle,
 } from "../../lib/shapeGeometry";
+import {
+  addPointOn,
+  drawnPath,
+  fitStroke,
+  handlesAt,
+  moveHandle,
+  nearestOnPath,
+  pointKind,
+  pullHandles,
+  removePoint,
+  setPointKind,
+  type HandleSide,
+  type PathLine,
+} from "../../lib/pathPoints";
+import { POINT_KINDS } from "../../lib/pointKinds";
+import { isTyping } from "../../hooks/useGlobalShortcuts";
+import type { ContextMenuItem } from "../ContextMenu";
 import * as edits from "../../model/edits";
-import type { ImageMark, Project, ShapeMark } from "../../model/types";
+import type { ImageMark, PathPoint, Project, ShapeMark } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -47,12 +62,20 @@ type ShapeDrag =
   | { type: "resize"; origin: ShapeMark; handle: Extract<ShapeHandle, { kind: "resize" }> }
   | { type: "rotate"; origin: ShapeMark }
   | { type: "corner"; origin: ShapeMark; index: number }
+  | { type: "handle"; origin: ShapeMark; index: number; side: HandleSide }
+  | { type: "pull"; origin: ShapeMark; index: number }
   | { type: "image-move"; origin: ImageMark; start: Pt }
   | { type: "image-resize"; origin: ImageMark; handle: Extract<ShapeHandle, { kind: "resize" }> };
 
 /** Handle size in screen pixels: bigger on touch screens. */
 const HANDLE_PX = 5 * touchScale();
 const ROTATE_GAP_PX = 22;
+/** Clicking this close to the first point closes a path. */
+const CLOSE_PX = 7 * touchScale();
+/** The pointer has to move this far (screen pixels) before a click turns into a drag. */
+const DRAG_PX = 4 * touchScale();
+/** How closely a freehand stroke is followed when it becomes curves, in screen pixels: zoom in for finer detail. */
+const FREEHAND_FIT_PX = 2;
 const DEFAULT_BOX = { widthPt: 96, heightPt: 60 };
 const HIGHLIGHT_COLOR = "#FFE14D";
 
@@ -134,6 +157,23 @@ export function ShapeGraphic({ project, shape, k }: { project: Project; shape: S
   );
 }
 
+/** A point's curve handles: a line out to a dot on each side. */
+function CurveHandles({ at, handles, k }: { at: Pt; handles: { in?: Pt; out?: Pt }; k: number }) {
+  return (
+    <>
+      {[handles.in, handles.out].map(
+        (h, i) =>
+          h && (
+            <g key={i}>
+              <line x1={at.x * k} y1={at.y * k} x2={h.x * k} y2={h.y * k} stroke="#ff9f1c" strokeWidth={1.25} />
+              <circle cx={h.x * k} cy={h.y * k} r={HANDLE_PX - 1} fill="#ffffff" stroke="#ff9f1c" strokeWidth={1.5} />
+            </g>
+          )
+      )}
+    </>
+  );
+}
+
 export function useShapeGestures({
   pageNum,
   width,
@@ -179,17 +219,22 @@ export function useShapeGestures({
   const capture = (e: ReactPointerEvent) => (e.currentTarget as Element).setPointerCapture(e.pointerId);
   const activeTool = useSessionStore((s) => s.activeTool);
 
-  /* ---------- Pen and Polygon: a path drawn point by point ---------- */
+  /* ---------- Freehand strokes, and Pen paths: click for points, click-drag for curves ---------- */
 
-  // The path being drawn, in page points, and where the pointer is (the next Polygon corner).
-  const [draft, setDraft] = useState<{ points: Pt[]; hover?: Pt } | null>(null);
-  const penRef = useRef<{ points: Pt[]; straight: boolean } | null>(null);
-  const polyRef = useRef<Pt[] | null>(null);
+  // The path being drawn, in page points, and where the pointer is (the next point).
+  const [draft, setDraft] = useState<{ points: PathPoint[]; hover?: Pt } | null>(null);
+  // The freehand stroke being drawn.
+  const strokeRef = useRef<{ points: Pt[]; straight: boolean } | null>(null);
+  const pathRef = useRef<PathPoint[] | null>(null);
+  // The point just pressed: dragging pulls its handles out. `closing` finishes the path on release.
+  const pullRef = useRef<{ index: number; added: boolean; closing: boolean } | null>(null);
 
-  const addPath = (points: Pt[], closed: boolean) => {
-    const box = pathBox(points);
-    const shape = newShape(project, pageNum, box, "path", linkedShotId);
-    shape.path = { points: box.path, closed };
+  // When the Pen last finished a path or added a point, so the rest of a double-click changes nothing more.
+  const finishedAt = useRef(0);
+
+  const addPath = (points: PathPoint[], closed: boolean) => {
+    const blank = newShape(project, pageNum, { x: 0, y: 0, widthPt: 1, heightPt: 1 }, "path", linkedShotId);
+    const shape = withPagePath(blank, { points, closed });
     breakUndoGroup();
     useProjectStore.getState().apply(edits.addMarks([shape]));
     breakUndoGroup();
@@ -205,57 +250,73 @@ export function useShapeGestures({
     return { x: from.x + Math.cos(angle) * len, y: from.y + Math.sin(angle) * len };
   };
 
-  /** Pen tool: starts a freehand stroke. */
-  const startPen = (n: Pt, e: ReactPointerEvent) => {
+  const finishPath = (closed: boolean) => {
+    const points = pathRef.current;
+    pathRef.current = null;
+    pullRef.current = null;
+    setDraft(null);
+    if (points) finishedAt.current = Date.now();
+    if (points && points.length >= 2) addPath(points, closed && points.length >= 3);
+  };
+
+  /** Freehand tool: starts a stroke. */
+  const startFreehand = (n: Pt, e: ReactPointerEvent) => {
     const p = toPt(n);
-    penRef.current = { points: [p], straight: false };
+    strokeRef.current = { points: [p], straight: false };
     setDraft({ points: [p] });
     capture(e);
   };
 
-  const finishPoly = (closed: boolean) => {
-    const points = polyRef.current;
-    polyRef.current = null;
-    setDraft(null);
-    if (points && points.length >= 2) addPath(points, closed && points.length >= 3);
-  };
-
-  /** Polygon tool: each click adds a corner; clicking the first corner closes the shape. */
-  const polyClick = (n: Pt, e: ReactPointerEvent) => {
+  /** Pen tool: each press adds a point, dragging pulls its handles out, and the first point closes the path. */
+  const pathDown = (n: Pt, e: ReactPointerEvent) => {
     const raw = toPt(n);
-    const points = polyRef.current;
+    const points = pathRef.current;
+    // Between paths, the Pen edits the selected one: it moves points and handles, and adds a point where the path is pressed.
+    if (!points && grabPoint(n, e)) return;
+    if (!points && editable && addPointAt(editable, raw)) {
+      const added = useProjectStore.getState().project.marks.find((m) => m.id === editable.id);
+      const index = useSessionStore.getState().pathPoint?.index;
+      if (added?.kind === "shape" && index !== undefined) dragRef.current = { type: "corner", origin: added, index };
+      finishedAt.current = Date.now();
+      capture(e);
+      return;
+    }
+    capture(e);
     if (!points) {
-      polyRef.current = [raw];
-      setDraft({ points: [raw], hover: raw });
+      pathRef.current = [raw];
+      pullRef.current = { index: 0, added: true, closing: false };
+      setDraft({ points: [raw] });
       return;
     }
     const first = points[0]!;
-    if (points.length >= 3 && Math.hypot(first.x - raw.x, first.y - raw.y) <= 7 / k) {
-      finishPoly(true);
+    if (points.length >= 3 && Math.hypot(first.x - raw.x, first.y - raw.y) <= CLOSE_PX / k) {
+      pullRef.current = { index: 0, added: false, closing: true };
+      setDraft({ points: [...points], hover: first });
       return;
     }
     const last = points[points.length - 1]!;
     const p = snapFrom(last, raw, e.shiftKey);
-    // A double-click lands twice on the same spot; keep one corner.
-    if (Math.hypot(last.x - p.x, last.y - p.y) < 1 / k) return;
-    points.push(p);
-    setDraft({ points: [...points], hover: p });
+    // Pressing the last point again (a double-click, or to pull its handles) adds nothing.
+    const added = Math.hypot(last.x - raw.x, last.y - raw.y) > DRAG_PX / k;
+    if (added) points.push(p);
+    pullRef.current = { index: points.length - 1, added, closing: false };
+    setDraft({ points: [...points] });
   };
 
-  // Polygon keys while drawing: Enter finishes it open, Escape cancels, Backspace removes the last corner.
+  // Pen keys while drawing: Enter finishes the path open, Escape cancels, Backspace removes the last point.
   useEffect(() => {
-    if (!draft || !polyRef.current) return;
+    if (!draft || !pathRef.current) return;
     const onKey = (e: KeyboardEvent) => {
-      const points = polyRef.current;
+      const points = pathRef.current;
       if (!points) return;
-      if (e.key === "Enter") finishPoly(false);
+      if (e.key === "Enter") finishPath(false);
       else if (e.key === "Escape") {
-        polyRef.current = null;
+        pathRef.current = null;
         setDraft(null);
       } else if (e.key === "Backspace" || e.key === "Delete") {
         points.pop();
         if (points.length === 0) {
-          polyRef.current = null;
+          pathRef.current = null;
           setDraft(null);
         } else setDraft({ points: [...points], hover: draft.hover });
       } else return;
@@ -266,16 +327,97 @@ export function useShapeGestures({
     return () => window.removeEventListener("keydown", onKey, true);
   });
 
-  // Switching tools drops a polygon in progress.
+  // Switching tools drops a path in progress.
   useEffect(() => {
-    if (activeTool !== "polygon" && polyRef.current) {
-      polyRef.current = null;
+    if (activeTool !== "polygon" && pathRef.current) {
+      pathRef.current = null;
       setDraft(null);
     }
   }, [activeTool]);
   const replace = (shape: ShapeMark) => useProjectStore.getState().apply(edits.replaceMark(shape));
-  /** Pen and Polygon shapes show a handle on each corner, unless they have too many (a long freehand stroke). */
+  /** Pen paths show a handle on each point, unless they have too many (long strokes from older versions). */
   const cornersShown = (shape: ShapeMark) => shape.shape === "path" && !!shape.path && shape.path.points.length <= MAX_CORNER_HANDLES;
+
+  /* ---------- editing the points of the selected path ---------- */
+
+  const pathPoint = useSessionStore((s) => s.pathPoint);
+  const editable = selected && !selected.locked && cornersShown(selected) ? selected : null;
+  /** The picked point of the selected path, whose handles show. */
+  const activeIndex = editable && pathPoint?.markId === editable.id && pathPoint.index < editable.path!.points.length ? pathPoint.index : null;
+  const pickPoint = (shape: ShapeMark, index: number | null) =>
+    useSessionStore.getState().setPathPoint(index === null ? null : { markId: shape.id, index });
+  /** One undo step on the path of a shape. */
+  const editPath = (shape: ShapeMark, edit: (line: PathLine) => PathLine) => {
+    breakUndoGroup();
+    replace(withPagePath(shape, edit(pagePath(shape))));
+    breakUndoGroup();
+  };
+  const reachPt = (HANDLE_PX + 3) / k;
+  const pointAt = (shape: ShapeMark, p: Pt): number => {
+    const far = pagePath(shape).points.map((c) => Math.hypot(c.x - p.x, c.y - p.y));
+    const near = Math.min(...far);
+    return near <= reachPt ? far.indexOf(near) : -1;
+  };
+  const addPointAt = (shape: ShapeMark, p: Pt): boolean => {
+    const spot = nearestOnPath(pagePath(shape), p);
+    if (!spot || spot.distance > Math.max(clickPx, HANDLE_PX) / k) return false;
+    editPath(shape, (line) => addPointOn(line, spot.span, spot.t));
+    pickPoint(shape, spot.span + 1);
+    return true;
+  };
+  const deletePoint = (shape: ShapeMark, index: number) => {
+    editPath(shape, (line) => removePoint(line, index));
+    pickPoint(shape, null);
+  };
+
+  /** Select tool, or the Pen between paths: double-click a point to switch it between sharp and curved, or the path to add a point. */
+  const doubleClick = (n: Pt): boolean => {
+    if ((activeTool !== "select" && activeTool !== "polygon") || !editable || Date.now() - finishedAt.current < 500) return false;
+    const p = toPt(n);
+    const index = pointAt(editable, p);
+    if (index < 0) return addPointAt(editable, p);
+    editPath(editable, (line) => setPointKind(line, index, pointKind(line.points[index]!, line.smooth) === "corner" ? "auto" : "corner"));
+    pickPoint(editable, index);
+    return true;
+  };
+
+  /** Right-click entries for the point or the bit of path under the pointer. */
+  const pathMenu = (id: string, n: Pt): ContextMenuItem[] => {
+    const shape = shapes.find((s) => s.id === id);
+    if (!shape || shape.locked || !cornersShown(shape)) return [];
+    const p = toPt(n);
+    const index = pointAt(shape, p);
+    if (index < 0) {
+      const spot = nearestOnPath(pagePath(shape), p);
+      if (!spot || spot.distance > Math.max(clickPx, HANDLE_PX) / k) return [];
+      return [{ label: "Add point here", onSelect: () => void addPointAt(shape, p) }, "separator"];
+    }
+    pickPoint(shape, index);
+    const now = pointKind(shape.path!.points[index]!, shape.path!.smooth);
+    return [
+      ...POINT_KINDS.filter((o) => o.value !== now).map((o) => ({
+        label: `Make point ${o.label.toLowerCase()}`,
+        onSelect: () => editPath(shape, (line) => setPointKind(line, index, o.value)),
+      })),
+      { label: "Delete point", disabled: shape.path!.points.length <= 2, onSelect: () => deletePoint(shape, index) },
+      "separator",
+    ];
+  };
+
+  // With a point picked, Delete removes that point instead of the shape, and Escape lets go of it.
+  useEffect(() => {
+    if (!editable || activeIndex === null || draft) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e.target) || (e.target as Element | null)?.closest?.("[role=dialog], [role=menu]")) return;
+      if (e.key === "Escape") pickPoint(editable, null);
+      else if ((e.key === "Delete" || e.key === "Backspace") && editable.path!.points.length > 2) deletePoint(editable, activeIndex);
+      else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
 
   const boxFrom = (a: Pt, b: Pt, square: boolean) => {
     let w = b.x - a.x;
@@ -293,6 +435,26 @@ export function useShapeGestures({
     dragRef.current = { type: "draw", start: toPt(n) };
     setPreview(null);
     capture(e);
+  };
+
+  /** Grabs a point of the selected path, or a curve handle of the picked point. */
+  const grabPoint = (n: Pt, e: ReactPointerEvent): boolean => {
+    if (!editable) return false;
+    const p = toPt(n);
+    const index = pointAt(editable, p);
+    if (index >= 0) {
+      pickPoint(editable, index);
+      // Alt-drag pulls fresh handles out of the point.
+      dragRef.current = { type: e.altKey ? "pull" : "corner", origin: editable, index };
+    } else {
+      const handles: { in?: Pt; out?: Pt } = activeIndex === null ? {} : handlesAt(pagePath(editable), activeIndex);
+      const side = (["out", "in"] as const).find((s) => handles[s] && Math.hypot(handles[s]!.x - p.x, handles[s]!.y - p.y) <= reachPt);
+      if (activeIndex === null || !side) return false;
+      dragRef.current = { type: "handle", origin: editable, index: activeIndex, side };
+    }
+    breakUndoGroup();
+    capture(e);
+    return true;
   };
 
   /** Select tool, before lines and notes: grabs a handle of the selected shape. */
@@ -315,16 +477,8 @@ export function useShapeGestures({
     if (!selected) return false;
     const p = toPt(n);
     const reach = (HANDLE_PX + 3) / k;
-    // A Pen or Polygon shape's own corners come before its box handles.
-    if (cornersShown(selected)) {
-      const index = pathCorners(selected).findIndex((c) => Math.hypot(c.x - p.x, c.y - p.y) <= reach);
-      if (index >= 0) {
-        breakUndoGroup();
-        dragRef.current = { type: "corner", origin: selected, index };
-        capture(e);
-        return true;
-      }
-    }
+    // A path's own points and curve handles come before its box handles.
+    if (grabPoint(n, e)) return true;
     const hit = shapeHandles(selected, ROTATE_GAP_PX / k).find((h) => Math.hypot(h.at.x - p.x, h.at.y - p.y) <= reach);
     if (!hit) return false;
     breakUndoGroup();
@@ -379,7 +533,7 @@ export function useShapeGestures({
 
   /** Returns true when a shape gesture used the event. */
   const move = (n: Pt, e: ReactPointerEvent): boolean => {
-    const pen = penRef.current;
+    const pen = strokeRef.current;
     if (pen) {
       const p = toPt(n);
       const last = pen.points[pen.points.length - 1]!;
@@ -395,9 +549,22 @@ export function useShapeGestures({
       setDraft({ points: [...pen.points] });
       return true;
     }
-    if (polyRef.current) {
-      const points = polyRef.current;
-      setDraft({ points: [...points], hover: snapFrom(points[points.length - 1], toPt(n), e.shiftKey) });
+    const points = pathRef.current;
+    if (points) {
+      const pull = pullRef.current;
+      if (!pull) {
+        setDraft({ points: [...points], hover: snapFrom(points[points.length - 1], toPt(n), e.shiftKey) });
+        return true;
+      }
+      const at = points[pull.index]!;
+      const p = toPt(n);
+      if (at.kind === undefined && Math.hypot(p.x - at.x, p.y - at.y) < DRAG_PX / k) return true;
+      const to = e.shiftKey ? snapFrom(at, p, true) : p;
+      const line = { points, closed: pull.closing };
+      // Alt moves only the handle ahead, for a sharp turn into the next curve.
+      const next = e.altKey && !pull.closing ? moveHandle(line, pull.index, "out", to, true) : pullHandles(line, pull.index, to);
+      points[pull.index] = next.points[pull.index]!;
+      setDraft({ points: [...points], ...(pull.closing ? { hover: points[0]! } : {}) });
       return true;
     }
     const drag = dragRef.current;
@@ -416,6 +583,12 @@ export function useShapeGestures({
       replace(resizeShape(drag.origin, drag.handle, p, e.shiftKey));
     } else if (drag.type === "corner") {
       replace(moveCorner(drag.origin, drag.index, p));
+    } else if (drag.type === "handle" || drag.type === "pull") {
+      const line = pagePath(drag.origin);
+      const at = line.points[drag.index]!;
+      if (drag.type === "pull" && Math.hypot(p.x - at.x, p.y - at.y) < DRAG_PX / k) return true;
+      const to = e.shiftKey ? snapFrom(at, p, true) : p;
+      replace(withPagePath(drag.origin, drag.type === "pull" ? pullHandles(line, drag.index, to) : moveHandle(line, drag.index, drag.side, to, e.altKey)));
     } else {
       replace({ ...drag.origin, rotation: rotationToward(drag.origin, p, e.shiftKey ? 15 : (snapDegrees ?? undefined)) });
     }
@@ -423,19 +596,21 @@ export function useShapeGestures({
   };
 
   const up = (n: Pt, e: ReactPointerEvent): boolean => {
-    const pen = penRef.current;
+    const pen = strokeRef.current;
     if (pen) {
-      penRef.current = null;
+      strokeRef.current = null;
       setDraft(null);
-      // Fewer points, same look: drop those within a fraction of a point of the stroke.
-      const points = simplifyPoints(pen.points, 0.6);
-      const xs = points.map((p) => p.x);
-      const ys = points.map((p) => p.y);
-      const extent = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-      if (points.length >= 2 && extent >= 2) addPath(points, false);
+      const start = pen.points[0]!;
+      // A stray click draws nothing.
+      if (Math.max(...pen.points.map((p) => Math.hypot(p.x - start.x, p.y - start.y))) >= DRAG_PX / k) addPath(fitStroke(pen.points, Math.max(0.75, FREEHAND_FIT_PX / k)), false);
       return true;
     }
-    if (polyRef.current) return true;
+    if (pathRef.current) {
+      const pull = pullRef.current;
+      pullRef.current = null;
+      if (pull?.closing) finishPath(true);
+      return true;
+    }
     const drag = dragRef.current;
     if (!drag) return false;
     dragRef.current = null;
@@ -454,11 +629,6 @@ export function useShapeGestures({
       useProjectStore.getState().apply(edits.addMarks([shape]));
       breakUndoGroup();
       useSessionStore.getState().select("mark", shape.id);
-    } else if (drag.type === "corner") {
-      // The box fits the moved corner again, as part of the same step.
-      const current = useProjectStore.getState().project.marks.find((m) => m.id === drag.origin.id);
-      if (current?.kind === "shape") replace(refitPath(current));
-      breakUndoGroup();
     } else {
       breakUndoGroup();
     }
@@ -469,20 +639,23 @@ export function useShapeGestures({
   const draftShot = linkedShotId ? edits.findShot(project, linkedShotId) : null;
   const draftColor = draftShot?.shot.color ?? project.settings.general.newShotColor;
   const draftWidth = project.settings.markDefaults.shape.stroke?.widthPt ?? 2;
-  const draftPoints = draft ? [...draft.points, ...(draft.hover ? [draft.hover] : [])] : [];
+  // The path so far, on to the pointer.
+  const draftCurve = draft ? drawnPath({ points: [...draft.points, ...(draft.hover ? [draft.hover] : [])], closed: false }).points : [];
+  const pulled = draft && pullRef.current ? draft.points[pullRef.current.index] : undefined;
   const nearFirst =
-    !!draft?.hover && draft.points.length >= 3 && Math.hypot(draft.points[0]!.x - draft.hover.x, draft.points[0]!.y - draft.hover.y) <= 7 / k;
+    !!draft?.hover && draft.points.length >= 3 && Math.hypot(draft.points[0]!.x - draft.hover.x, draft.points[0]!.y - draft.hover.y) <= CLOSE_PX / k;
   const draftLayer: ReactNode = draft ? (
     <g className="path-draft" pointerEvents="none">
       <polyline
-        points={draftPoints.map((p) => `${p.x * k},${p.y * k}`).join(" ")}
+        points={draftCurve.map((p) => `${p.x * k},${p.y * k}`).join(" ")}
         fill="none"
         stroke={draftColor}
         strokeWidth={draftWidth * k}
         strokeLinejoin="round"
         strokeLinecap="round"
       />
-      {draft.hover &&
+      {pulled && <CurveHandles at={pulled} handles={pulled} k={k} />}
+      {!strokeRef.current &&
         draft.points.map((p, i) => (
           <circle key={i} cx={p.x * k} cy={p.y * k} r={i === 0 && nearFirst ? 6 : 3} fill="#ffffff" stroke="#4a9eff" strokeWidth={1.5} />
         ))}
@@ -579,10 +752,6 @@ export function useShapeGestures({
         return (
           <>
             <line x1={top.at.x * k} y1={top.at.y * k} x2={rotate.at.x * k} y2={rotate.at.y * k} stroke="#4a9eff" strokeWidth={1} />
-            {cornersShown(selected) &&
-              pathCorners(selected).map((c, i) => (
-                <circle key={`corner-${i}`} cx={c.x * k} cy={c.y * k} r={HANDLE_PX - 0.5} fill="#4a9eff" stroke="#ffffff" strokeWidth={1.5} />
-              ))}
             {handles.map((h, i) =>
               h.handle.kind === "rotate" ? (
                 <circle key={i} cx={h.at.x * k} cy={h.at.y * k} r={HANDLE_PX} fill="#ffffff" stroke="#4a9eff" strokeWidth={1.5} />
@@ -590,6 +759,26 @@ export function useShapeGestures({
                 <rect key={i} x={h.at.x * k - HANDLE_PX} y={h.at.y * k - HANDLE_PX} width={HANDLE_PX * 2} height={HANDLE_PX * 2} fill="#ffffff" stroke="#4a9eff" strokeWidth={1.5} />
               )
             )}
+            {/* A path's points: square when sharp, round when curved; the picked one is filled in. */}
+            {editable &&
+              (() => {
+                const line = pagePath(editable);
+                const at = activeIndex === null ? null : line.points[activeIndex]!;
+                return (
+                  <>
+                    {at && <CurveHandles at={at} handles={handlesAt(line, activeIndex!)} k={k} />}
+                    {line.points.map((c, i) => {
+                      const look = { fill: i === activeIndex ? "#ff9f1c" : "#4a9eff", stroke: "#ffffff", strokeWidth: 1.5 };
+                      const r = HANDLE_PX - 0.5;
+                      return pointKind(c, line.smooth) === "corner" ? (
+                        <rect key={`point-${i}`} x={c.x * k - r} y={c.y * k - r} width={r * 2} height={r * 2} {...look} />
+                      ) : (
+                        <circle key={`point-${i}`} cx={c.x * k} cy={c.y * k} r={r} {...look} />
+                      );
+                    })}
+                  </>
+                );
+              })()}
           </>
         );
       })()}
@@ -598,11 +787,15 @@ export function useShapeGestures({
 
   /** Drops a gesture in progress without finishing it (a pinch took over). The caller puts the project back. */
   const cancel = () => {
-    penRef.current = null;
+    // The press that began the pinch added a point: take it back.
+    if (pullRef.current?.added) pathRef.current?.pop();
+    pullRef.current = null;
+    strokeRef.current = null;
     dragRef.current = null;
-    setDraft(null);
+    if (pathRef.current?.length === 0) pathRef.current = null;
+    setDraft(pathRef.current ? { points: [...pathRef.current] } : null);
     setPreview(null);
   };
 
-  return { startDraw, startPen, polyClick, finishPoly, grabHandle, grabShape, shapeAt, shapesInBox, move, up, cancel, shapesLayer, highlightLayer, handlesLayer: multiLayer ?? handlesLayer ?? imageHandles };
+  return { startDraw, startFreehand, pathDown, finishPath, drawingPath: () => !!pathRef.current, doubleClick, pathMenu, grabHandle, grabShape, shapeAt, shapesInBox, move, up, cancel, shapesLayer, highlightLayer, handlesLayer: multiLayer ?? handlesLayer ?? imageHandles };
 }

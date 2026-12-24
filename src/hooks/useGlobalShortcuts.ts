@@ -5,7 +5,7 @@ import { useSessionStore } from "../stores/sessionStore";
 import { usePrefsStore } from "../stores/prefsStore";
 import { COMMAND_BY_ID, comboFromEvent, commandForCombo, currentBindings, hasCtrl, type CommandId } from "../lib/shortcuts";
 
-function isTyping(target: EventTarget | null): boolean {
+export function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   if (!el?.tagName) return false;
   return (

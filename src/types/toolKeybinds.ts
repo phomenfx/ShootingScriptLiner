@@ -27,7 +27,7 @@ export const TOOL_KEYBIND_LABELS: Record<ScriptTool, string> = {
   line: "Line",
   text: "Text",
   shape: "Shape",
-  pen: "Pen",
-  polygon: "Polygon",
+  pen: "Freehand",
+  polygon: "Pen",
   image: "Image",
 };

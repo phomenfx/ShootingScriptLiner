@@ -1,5 +1,5 @@
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { Brackets, ChevronDown, Circle, Copy, Hexagon, Highlighter, Magnet, MousePointer2, ImagePlus, Pencil, Pentagon, Slash, Square, Stamp, Star, Type } from "lucide-react";
+import { Brackets, ChevronDown, Circle, Copy, Hexagon, Highlighter, Magnet, MousePointer2, ImagePlus, Pencil, PenTool, Slash, Square, Stamp, Star, Type } from "lucide-react";
 import * as commands from "../../commands";
 import { formatToolKeyDisplay } from "../../lib/toolKeybinds";
 import { usePrefsStore } from "../../stores/prefsStore";
@@ -31,7 +31,7 @@ const ICON = { size: 17, strokeWidth: 1.75 } as const;
 
 const PATH_TOOLS: { id: ScriptTool; Icon: typeof MousePointer2 }[] = [
   { id: "pen", Icon: Pencil },
-  { id: "polygon", Icon: Pentagon },
+  { id: "polygon", Icon: PenTool },
   { id: "image", Icon: ImagePlus },
 ];
 
@@ -99,7 +99,7 @@ export function ScriptToolbar() {
           </Dropdown.Portal>
         </Dropdown.Root>
       </span>
-      {/* Pen draws freehand; Polygon drops a corner per click. Both make shapes. */}
+      {/* Freehand follows the pointer; Pen places points with curve handles. Both make paths. */}
       {PATH_TOOLS.map(({ id, Icon }) => {
         const on = activeTool === id;
         return (

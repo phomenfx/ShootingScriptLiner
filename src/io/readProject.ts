@@ -27,6 +27,7 @@ import type {
   MarkOwn,
   Outline,
   PatternTune,
+  PathPoint,
   Point,
   Project,
   ProjectSettings,
@@ -88,6 +89,21 @@ function need<T>(value: T | undefined, what: string): T {
 }
 
 /* ---------- pieces ---------- */
+
+/** A path point, with its kind and handles when it has them. */
+function readPathPoint(raw: unknown): PathPoint | undefined {
+  const point: PathPoint | undefined = readPoint(raw);
+  if (!point || !isRecord(raw)) return undefined;
+  const kind = (["corner", "smooth", "free", "auto"] as const).find((k) => k === raw.kind);
+  if (kind) point.kind = kind;
+  if (kind === "smooth" || kind === "free") {
+    const into = readPoint(raw.in);
+    const out = readPoint(raw.out);
+    if (into) point.in = into;
+    if (out) point.out = out;
+  }
+  return point;
+}
 
 function readPoint(raw: unknown): Point | undefined {
   if (!isRecord(raw)) return undefined;
@@ -429,7 +445,7 @@ function readShape(raw: Raw, ctx: MarkContext, notes: string[], what: string): S
   const stamp = nonEmpty(raw.stamp);
   if (stamp) shape.stamp = stamp;
   if (isRecord(raw.path) && Array.isArray(raw.path.points)) {
-    const points = raw.path.points.map(readPoint).filter((p): p is Point => !!p);
+    const points = raw.path.points.map(readPathPoint).filter((p): p is PathPoint => !!p);
     if (points.length >= 2) shape.path = { points, closed: raw.path.closed === true, ...(raw.path.smooth === true ? { smooth: true } : {}) };
   }
   if (isRecord(raw.stroke)) shape.stroke = readStroke(raw.stroke, { pattern: "straight", widthPt: 2 });
