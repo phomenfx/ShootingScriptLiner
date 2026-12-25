@@ -5,6 +5,7 @@
  */
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useMemo, useState } from "react";
+import * as commands from "../commands";
 import { guessMapping, importFields, parseTable, planImport, rememberMapping, turnedOffHeaders, type ImportField, type ImportMode } from "../model/shotImport";
 import { rememberingTags } from "../model/suggestions";
 import { usePrefsStore } from "../stores/prefsStore";
@@ -54,15 +55,9 @@ export function ImportDialog() {
     setSource("");
   };
 
-  const chooseFile = () => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain";
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (file) void file.text().then((t) => load(t, file.name));
-    };
-    input.click();
+  const chooseFile = async () => {
+    const file = await commands.pickFile(".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain");
+    if (file) load(await file.text(), file.name);
   };
 
   const apply = () => {
@@ -87,7 +82,7 @@ export function ImportDialog() {
           <Dialog.Title className="import-title">Import shot list</Dialog.Title>
           <div className="import-body">
             <div className="import-source">
-              <button type="button" className="dialog-btn" onClick={chooseFile}>
+              <button type="button" className="dialog-btn" onClick={() => void chooseFile()}>
                 Choose CSV file…
               </button>
               <span className="import-or">or paste cells from Excel or Google Sheets:</span>

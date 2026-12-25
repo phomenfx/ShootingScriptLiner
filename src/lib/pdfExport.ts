@@ -10,7 +10,6 @@ import {
   concatTransformationMatrix,
   popGraphicsState,
   pushGraphicsState,
-  rgb,
   type PDFFont,
   type PDFImage,
   type PDFPage,
@@ -57,23 +56,7 @@ import {
   layoutTextBlock,
   pinBlockToOrigin,
 } from "./textBox";
-
-function hexToRgb(hex: string) {
-  const h = hex.replace("#", "").trim();
-  if (h.length === 3) {
-    return rgb(
-      parseInt(h[0]! + h[0], 16) / 255,
-      parseInt(h[1]! + h[1], 16) / 255,
-      parseInt(h[2]! + h[2], 16) / 255
-    );
-  }
-  if (h.length !== 6) return rgb(0, 0, 0);
-  return rgb(
-    parseInt(h.slice(0, 2), 16) / 255,
-    parseInt(h.slice(2, 4), 16) / 255,
-    parseInt(h.slice(4, 6), 16) / 255
-  );
-}
+import { hexToRgb } from "./pdfColor";
 
 /** Text once more as a wide stroke in the outline color, to go under it. */
 function drawTextHalo(page: PDFPage, text: string, place: { x: number; y: number; size: number; font: PDFFont }, halo: { color: string; widthPt: number }): void {

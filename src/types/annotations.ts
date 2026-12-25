@@ -43,21 +43,18 @@ export type LineStyle = {
 
 export type LineFieldLocks = {
   shotId: boolean;
-  shotType: boolean;
   label: boolean;
   color: boolean;
 };
 
 export const DEFAULT_LINE_LOCKS: LineFieldLocks = {
   shotId: true,
-  shotType: true,
   label: true,
   color: true,
 };
 
 export const UNLINKED_LINE_LOCKS: LineFieldLocks = {
   shotId: false,
-  shotType: false,
   label: false,
   color: false,
 };
@@ -67,20 +64,10 @@ export type TextFieldLocks = {
   color: boolean;
 };
 
-export const DEFAULT_LINE_ENDING: LineEnding = {
-  cap: "none",
-  scalePercent: 100,
-  filled: true,
-};
-
 /** After dragging past page top/bottom; visual labels only (no linked segments). */
 export type MarginContinuation = "top" | "bottom";
 
 export type TextAlign = "left" | "center" | "right";
-
-export function isTextAlign(value: unknown): value is TextAlign {
-  return value === "left" || value === "center" || value === "right";
-}
 
 export type LineAnnotation = {
   id: string;

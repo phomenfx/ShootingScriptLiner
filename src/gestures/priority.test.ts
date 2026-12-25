@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { pickSelectTarget, type LabelHit, type NoteHit } from "./priority";
 import type { LineAnnotation, TextAnnotation } from "../types/annotations";
-import { DEFAULT_LINE_ENDING, DEFAULT_LINE_LOCKS } from "../types/annotations";
+import { DEFAULT_LINE_LOCKS } from "../types/annotations";
+
+const PLAIN_END = { cap: "none", scalePercent: 100, filled: true } as const;
 
 const frame = { left: 10, top: 10, width: 40, height: 20, baseline: 20, fontSize: 12, contentHeight: 14 };
 
@@ -18,8 +20,8 @@ function line(id: string): LineAnnotation {
       stroke: "solid",
       widthPt: 1,
       color: "#111",
-      start: DEFAULT_LINE_ENDING,
-      end: DEFAULT_LINE_ENDING,
+      start: PLAIN_END,
+      end: PLAIN_END,
     },
     fontFamily: "Inter",
     fontSizePt: 10,

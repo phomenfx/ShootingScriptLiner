@@ -15,9 +15,9 @@ import type { CameraRow, PlanInfo, PlanScale, Project, ShapeMark } from "../../m
 import { applyDrawing, useSheetRef } from "../../stores/drawing";
 import { useProjectStore } from "../../stores/projectStore";
 import { TagPicker } from "./ListFields";
-import { PickList, SizeGroup } from "./drawnParts";
+import { PickList, SizeGroup, MarkFooter } from "./drawnParts";
 import { PlanLook, PlanText } from "./PlanLook";
-import { Field, Footer, FooterButton, Group, Segmented, Select, SizeRow, TextInput } from "./parts";
+import { Field, FooterButton, Group, Segmented, Select, SizeRow, TextInput } from "./parts";
 
 const LABELS: Partial<Record<PlanKind, string>> = { camera: "Name", actor: "Name", light: "Name", furniture: "Name", stand: "Name" };
 
@@ -248,15 +248,7 @@ export function PlanInspector({ project, shape }: { project: Project; shape: Sha
         </Group>
         <PlanText project={project} shapes={[shape]} cameraText={kind === "camera" && found ? cameraCaption(project, found, shape) : undefined} />
       </div>
-      <Footer>
-        <FooterButton title={`New ${PLAN_NAMES[kind].toLowerCase()} items start with this style`} onClick={commands.setSelectionAsDefault}>
-          Set as default
-        </FooterButton>
-        <FooterButton onClick={commands.duplicateSelection}>Duplicate</FooterButton>
-        <FooterButton danger onClick={commands.deleteSelection}>
-          Delete
-        </FooterButton>
-      </Footer>
+      <MarkFooter setDefault={`New ${PLAN_NAMES[kind].toLowerCase()} items start with this style`} />
     </>
   );
 }

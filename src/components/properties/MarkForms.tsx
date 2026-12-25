@@ -12,10 +12,10 @@ import { applyDrawing, useSheetRef } from "../../stores/drawing";
 import { breakUndoGroup } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { EndingPicker, FillToggle } from "./EndingPicker";
-import { LookRow, OutlineRow, ShotRow, Thickness } from "./drawnParts";
+import { LookRow, OutlineRow, ShotRow, Thickness, MarkFooter } from "./drawnParts";
 import { PatternPicker } from "./PatternPicker";
 import { LinkedOrCustom, TextStyleFields } from "./textParts";
-import { ColorField, Field, Footer, FooterButton, Group, NumberInput, Segmented, SizeRow } from "./parts";
+import { ColorField, Field, FooterButton, Group, NumberInput, Segmented, SizeRow } from "./parts";
 
 const apply = applyDrawing;
 function step(edit: edits.Edit) {
@@ -53,6 +53,8 @@ function LinkRow({ project, mark }: { project: Project; mark: LineMark | TextMar
   return <ShotRow project={project} shotId={mark.shotId ?? ""} onChange={link} />;
 }
 
+const NEW_MARKS = "New marks of this kind start with this style (Settings > Mark defaults)";
+
 /** One ending on one row: shape (with previews), size, and fill. */
 function EndingFields({ title, value, onChange }: { title: string; value: Ending; onChange: (value: Ending) => void }) {
   return (
@@ -62,22 +64,6 @@ function EndingFields({ title, value, onChange }: { title: string; value: Ending
       <NumberInput label={`${title} ending size`} value={value.sizePct} min={50} step={10} unit="%" onChange={(sizePct) => sizePct && onChange({ ...value, sizePct })} />
       <FillToggle label={`Fill the ${title.toLowerCase()} ending`} value={value} onChange={(filled) => onChange({ ...value, filled })} />
     </div>
-  );
-}
-
-function MarkFooter({ onUseAsDefault }: { onUseAsDefault?: () => void }) {
-  return (
-    <Footer>
-      {onUseAsDefault && (
-        <FooterButton title="New marks of this kind start with this style (Settings > Mark defaults)" onClick={onUseAsDefault}>
-          Set as default
-        </FooterButton>
-      )}
-      <FooterButton onClick={commands.duplicateSelection}>Duplicate</FooterButton>
-      <FooterButton danger onClick={commands.deleteSelection}>
-        Delete
-      </FooterButton>
-    </Footer>
   );
 }
 
@@ -102,8 +88,6 @@ export function LineInspector({ project, line }: { project: Project; line: LineM
     apply(edits.updateMark(line.id, (m) => (m.kind === "line" ? recipe(m) : m)));
   const onFrame = isFrameSheet(useSheetRef());
   const caption = (patch: Partial<LineMark["caption"]>) => update((l) => ({ ...l, caption: { ...l.caption, ...patch } }));
-
-  const useAsDefault = commands.setSelectionAsDefault;
 
   return (
     <>
@@ -313,7 +297,7 @@ export function LineInspector({ project, line }: { project: Project; line: LineM
 
         <p className="pf-summary">This line: {describeLength(lineLength(project, line)).replace(/^1 line · /, "")}</p>
       </div>
-      <MarkFooter onUseAsDefault={onFrame ? undefined : useAsDefault} />
+      <MarkFooter setDefault={onFrame ? undefined : NEW_MARKS} />
     </>
   );
 }
@@ -324,8 +308,6 @@ export function TextInspector({ project, note }: { project: Project; note: TextM
   const linked = edits.findShot(project, note.shotId);
   const update = (recipe: (note: TextMark) => TextMark) =>
     apply(edits.updateMark(note.id, (m) => (m.kind === "text" ? recipe(m) : m)));
-
-  const useAsDefault = commands.setSelectionAsDefault;
 
   return (
     <>
@@ -383,7 +365,7 @@ export function TextInspector({ project, note }: { project: Project; note: TextM
           />
         </Group>
       </div>
-      <MarkFooter onUseAsDefault={useAsDefault} />
+      <MarkFooter setDefault={NEW_MARKS} />
     </>
   );
 }

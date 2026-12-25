@@ -37,7 +37,7 @@ import { breakUndoGroup, useProjectStore } from "../stores/projectStore";
 import { usePrefsStore } from "../stores/prefsStore";
 import type { Ink } from "../stores/sessionStore";
 import { selectedMarks, storePicture } from "./marks";
-import { confirm, errorText, notify, pickFile, project, session } from "./shared";
+import { confirm, errorText, notify, pickFile, PICTURES, project, session } from "./shared";
 import { sceneInUse } from "./sheets";
 
 function step(edit: Edit): void {
@@ -267,7 +267,6 @@ function changeDrawn(change: (mark: Exclude<Mark, ImageMark>) => Mark, dragging:
 
 /* ---------- pictures ---------- */
 
-const PICTURES = ".jpg,.jpeg,.png,image/jpeg,image/png";
 
 /** Gives a frame a picture that fills it, in place of the one it has. */
 export async function setFramePicture(frameId: string, file: Blob & { name?: string }): Promise<void> {

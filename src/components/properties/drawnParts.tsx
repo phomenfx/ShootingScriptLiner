@@ -9,7 +9,8 @@ import { shotName } from "../../model/captions";
 import { listScenes } from "../../model/shotList";
 import type { Outline, Project } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
-import { ColorField, Field, Group, NumberInput, Select } from "./parts";
+import * as commands from "../../commands";
+import { ColorField, Field, Footer, FooterButton, Group, NumberInput, Select } from "./parts";
 
 /* ---------- what it is ---------- */
 
@@ -118,5 +119,24 @@ export function OutlineRow({ name = "Outline", value, onChange }: { name?: strin
         </>
       )}
     </LookRow>
+  );
+}
+
+/* ---------- buttons under the form ---------- */
+
+/** `setDefault` says what "Set as default" does. Without it there is no such button. */
+export function MarkFooter({ setDefault }: { setDefault?: string }) {
+  return (
+    <Footer>
+      {setDefault && (
+        <FooterButton title={setDefault} onClick={commands.setSelectionAsDefault}>
+          Set as default
+        </FooterButton>
+      )}
+      <FooterButton onClick={commands.duplicateSelection}>Duplicate</FooterButton>
+      <FooterButton danger onClick={commands.deleteSelection}>
+        Delete
+      </FooterButton>
+    </Footer>
   );
 }

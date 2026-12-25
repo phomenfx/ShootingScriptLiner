@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LABEL_LAYOUT } from "../types/labelLayout";
 import type { Project } from "../types/project";
 import {
   normToPdf,
@@ -10,6 +9,8 @@ import {
   secondaryLabelAnchor,
   viewerScalePxPerPt,
 } from "./labelLayout";
+
+const DEFAULT_LABEL_LAYOUT = { labelOffsetXPt: 3, labelOffsetYPt: 4, labelSecondaryGapPt: 4 };
 
 describe("labelLayout", () => {
   it("places primary PDF label above anchor when offset Y is positive", () => {

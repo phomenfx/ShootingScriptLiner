@@ -1,25 +1,9 @@
 import type { PDFPage } from "pdf-lib";
 import { degrees, rgb } from "pdf-lib";
 import { endingGeometry } from "./geometry";
+import { hexToRgb } from "./pdfColor";
 import type { CapFill } from "./lineCaps";
 import type { LineEnding } from "../types/annotations";
-
-function hexToRgb(hex: string) {
-  const h = hex.replace("#", "").trim();
-  if (h.length === 3) {
-    return rgb(
-      parseInt(h[0]! + h[0], 16) / 255,
-      parseInt(h[1]! + h[1], 16) / 255,
-      parseInt(h[2]! + h[2], 16) / 255
-    );
-  }
-  if (h.length !== 6) return rgb(0, 0, 0);
-  return rgb(
-    parseInt(h.slice(0, 2), 16) / 255,
-    parseInt(h.slice(2, 4), 16) / 255,
-    parseInt(h.slice(4, 6), 16) / 255
-  );
-}
 
 /** Map local (tip at origin, +x outward) to PDF page coords. */
 function mapLocal(

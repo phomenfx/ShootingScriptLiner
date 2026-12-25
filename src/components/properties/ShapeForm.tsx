@@ -1,5 +1,4 @@
 import { recolor } from "../../model/recolor";
-import * as commands from "../../commands";
 import { isFillable, MAX_CORNER_HANDLES, pagePath, SHAPE_KINDS, shapeColor, withPagePath } from "../../lib/shapeGeometry";
 import { pointKind, removePoint, setPointKind, type PathLine } from "../../lib/pathPoints";
 import { POINT_KINDS } from "../../lib/pointKinds";
@@ -14,8 +13,8 @@ import { breakUndoGroup } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { SHAPE_ICONS } from "../pdf/ScriptToolbar";
 import { stampOptions } from "./EndingPicker";
-import { LookRow, Opacity, OutlineRow, PickList, ShotRow, SizeGroup, Thickness } from "./drawnParts";
-import { ColorField, Field, Footer, FooterButton, Group, Segmented, SizeRow } from "./parts";
+import { LookRow, Opacity, OutlineRow, PickList, ShotRow, SizeGroup, Thickness, MarkFooter } from "./drawnParts";
+import { ColorField, Field, FooterButton, Group, Segmented, SizeRow } from "./parts";
 import { PatternPicker } from "./PatternPicker";
 import { isMoveBox } from "../../lib/ink";
 import { isFrameSheet } from "../../model/sheets";
@@ -68,7 +67,6 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
     );
 
   const opacity = <Opacity label="Fill opacity" value={shape.fill?.opacityPct ?? 100} onChange={(opacityPct) => update((s) => ({ ...s, fill: { ...s.fill, opacityPct } }))} />;
-  const useAsDefault = commands.setSelectionAsDefault;
   // Frames are drawn on in the ink picked there, not in the styles marks on the script start with.
   const onFrame = isFrameSheet(useSheetRef());
   const paper = project.script?.pages[shape.page - 1];
@@ -240,17 +238,7 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
           {hasStroke && <OutlineRow value={shape.outline} onChange={(outline) => update((s) => edits.withLook(s, { outline }))} />}
         </Group>
       </div>
-      <Footer>
-        {!onFrame && (
-          <FooterButton title="New shapes start with this style (Settings > Mark defaults)" onClick={useAsDefault}>
-            Set as default
-          </FooterButton>
-        )}
-        <FooterButton onClick={commands.duplicateSelection}>Duplicate</FooterButton>
-        <FooterButton danger onClick={commands.deleteSelection}>
-          Delete
-        </FooterButton>
-      </Footer>
+      <MarkFooter setDefault={onFrame ? undefined : "New shapes start with this style (Settings > Mark defaults)"} />
     </>
   );
 }

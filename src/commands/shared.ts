@@ -78,6 +78,8 @@ export function confirmWithOption(message: string, confirmLabel: string, option:
   });
 }
 
+export const PICTURES = ".jpg,.jpeg,.png,image/jpeg,image/png";
+
 /** Opens the system file picker. Resolves null when nothing was chosen. */
 export function pickFile(accept: string): Promise<File | null> {
   return new Promise((resolve) => {

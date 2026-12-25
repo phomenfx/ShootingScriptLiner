@@ -1,8 +1,7 @@
 /** The settings in use and the ways to change them, shared by every section of the dialog. */
-import { toLegacyProject } from "../../legacy/legacyView";
 import { getFontOptions, } from "../../lib/fonts";
-import { formatLineCaption } from "../../lib/lineCaption";
-import { updateSettings } from "../../model/edits";
+import { shotCaption } from "../../model/captions";
+import { findShot, updateSettings } from "../../model/edits";
 import { fieldOn } from "../../model/shotFields";
 import { isCaptionFieldId } from "../../model/registry";
 import type { LineDefaults, Outline, ProjectSettings, ShapeDefaults, TextDefaults, } from "../../model/types";
@@ -56,11 +55,8 @@ export function useSettingsParts() {
     setCaptions({ fields });
   };
 
-  const legacy = toLegacyProject(project);
-  const sampleScene = legacy.scenes.find((scene) => scene.shots.length > 0);
-  const captionPreview = sampleScene
-    ? formatLineCaption(sampleScene, sampleScene.shots[0]!, legacy) || "—"
-    : "Add a shot to see a preview";
+  const sample = findShot(project, project.scenes.find((scene) => scene.shots.length > 0)?.shots[0]!.id);
+  const captionPreview = sample ? shotCaption(project, sample) || "—" : "Add a shot to see a preview";
 
   const line = s.markDefaults.line;
   const note = s.markDefaults.text;

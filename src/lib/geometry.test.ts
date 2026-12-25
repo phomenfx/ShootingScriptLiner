@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { endingGeometry, endingSizePt, shaftEnds } from "./geometry";
-import { DEFAULT_LINE_ENDING } from "../types/annotations";
+
+const PLAIN_END = { cap: "none", scalePercent: 100, filled: true } as const;
 
 describe("ending geometry", () => {
   it("sizes every ending from 8 pt at 100%", () => {
     expect(endingSizePt(100)).toBe(8);
     expect(endingSizePt(50)).toBe(4);
-    const arrow = endingGeometry({ ...DEFAULT_LINE_ENDING, cap: "arrow", scalePercent: 100 }, 2);
-    const square = endingGeometry({ ...DEFAULT_LINE_ENDING, cap: "square", scalePercent: 100 }, 2);
+    const arrow = endingGeometry({ ...PLAIN_END, cap: "arrow", scalePercent: 100 }, 2);
+    const square = endingGeometry({ ...PLAIN_END, cap: "square", scalePercent: 100 }, 2);
     expect(arrow?.shaftInsetPt).toBe(8);
     expect(square?.shaftInsetPt).toBe(0);
     expect(arrow?.primitive.kind).toBe("path");
@@ -27,7 +28,7 @@ describe("ending geometry", () => {
   });
 
   it("draws no ending for none", () => {
-    expect(endingGeometry(DEFAULT_LINE_ENDING, 2)).toBeNull();
+    expect(endingGeometry(PLAIN_END, 2)).toBeNull();
   });
 });
 

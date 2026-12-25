@@ -9,7 +9,6 @@ import { useState, type ReactNode } from "react";
 import * as commands from "../../commands";
 import { cameraRowPrints, captionFieldText, printsField, printsSceneNumber, shotCaption, withCameraRowPrint, withMarkPrint, withPrintField, withSceneNumberPrint } from "../../model/captions";
 import { followedValues } from "../../model/captions";
-import { createShot } from "../../model/defaults";
 import { cameraLabel as cameraName, findSetup, sceneMinutes, setFollowedCameras, setSetupValue, setupMinutes, setupOf, shotsOf } from "../../model/setups";
 import { renameSetup, setSetupInfo } from "../../model/setupTable";
 import * as edits from "../../model/edits";
@@ -829,13 +828,6 @@ export function SceneInspector({ project, scene }: { project: Project; scene: Sc
       })
     );
 
-  const addShot = () => {
-    const shot = createShot(project);
-    step(edits.addShot(scene.id, shot));
-    useSessionStore.getState().setSceneCollapsed(scene.id, false);
-    useSessionStore.getState().select("shot", shot.id);
-  };
-
   const deleteScene = async () => {
     const frames = commands.framesIn([scene]);
     if ((length.lineCount > 0 || frames.drawn > 0) && usePrefsStore.getState().confirmDeletes) {
@@ -887,7 +879,7 @@ export function SceneInspector({ project, scene }: { project: Project; scene: Sc
         <p className="pf-summary">{summary.join(" · ")}</p>
       </div>
       <Footer>
-        <FooterButton onClick={addShot}>
+        <FooterButton onClick={() => commands.newShot(scene.id)}>
           <Plus size={12} strokeWidth={2} /> Shot
         </FooterButton>
         <FooterButton onClick={() => commands.duplicateSelection()}>Duplicate</FooterButton>

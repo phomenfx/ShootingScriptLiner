@@ -4,7 +4,7 @@ import {
   addPointOn, drawnPath, fitStroke, handlesAt, moveHandle, movePoint, nearestOnPath, pullHandles, removePoint, setPointKind, type PathLine,
 } from "./pathPoints";
 import { pagePath, shapeOutline, withPagePath } from "./shapeGeometry";
-import { smoothPath } from "./strokeGeometry";
+import { smoothPath } from "../test/smoothPath";
 
 const zig: Point[] = [{ x: 0, y: 0 }, { x: 40, y: 60 }, { x: 90, y: 10 }, { x: 130, y: 70 }];
 const line = (extra: Partial<PathLine> = {}): PathLine => ({ points: zig.map((p) => ({ ...p })), closed: false, ...extra });

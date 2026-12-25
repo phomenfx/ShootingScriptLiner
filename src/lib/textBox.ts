@@ -430,17 +430,6 @@ export function italicBaselineMatrix(baselineY: number, shear = ITALIC_SHEAR): I
   return { a: 1, b: 0, c: shear, d: 1, e: -shear * baselineY, f: 0 };
 }
 
-export function transformPoint(
-  matrix: ItalicMatrix,
-  x: number,
-  y: number
-): { x: number; y: number } {
-  return {
-    x: matrix.a * x + matrix.c * y + matrix.e,
-    y: matrix.b * x + matrix.d * y + matrix.f,
-  };
-}
-
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 
 export function viewerFontShorthand(

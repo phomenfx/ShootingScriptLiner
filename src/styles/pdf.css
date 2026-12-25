@@ -262,10 +262,6 @@
   justify-content: center;
 }
 
-.pdf-spread-slot--empty {
-  flex-shrink: 0;
-}
-
 .pdf-page-stack {
   position: relative;
   margin: 0 auto;

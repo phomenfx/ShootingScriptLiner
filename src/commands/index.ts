@@ -3,7 +3,7 @@
  * shortcuts and the action bar all call these, so each action has one
  * implementation.
  */
-export { confirm } from "./shared";
+export { confirm, pickFile, PICTURES } from "./shared";
 export * from "./find";
 export * from "./checking";
 export * from "./coverage";

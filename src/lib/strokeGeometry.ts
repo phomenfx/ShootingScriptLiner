@@ -284,18 +284,6 @@ export function smoothSpan(points: StrokePoint[], i: number, closed: boolean): S
   return curveSpan(pick(i - 1), pick(i), pick(i + 1), pick(i + 2));
 }
 
-/** A whole smoothed path through the points, as a polyline. */
-export function smoothPath(points: StrokePoint[], closed: boolean): StrokePoint[] {
-  if (points.length < 3) return closed && points.length > 0 ? [...points, points[0]!] : points;
-  const spans = closed ? points.length : points.length - 1;
-  const out: StrokePoint[] = [];
-  for (let i = 0; i < spans; i += 1) {
-    const span = smoothSpan(points, i, closed);
-    out.push(...(i === 0 ? span : span.slice(1)));
-  }
-  return out;
-}
-
 function polylineLength(points: StrokePoint[]): number {
   let total = 0;
   for (let i = 1; i < points.length; i += 1) total += length(points[i - 1]!, points[i]!);

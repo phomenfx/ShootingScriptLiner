@@ -114,18 +114,6 @@ type DragMode =
 /** How finely the eraser's path is checked. */
 const ERASE_STEP_PX = 4;
 
-/** The system file picker for one JPG or PNG. */
-function pickImageFile(): Promise<File | null> {
-  return new Promise((resolve) => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".jpg,.jpeg,.png,image/jpeg,image/png";
-    input.onchange = () => resolve(input.files?.[0] ?? null);
-    input.oncancel = () => resolve(null);
-    input.click();
-  });
-}
-
 /** A box smaller than this on a storyboard page was a click. */
 const MIN_CROP_PT = 12;
 const NO_IDS: string[] = [];
@@ -351,7 +339,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       const sheet = v2Project.script?.pages[pageNum - 1];
       const at = sheet ? { x: clamp01(pu.x) * sheet.widthPt, y: clamp01(pu.y) * sheet.heightPt } : undefined;
       useSessionStore.getState().setActiveTool("select");
-      void pickImageFile().then((file) => file && commands.addImage(file, pageNum, at));
+      void commands.pickFile(commands.PICTURES).then((file) => file && commands.addImage(file, pageNum, at));
       return;
     }
 

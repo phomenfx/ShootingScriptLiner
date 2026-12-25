@@ -110,6 +110,25 @@ export function newShotForLine(): string {
   return shot.id;
 }
 
+/** Adds a scene after the last one and selects it. */
+export function newScene(): void {
+  const scene = createScene();
+  breakUndoGroup();
+  useProjectStore.getState().apply(addScene(scene));
+  breakUndoGroup();
+  session().select("scene", scene.id);
+}
+
+/** Adds a shot at the end of a scene and selects it. */
+export function newShot(sceneId: string): void {
+  const shot = createShot(project());
+  breakUndoGroup();
+  useProjectStore.getState().apply(addShot(sceneId, shot));
+  breakUndoGroup();
+  session().setSceneCollapsed(sceneId, false);
+  session().select("shot", shot.id);
+}
+
 /** Alt+H: shows every hidden shot and scene, and every row and column hidden in the table. */
 export function showAllHidden(): void {
   const p = project();

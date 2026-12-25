@@ -161,11 +161,6 @@ body.panel-resizing iframe {
   pointer-events: none;
 }
 
-/* Old panel contents carried their own title; the card header replaces it. */
-.panel .properties-title {
-  display: none;
-}
-
 /* Thin scrollbars everywhere. */
 * {
   scrollbar-width: thin;

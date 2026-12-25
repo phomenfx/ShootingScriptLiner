@@ -68,9 +68,3 @@ export function anchorPageAfterSpreadDelta(
   const nextIdx = Math.max(0, Math.min(spreadCount(pageCount, options) - 1, idx + delta));
   return anchorPageForSpread(nextIdx, options);
 }
-
-export function formatSpreadLabel(pages: number[]): string {
-  if (pages.length === 0) return "—";
-  if (pages.length === 1) return `Page ${pages[0]}`;
-  return `Pages ${pages[0]}–${pages[1]}`;
-}

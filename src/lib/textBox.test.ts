@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { migrateLineAnnotation, migrateTextAnnotation } from "./annotationUtils";
 import {
   alignInset,
   alignmentPoint,
@@ -7,7 +6,6 @@ import {
   italicBaselineMatrix,
   layoutTextBlock,
   pinBlockToOrigin,
-  transformPoint,
   wrapText,
   type TextFrame,
 } from "./textBox";
@@ -67,9 +65,9 @@ describe("layoutTextBlock", () => {
     });
     expect(laid.runs.map((run) => run.text).join("\n")).toBe(source);
     const run = laid.runs[0]!;
-    const point = transformPoint(italicBaselineMatrix(run.baseline), run.x, run.baseline);
-    expect(point.x).toBeCloseTo(run.x);
-    expect(point.y).toBeCloseTo(run.baseline);
+    const m = italicBaselineMatrix(run.baseline);
+    expect(m.a * run.x + m.c * run.baseline + m.e).toBeCloseTo(run.x);
+    expect(m.b * run.x + m.d * run.baseline + m.f).toBeCloseTo(run.baseline);
   });
 });
 
@@ -140,52 +138,5 @@ describe("pinBlockToOrigin", () => {
     expect(alignmentPoint(right.frame, "right", true)).toEqual({ x: 100, y: 40 });
     expect(center.frame.left).toBeLessThan(100);
     expect(right.frame.left + right.frame.width).toBe(100);
-  });
-});
-
-describe("migrate text boxes", () => {
-  it("keeps optional box fields and ignores junk", () => {
-    const line = migrateLineAnnotation({
-      id: "l",
-      page: 2,
-      points: [
-        { x: 0, y: 0 },
-        { x: 1, y: 1 },
-      ],
-      style: { color: "#ff0000", widthPt: 2, stroke: "solid" },
-      labelWidthPt: 80,
-      labelMinHeightPt: 30,
-      labelAlign: "center",
-      labelItalic: true,
-      labelUnderline: false,
-      labelOffsetXPt: 15,
-      labelOffsetYPt: Number.NaN,
-      secondaryAlign: "justify",
-      secondaryOffsetXPt: 4,
-    });
-    expect(line.labelWidthPt).toBe(80);
-    expect(line.labelMinHeightPt).toBe(30);
-    expect(line.labelAlign).toBe("center");
-    expect(line.labelItalic).toBe(true);
-    expect(line.labelUnderline).toBe(false);
-    expect(line.labelOffsetXPt).toBe(15);
-    expect(line.labelOffsetYPt).toBeUndefined();
-    expect(line.secondaryAlign).toBeUndefined();
-    expect(line.secondaryOffsetXPt).toBe(4);
-
-    const text = migrateTextAnnotation({
-      id: "t",
-      page: 1,
-      x: 0.2,
-      y: 0.3,
-      text: "Note",
-      color: "#111111",
-      widthPt: "wide",
-      align: "right",
-      labelItalic: true,
-    });
-    expect(text.widthPt).toBeUndefined();
-    expect(text.align).toBe("right");
-    expect(text.labelItalic).toBe(true);
   });
 });

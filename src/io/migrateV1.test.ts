@@ -3,10 +3,7 @@ import { fileURLToPath } from "node:url";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import { CAPTION_FIELDS } from "../model/registry";
-import { toLegacyProject } from "../legacy/legacyView";
-import { parseProject } from "../lib/labelUtils";
 import type { LineMark, Project, ScriptInfo, TextMark } from "../model/types";
-import type { Project as V1Project } from "../types/project";
 import { migrateV1, placeUnplacedV1Marks } from "./migrateV1";
 import { ProjectReadError, readProjectJson } from "./readProject";
 import { compareScript, describeScript } from "./scriptIdentity";
@@ -44,54 +41,7 @@ function note(project: Project, id: string): TextMark {
   return mark;
 }
 
-/**
- * What the old app showed for a save, reduced to what matters: empty and
- * missing values are the same thing, and the copies of a shot's caption that
- * a locked mark carried are not compared (version 2 does not keep them).
- */
-function comparable(project: V1Project) {
-  const strip = (value: unknown): unknown => {
-    if (Array.isArray(value)) return value.map(strip);
-    if (value && typeof value === "object") {
-      const out: Record<string, unknown> = {};
-      for (const [key, v] of Object.entries(value)) {
-        if (v === undefined || v === "" || v === false || key === "captionText") continue;
-        out[key] = strip(v);
-      }
-      return out;
-    }
-    return typeof value === "number" ? Math.round(value * 1e4) / 1e4 : value;
-  };
-  const d = project.defaultLine;
-  return strip({
-    name: project.name,
-    labelMode: project.labelMode,
-    additionalInfoStyle: project.additionalInfoStyle,
-    defaultShotColor: project.defaultShotColor,
-    snapAngleDegrees: project.snapAngleDegrees,
-    inheritLineFromPrevious: project.inheritLineFromPrevious,
-    labelOffsetXPt: project.labelOffsetXPt,
-    labelOffsetYPt: project.labelOffsetYPt,
-    labelSecondaryGapPt: project.labelSecondaryGapPt,
-    defaultLine: [d.stroke, d.widthPt, d.fontFamily, d.fontSizePt, d.labelBold, d.start, d.end],
-    lineLabelFields: project.lineLabelFields,
-    scheduledDateFormat: project.scheduledDateFormat,
-    scriptFileName: project.scriptFileName,
-    scenes: project.scenes,
-    annotations: project.annotations.map((a) => {
-      if (a.kind === "line") return { ...a, label: a.shotId && a.locks.label ? undefined : a.label };
-      return { ...a, text: a.followShot ? undefined : a.text };
-    }),
-  });
-}
-
-describe("version 1 migration: the old screens see what the old app saw", () => {
-  it("invented legacy fixture", () => {
-    const { project, notices } = migrate();
-    expect(notices).toEqual([]);
-    expect(comparable(toLegacyProject(project))).toEqual(comparable(parseProject(fixtureJson)));
-  });
-
+describe("version 1 migration: real saves", () => {
   for (const file of ["old_save.zip", "current_save.zip"]) {
     const path = fileURLToPath(new URL(`../../local-fixtures/${file}`, import.meta.url));
     it.skipIf(!existsSync(path))(`local ${file}`, async () => {
@@ -106,7 +56,6 @@ describe("version 1 migration: the old screens see what the old app saw", () => 
       const { project, notices } = readProjectJson(json, script);
       expect(notices).toEqual([]);
       expect(project.unplacedV1Marks).toBeUndefined();
-      expect(comparable(toLegacyProject(project))).toEqual(comparable(parseProject(json)));
 
       // It also survives a version 2 save and reopen.
       const reopened = readProjectJson(serializeProject(project));

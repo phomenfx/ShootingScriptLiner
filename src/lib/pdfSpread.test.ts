@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   anchorPageAfterSpreadDelta,
   anchorPageForSpread,
-  formatSpreadLabel,
   pagesInSpread,
   spreadCount,
   spreadIndexFromPage,
@@ -41,11 +40,6 @@ describe("pdfSpread", () => {
     expect(anchorPageAfterSpreadDelta(1, 4, 1)).toBe(2);
     expect(anchorPageAfterSpreadDelta(2, 4, 1)).toBe(4);
     expect(anchorPageAfterSpreadDelta(4, 4, -1)).toBe(2);
-  });
-
-  it("formats spread label", () => {
-    expect(formatSpreadLabel([1])).toBe("Page 1");
-    expect(formatSpreadLabel([2, 3])).toBe("Pages 2–3");
   });
 
   it("anchor page for spread index", () => {

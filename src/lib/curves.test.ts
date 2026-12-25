@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { polylineStrands, smoothPath, smoothSpan, trimPolyline } from "./strokeGeometry";
+import { smoothPath } from "../test/smoothPath";
+import { polylineStrands, smoothSpan, trimPolyline } from "./strokeGeometry";
 
 const pts = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }];
 

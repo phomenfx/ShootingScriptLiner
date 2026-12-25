@@ -176,10 +176,6 @@
   margin-left: auto;
 }
 
-.pf-second-check {
-  margin-left: 0.5rem !important;
-}
-
 .pf input[type="checkbox"] {
   flex: none;
   width: 0.875rem;
@@ -442,11 +438,6 @@ textarea.pf-grows {
   background: var(--color-btn-hover);
   line-height: 1.25rem;
   white-space: nowrap;
-}
-
-.pf-chips.is-disabled .pf-chip {
-  padding-right: 0.4375rem;
-  color: var(--color-text-dim);
 }
 
 .pf-chip button {

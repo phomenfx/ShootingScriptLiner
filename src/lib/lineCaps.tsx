@@ -1,20 +1,6 @@
 import type { ReactNode } from "react";
 import { endingGeometry, type EndingPrimitive } from "./geometry";
-import type { LineCap, LineEnding } from "../types/annotations";
-
-const CAP_OPTIONS: { value: LineCap; label: string }[] = [
-  { value: "none", label: "None" },
-  { value: "square", label: "Square" },
-  { value: "circle", label: "Circle" },
-  { value: "diamond", label: "Diamond" },
-  { value: "arrow", label: "Arrow" },
-  { value: "butt", label: "Butt" },
-  { value: "arrowReversed", label: "Arrow (reversed)" },
-  { value: "slash", label: "Slash" },
-  { value: "bracket", label: "Bracket" },
-  { value: "doubleArrow", label: "Double arrow" },
-  { value: "dot", label: "Dot" },
-];
+import type { LineEnding } from "../types/annotations";
 
 export function lineAngleRad(x1: number, y1: number, x2: number, y2: number): number {
   return Math.atan2(y2 - y1, x2 - x1);
@@ -66,24 +52,4 @@ function renderPrimitive(primitive: EndingPrimitive, { color, opacity }: CapFill
   return primitive.segments.map(([a, b], index) => (
     <line key={index} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
   ));
-}
-
-export function migrateCapName(raw: string): LineCap {
-  switch (raw) {
-    case "box":
-      return "square";
-    case "arrow":
-      return "arrow";
-    case "openArrow":
-    case "closedArrow":
-      return "arrow";
-    case "openArrowReversed":
-    case "closedArrowReversed":
-      return "arrowReversed";
-    case "slant":
-      return "slash";
-    default:
-      if (CAP_OPTIONS.some((c) => c.value === raw)) return raw as LineCap;
-      return "none";
-  }
 }

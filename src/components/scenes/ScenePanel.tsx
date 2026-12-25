@@ -15,7 +15,6 @@ import { confirm } from "../../commands";
 import { openContextMenu } from "../ContextMenu";
 import { boardLinks } from "../boardMenus";
 import { outlinerCollisionDetection } from "../../lib/dndCollision";
-import { createScene, createShot } from "../../model/defaults";
 import * as edits from "../../model/edits";
 import { findFrame } from "../../model/frames";
 import { fieldOn } from "../../model/shotFields";
@@ -181,19 +180,7 @@ export function ScenePanel() {
     (selection?.kind === "scene" ? selectedId : edits.findShot(project, highlightedShotId)?.scene.id) ??
     project.scenes[project.scenes.length - 1]?.id;
 
-  const addScene = () => {
-    const scene = createScene();
-    step(edits.addScene(scene));
-    session().select("scene", scene.id);
-  };
-
-  const addShot = () => {
-    if (!targetSceneId) return;
-    const shot = createShot(project);
-    step(edits.addShot(targetSceneId, shot));
-    session().setSceneCollapsed(targetSceneId, false);
-    session().select("shot", shot.id);
-  };
+  const addShot = () => targetSceneId && commands.newShot(targetSceneId);
 
   /**
    * The shot itself: its form is the base that linked lines and notes follow
@@ -322,7 +309,7 @@ export function ScenePanel() {
     <div className="scene-panel">
       <div className="scene-tools">
         <ListTools what="scenes and shots" search={search} onSearch={setSearch} />
-        <button type="button" className="tool-btn" onClick={addScene}>
+        <button type="button" className="tool-btn" onClick={commands.newScene}>
           <Plus size={13} strokeWidth={2} />
           Scene
         </button>
@@ -336,7 +323,7 @@ export function ScenePanel() {
         {project.scenes.length === 0 && (
           <div className="scene-list-empty">
             <p>No scenes yet. Add a scene, then add its shots.</p>
-            <button type="button" className="tool-btn" onClick={addScene}>
+            <button type="button" className="tool-btn" onClick={commands.newScene}>
               Add a scene
             </button>
             <button type="button" className="tool-btn" onClick={() => session().setImportOpen(true)}>

@@ -1,13 +1,4 @@
-import type { Scene } from "../types/project";
-
 const INDICATOR = /^(INT\.\/EXT\.|INT\.|EXT\.)\s*/i;
-
-export function composeSlugline(indicator: string, location: string, timeOfDay: string): string {
-  const head = [indicator.trim(), location.trim()].filter(Boolean).join(" ");
-  const time = timeOfDay.trim();
-  if (head && time) return `${head} - ${time}`;
-  return head || time;
-}
 
 function canonicalIndicator(raw: string): string {
   const upper = raw.toUpperCase();
@@ -41,21 +32,3 @@ export function splitSlugline(slugline: string): {
   }
   return { indicator, location: rest, timeOfDay };
 }
-
-/** Fill indicator, location, and time from slugline when all three are still empty. */
-export function migrateSceneSlugline<T extends Scene>(scene: T): T {
-  const indicator = scene.indicator?.trim() ?? "";
-  const location = scene.location?.trim() ?? "";
-  const timeOfDay = scene.timeOfDay?.trim() ?? "";
-  const slugline = scene.slugline?.trim() ?? "";
-  if (indicator || location || timeOfDay || !slugline) return scene;
-  const parts = splitSlugline(slugline);
-  return {
-    ...scene,
-    indicator: parts.indicator,
-    location: parts.location,
-    timeOfDay: parts.timeOfDay,
-    slugline: composeSlugline(parts.indicator, parts.location, parts.timeOfDay),
-  };
-}
-

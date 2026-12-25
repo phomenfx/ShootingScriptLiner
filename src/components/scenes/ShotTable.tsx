@@ -10,7 +10,6 @@ import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "reac
 import * as commands from "../../commands";
 import { boardLinks } from "../boardMenus";
 import { MenuRows, openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
-import { createScene, createShot } from "../../model/defaults";
 import * as edits from "../../model/edits";
 import { formatEighths, sceneLength } from "../../model/pageLength";
 import { isChecked } from "../../model/customFields";
@@ -293,12 +292,7 @@ export function ShotTable() {
     openContextMenu(e, [
       {
         label: "Add shot here",
-        onSelect: () => {
-          const shot = createShot(project);
-          step(edits.addShot(sceneId, shot));
-          session().setSceneCollapsed(sceneId, false);
-          session().select("shot", shot.id);
-        },
+        onSelect: () => commands.newShot(sceneId),
       },
       "separator",
       { label: "Go to scene on script", onSelect: () => void commands.jumpToScene(sceneId) },
@@ -310,19 +304,8 @@ export function ShotTable() {
       { label: "Delete scene", danger: true, onSelect: () => commands.deleteSelection() },
     ]);
   };
-  const addScene = () => {
-    const scene = createScene();
-    step(edits.addScene(scene));
-    session().select("scene", scene.id);
-  };
   const targetSceneId = edits.findShot(project, selectedShotId)?.scene.id ?? (selection?.kind === "scene" ? selection.ids[0] : undefined) ?? project.scenes[project.scenes.length - 1]?.id;
-  const addShot = () => {
-    if (!targetSceneId) return;
-    const shot = createShot(project);
-    step(edits.addShot(targetSceneId, shot));
-    session().setSceneCollapsed(targetSceneId, false);
-    session().select("shot", shot.id);
-  };
+  const addShot = () => targetSceneId && commands.newShot(targetSceneId);
 
   const totalShots = project.scenes.reduce((n, s) => n + s.shots.length, 0);
   const hiddenByFilter = inOrder.reduce((n, r) => n + r.hiddenByFilter, 0);
@@ -436,7 +419,7 @@ export function ShotTable() {
         <button type="button" className="tool-btn" onClick={() => session().setImportOpen(true)}>
           Import…
         </button>
-        <button type="button" className="tool-btn" onClick={addScene}>
+        <button type="button" className="tool-btn" onClick={commands.newScene}>
           <Plus size={13} strokeWidth={2} /> Scene
         </button>
         <button type="button" className="tool-btn" disabled={!targetSceneId} onClick={addShot}>

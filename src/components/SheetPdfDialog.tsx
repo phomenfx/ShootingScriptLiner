@@ -2,14 +2,13 @@
  * Export the storyboard, setup sheets, setup table and gear list: which of them
  * go in one PDF, and how they are laid out. The choices are remembered with the project.
  */
-import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useState } from "react";
 import * as commands from "../commands";
 import type { AddedPages } from "../model/pdfOptions";
-import { PAPERS, type PaperId } from "../model/printLayout";
 import { FRAMES_PER_PAGE, hasSheets, SHEET_KINDS, type SheetKind, type SheetPdfOptions } from "../model/sheetPdf";
 import { useProjectStore } from "../stores/projectStore";
 import { useSessionStore } from "../stores/sessionStore";
+import { ExportDialog, PaperSelect, SceneChoices } from "./exportParts";
 
 /** The choices for the kinds that are ticked. Also in the lined PDF's dialog. */
 export function SheetChoices({ kinds }: { kinds: AddedPages[] }) {
@@ -28,14 +27,7 @@ export function SheetChoices({ kinds }: { kinds: AddedPages[] }) {
   return (
     <>
       <div className="export-checks">
-        <span className="export-label">Paper</span>
-        <select value={options.paper} onChange={(ev) => set({ paper: ev.target.value as PaperId })}>
-          {PAPERS.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.label}
-            </option>
-          ))}
-        </select>
+        <PaperSelect value={options.paper} onChange={(paper) => set({ paper })} />
       </div>
       {has("storyboard") && (
         <>
@@ -100,79 +92,36 @@ export function SheetPdfDialog() {
   }, [kinds, options, project]);
 
   return (
-    <Dialog.Root open={kinds !== null} onOpenChange={(open) => !open && setKinds(null)}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content className="dialog-card import-dialog pdf-export-dialog" aria-describedby={undefined}>
-          <Dialog.Title className="import-title">Export storyboard, setups and gear</Dialog.Title>
-          <div className="import-body">
-            <section className="export-group">
-              <h3>What to print</h3>
-              <div className="export-checks">
-                {SHEET_KINDS.map(({ id, label }) => {
-                  const there = hasSheets(project, id);
-                  return (
-                    <label key={id} title={there ? undefined : "There is nothing to print yet"}>
-                      <input
-                        type="checkbox"
-                        checked={there && !!kinds?.includes(id)}
-                        disabled={!there}
-                        onChange={(ev) => setKinds(ev.target.checked ? [...(kinds ?? []), id] : (kinds ?? []).filter((one) => one !== id))}
-                      />
-                      {label}
-                    </label>
-                  );
-                })}
-              </div>
-              <p className="export-note">These go in one PDF. To put them with the script, use Export lined PDF.</p>
-            </section>
-            <section className="export-group">
-              <h3>Layout</h3>
-              <SheetChoices kinds={kinds ?? []} />
-            </section>
-            <section className="export-group">
-              <h3>Scenes</h3>
-              <div className="export-checks export-scenes">
-                <label>
-                  <input type="checkbox" checked={options.sceneIds === null} onChange={(ev) => set({ sceneIds: ev.target.checked ? null : project.scenes.map((s) => s.id) })} />
-                  All scenes
-                </label>
-                {options.sceneIds !== null &&
-                  project.scenes.map((scene, i) => (
-                    <label key={scene.id}>
-                      <input
-                        type="checkbox"
-                        checked={options.sceneIds!.includes(scene.id)}
-                        onChange={(ev) => set({ sceneIds: ev.target.checked ? [...options.sceneIds!, scene.id] : options.sceneIds!.filter((id) => id !== scene.id) })}
-                      />
-                      {i + 1}. {[scene.heading.indicator, scene.heading.location].filter(Boolean).join(" ") || "Scene"}
-                      {scene.heading.time ? ` - ${scene.heading.time}` : ""}
-                    </label>
-                  ))}
-              </div>
-            </section>
-            <p className="import-summary">{pages === null ? "Working out the pages…" : pages === 0 ? "Nothing to print with these choices." : `${pages} ${pages === 1 ? "page" : "pages"}.`}</p>
-          </div>
-          <div className="dialog-buttons">
-            <button type="button" className="dialog-btn" onClick={() => setKinds(null)}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="dialog-btn dialog-btn-primary"
-              autoFocus
-              disabled={!pages}
-              onClick={() => {
-                const chosen = kinds ?? [];
-                setKinds(null);
-                void commands.exportSheets(chosen);
-              }}
-            >
-              Export
-            </button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <ExportDialog title="Export storyboard, setups and gear" open={kinds !== null} onClose={() => setKinds(null)} disabled={!pages} onExport={() => void commands.exportSheets(kinds ?? [])}>
+      <section className="export-group">
+        <h3>What to print</h3>
+        <div className="export-checks">
+          {SHEET_KINDS.map(({ id, label }) => {
+            const there = hasSheets(project, id);
+            return (
+              <label key={id} title={there ? undefined : "There is nothing to print yet"}>
+                <input
+                  type="checkbox"
+                  checked={there && !!kinds?.includes(id)}
+                  disabled={!there}
+                  onChange={(ev) => setKinds(ev.target.checked ? [...(kinds ?? []), id] : (kinds ?? []).filter((one) => one !== id))}
+                />
+                {label}
+              </label>
+            );
+          })}
+        </div>
+        <p className="export-note">These go in one PDF. To put them with the script, use Export lined PDF.</p>
+      </section>
+      <section className="export-group">
+        <h3>Layout</h3>
+        <SheetChoices kinds={kinds ?? []} />
+      </section>
+      <section className="export-group">
+        <h3>Scenes</h3>
+        <SceneChoices project={project} value={options.sceneIds} onChange={(sceneIds) => set({ sceneIds })} />
+      </section>
+      <p className="import-summary">{pages === null ? "Working out the pages…" : pages === 0 ? "Nothing to print with these choices." : `${pages} ${pages === 1 ? "page" : "pages"}.`}</p>
+    </ExportDialog>
   );
 }

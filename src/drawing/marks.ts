@@ -3,10 +3,9 @@
  * the old shape while dragging; this writes that change into the version 2 model.
  */
 import { longestSegmentIndex, rejoinIndex, rejoinPoints, splitPoints } from "../gestures/lineDrag";
-import { getLineDisplayLabel } from "../lib/annotationUtils";
 import { computeMarginContinuationTrim, type MarginTrimHint } from "../lib/lineMarginContinuation";
 import { FALLBACK_PAGE } from "../io/migrateV1";
-import { legacyLine, legacyText, lineToV2, textToV2, toLegacyProject } from "../legacy/legacyView";
+import { legacyLine, legacyText, lineToV2, textToV2 } from "../legacy/legacyView";
 import * as edits from "../model/edits";
 import type { LineMark as V2LineMark, TextMark as V2TextMark } from "../model/types";
 import { applyDrawing, applyDrawingIntoLastStep, drawing } from "../stores/drawing";
@@ -20,32 +19,6 @@ const session = () => useSessionStore.getState();
 function applyStep(edit: edits.Edit): void {
   breakUndoGroup();
   applyDrawing(edit);
-}
-
-/** Lines whose old "shot type" field is unlocked. The version 2 model has no such lock. */
-let shotTypeUnlocked: ReadonlySet<string> = new Set();
-const listeners = new Set<() => void>();
-
-export function shotTypeUnlocks(): ReadonlySet<string> {
-  return shotTypeUnlocked;
-}
-
-export function subscribeShotTypeUnlock(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-function emit(): void {
-  listeners.forEach((listener) => listener());
-}
-
-/** `locked` is the old field lock: true follows the shot. */
-export function noteShotTypeLock(id: string, locked: boolean): void {
-  const next = new Set(shotTypeUnlocked);
-  if (locked) next.delete(id);
-  else next.add(id);
-  shotTypeUnlocked = next;
-  emit();
 }
 
 function lineMark(id: string) {
@@ -91,7 +64,7 @@ export function rejoinLine(id: string, vertexIndex?: number): void {
 export function replaceLine(id: string, patch: Partial<LineAnnotation>): void {
   const base = lineMark(id);
   if (!base) return;
-  const shown = legacyLine(base, v2(), shotTypeUnlocked.has(id));
+  const shown = legacyLine(base, v2());
   applyDrawing(edits.replaceMark(lineToV2({ ...shown, ...patch } as typeof shown, v2(), base)));
 }
 
@@ -152,8 +125,7 @@ export function applyMarginContinuationTrim(
     trimmed.points.every((p, i) => p.x === shown.points[i]!.x && p.y === shown.points[i]!.y);
   if (same) return;
   // The trim belongs to the gesture that drew or moved the line, so it shares its undo step.
-  const full = legacyLine(base, v2(), shotTypeUnlocked.has(lineId));
-  applyDrawingIntoLastStep(edits.replaceMark(lineToV2({ ...full, ...trimmed } as typeof full, v2(), base)));
+  applyDrawingIntoLastStep(edits.replaceMark(lineToV2({ ...shown, ...trimmed } as typeof shown, v2(), base)));
 }
 
 /** Clip only the first and last segments. Interior vertices stay where they are. */
@@ -177,12 +149,4 @@ export function selectMark(id: string): void {
   const shotId = mark && mark.kind !== "image" ? mark.shotId : undefined;
   const scene = v2().scenes.find((item) => item.shots.some((shot) => shot.id === shotId));
   if (scene) session().setSceneCollapsed(scene.id, false);
-}
-
-/** Caption text used when a line's label lock opens. */
-export function currentLineLabel(id: string): string {
-  const base = lineMark(id);
-  if (!base) return "";
-  const shown = legacyLine(base, v2(), shotTypeUnlocked.has(id));
-  return getLineDisplayLabel(shown, toLegacyProject(v2()));
 }
