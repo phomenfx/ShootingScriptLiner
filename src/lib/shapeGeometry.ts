@@ -208,7 +208,7 @@ export function hitsShape(shape: ShapeMark, page: Point, marginPt: number): bool
   return Math.abs(local.x) <= shape.widthPt / 2 + marginPt && Math.abs(local.y) <= shape.heightPt / 2 + marginPt;
 }
 
-function distanceToSegment(p: Point, a: Point, b: Point): number {
+export function distanceToSegment(p: Point, a: Point, b: Point): number {
   const [dx, dy] = [b.x - a.x, b.y - a.y];
   const length = dx * dx + dy * dy;
   const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length));

@@ -90,7 +90,7 @@ function kept<K extends object, T>(make: (item: K, mark: Mark | undefined, at: P
   };
 }
 
-export const useFontsLoaded = () => useSyncExternalStore(onFontsLoaded, fontsLoaded);
+export const useFontsLoaded = () => useSyncExternalStore(onFontsLoaded, fontsLoaded, fontsLoaded);
 
 const textHalo = (outline: { color: string; widthPt: number } | undefined, labelScale: number): Halo | undefined =>
   outline && outline.widthPt > 0 ? { color: outline.color, widthPx: outline.widthPt * labelScale } : undefined;

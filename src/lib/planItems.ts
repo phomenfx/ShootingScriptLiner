@@ -9,7 +9,7 @@ import type { Point } from "./geometry";
 import { newId } from "./ids";
 import { hasFront, lightLook, lightText } from "./planLights";
 import { sizeFactor } from "./planSizes";
-import { hitsShape, rotateAround, shapeCenter, toLocal } from "./shapeGeometry";
+import { distanceToSegment, hitsShape, rotateAround, shapeCenter, toLocal } from "./shapeGeometry";
 
 export const PLAN_KINDS = ["camera", "actor", "light", "move", "axis", "wall", "door", "window", "furniture", "stand", "north"] as const;
 export type PlanKind = (typeof PLAN_KINDS)[number];
@@ -115,7 +115,7 @@ export function ontoWall(marks: Mark[], kind: string, p: Point, reachPt: number,
 
 /** A door or window centered on the wall it was put on and turned along it. It keeps the way it faced. */
 export function alongWall(marks: Mark[], item: ShapeMark, p: Point, reachPt: number): ShapeMark {
-  const wall = marks.find((mark): mark is ShapeMark => mark.kind === "shape" && mark.shape === "wall" && distanceTo(endsOf(mark), p) <= reachPt + mark.heightPt / 2);
+  const wall = marks.find((mark): mark is ShapeMark => mark.kind === "shape" && mark.shape === "wall" && distanceToSegment(p, ...endsOf(mark)) <= reachPt + mark.heightPt / 2);
   if (!wall) return item;
   const [a, b] = endsOf(wall);
   const long = Math.max(wall.widthPt, 1);
@@ -126,12 +126,6 @@ export function alongWall(marks: Mark[], item: ShapeMark, p: Point, reachPt: num
   const [from, to] = endsOf(item);
   const way = (to.x - from.x) * u.x + (to.y - from.y) * u.y < -1e-6 ? -1 : 1;
   return withEnds({ ...item, heightPt: wall.heightPt }, at(along - half * way), at(along + half * way));
-}
-
-function distanceTo([a, b]: [Point, Point], p: Point): number {
-  const [dx, dy] = [b.x - a.x, b.y - a.y];
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
 }
 
 /** Copies put on a plan: a camera or actor whose letter is taken there gets the next free one. */

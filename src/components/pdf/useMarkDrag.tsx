@@ -1,0 +1,216 @@
+/* Drawing a line, and dragging lines, captions and notes: by their handles or as a whole. */
+import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import * as commands from "../../commands";
+import { addLine, addLineJoined, applyMarginContinuationTrim, replaceLine, updateText } from "../../drawing/marks";
+import { labelDragPatch } from "../../gestures/labelDrag";
+import { clonedLinePoints, dragLinePoints, drawPreviewEnd, finishDrawEnd, type LineHandle } from "../../gestures/lineDrag";
+import { noteMovePatch, noteResizePatch } from "../../gestures/noteDrag";
+import { toLegacyProject } from "../../legacy/legacyView";
+import { cloneLine, createLineFromShot, getLineFontFamily, getLineLabelBold, getLineScriptLabels, getTextDisplayText, getTextLabelBold } from "../../lib/annotationUtils";
+import { distance, normalizedToPx } from "../../lib/coords";
+import { inkLine } from "../../lib/ink";
+import type { MarginTrimHint } from "../../lib/lineMarginContinuation";
+import { measureViewerText, viewerFontShorthand, type BoxHandle, type TextFrame } from "../../lib/textBox";
+import { shiftBox, unionBox, type Box, type Shift } from "../../model/arrange";
+import * as edits from "../../model/edits";
+import { applyDrawing, drawing } from "../../stores/drawing";
+import { breakUndoGroup } from "../../stores/projectStore";
+import { useSessionStore } from "../../stores/sessionStore";
+import type { LineAnnotation, NormalizedPoint, TextAnnotation } from "../../types/annotations";
+import type { Project as DrawnProject } from "../../types/project";
+import { pointBox, type AlignGuides } from "./useAlignGuides";
+
+type Px = { x: number; y: number };
+type FromFrame = { startPx: Px; startFrame: TextFrame };
+type OfLabel = FromFrame & { which: "primary" | "secondary"; origin: LineAnnotation; anchor: Px };
+
+export type MarkDrag =
+  | { type: "draw"; start: NormalizedPoint }
+  | { type: "handle"; handle: LineHandle; origin: LineAnnotation }
+  | { type: "alt-clone"; origin: LineAnnotation }
+  | ({ type: "note-move"; origin: TextAnnotation } & FromFrame)
+  | ({ type: "note-resize"; origin: TextAnnotation; handle: BoxHandle } & FromFrame)
+  | ({ type: "label-move" } & OfLabel)
+  | ({ type: "label-resize"; handle: BoxHandle } & OfLabel);
+
+/** How far a box is pulled into line, with the guides drawn for where it ends up. */
+export function pullBox(guides: AlignGuides, box: Box, moving: string[], e: ReactPointerEvent): Shift {
+  const by = guides.snap(box, moving, e);
+  guides.show(shiftBox(box, by));
+  return by;
+}
+
+/** Which part of a line was just changed: the margin rule trims it from there. */
+function trimmedFrom({ handle, origin }: Extract<MarkDrag, { type: "handle" }>): MarginTrimHint {
+  if (handle.kind !== "vertex") return "center";
+  return handle.index === 0 ? "start" : handle.index === origin.points.length - 1 ? "end" : "center";
+}
+
+export function useMarkDrag({
+  project,
+  pageNum,
+  width,
+  height,
+  sheetPt,
+  ptPerPx,
+  labelScale,
+  pageHeightPt,
+  onScript,
+  onFrame,
+  snapDegrees,
+  guides,
+}: {
+  project: DrawnProject;
+  pageNum: number;
+  width: number;
+  height: number;
+  sheetPt: { widthPt: number; heightPt: number };
+  ptPerPx: number;
+  /** Page pixels per point of text. */
+  labelScale: number;
+  pageHeightPt: number;
+  onScript: boolean;
+  onFrame: boolean;
+  snapDegrees: number;
+  guides: AlignGuides;
+}) {
+  const activeTool = useSessionStore((s) => s.activeTool);
+  const linkedShotId = useSessionStore((s) => (onScript && s.selection?.kind === "shot" ? s.selection.ids[0] : undefined));
+  const dragRef = useRef<MarkDrag | null>(null);
+  /** The line being drawn, on to the pointer. */
+  const [drawn, setDrawn] = useState<{ start: NormalizedPoint; end: NormalizedPoint } | null>(null);
+  /** The pointer while drawing a line, after lining up. */
+  const drawEnd = useRef<NormalizedPoint | null>(null);
+
+  /** The pointer moved so that the points it drags line up. `place` gives those points for a pointer. */
+  const pullPointer = (pu: NormalizedPoint, moving: string[], e: ReactPointerEvent, place: (at: NormalizedPoint) => NormalizedPoint[]): NormalizedPoint => {
+    const boxAt = (at: NormalizedPoint) => unionBox(place(at).map((point) => pointBox({ x: point.x * sheetPt.widthPt, y: point.y * sheetPt.heightPt })))!;
+    const by = guides.snap(boxAt(pu), moving, e);
+    const next = { x: pu.x + by.dx / sheetPt.widthPt, y: pu.y + by.dy / sheetPt.heightPt };
+    guides.show(boxAt(next));
+    return next;
+  };
+
+  const begin = (drag: MarkDrag) => {
+    dragRef.current = drag;
+    drawEnd.current = null;
+    if (drag.type === "draw") setDrawn({ start: drag.start, end: drag.start });
+  };
+
+  const moveNote = (drag: Extract<MarkDrag, { type: "note-move" }>, dx: number, dy: number, page: { w: number; h: number; scale: number }, e: ReactPointerEvent) => {
+    const f = drag.startFrame;
+    const box = { left: (f.left + dx) * ptPerPx, top: (f.top + dy) * ptPerPx, right: (f.left + f.width + dx) * ptPerPx, bottom: (f.top + f.height + dy) * ptPerPx };
+    const by = pullBox(guides, box, [drag.origin.id], e);
+    updateText(drag.origin.id, noteMovePatch(f, dx + by.dx / ptPerPx, dy + by.dy / ptPerPx, page));
+  };
+  const resizeNote = ({ origin: note, startFrame, handle }: Extract<MarkDrag, { type: "note-resize" }>, dx: number, dy: number, page: { w: number; h: number; scale: number }) => {
+    const live = toLegacyProject(drawing());
+    updateText(
+      note.id,
+      noteResizePatch(note, startFrame, handle, dx, dy, page, getTextDisplayText(note, live), getTextLabelBold(note, live), note.labelItalic === true, note.fontFamily ?? live.defaultLine.fontFamily)
+    );
+  };
+  const dragLabel = (drag: Extract<MarkDrag, { type: "label-move" | "label-resize" }>, dx: number, dy: number, scale: number) => {
+    const { origin: line, which, startFrame, anchor } = drag;
+    const live = toLegacyProject(drawing());
+    const labels = getLineScriptLabels(line, live);
+    const font = viewerFontShorthand(getLineFontFamily(line, live), startFrame.fontSize, getLineLabelBold(line, live), line.labelItalic === true);
+    replaceLine(
+      line.id,
+      labelDragPatch({
+        which,
+        resizing: drag.type === "label-resize",
+        handle: drag.type === "label-resize" ? drag.handle : null,
+        startFrame,
+        anchor,
+        dx,
+        dy,
+        sampleText: (which === "primary" ? labels.primary : labels.secondary) ?? "",
+        align: (which === "primary" ? line.labelAlign : line.secondaryAlign) ?? "left",
+        scale,
+        measure: (sample) => measureViewerText(sample, font),
+      })
+    );
+  };
+
+  /** `px` is the pointer in page pixels, with the size and scale of the page as it is on screen. */
+  const move = (pu: NormalizedPoint, px: Px & { w: number; h: number; scale: number }, e: ReactPointerEvent) => {
+    const drag = dragRef.current;
+    if (!drag || drag.type === "alt-clone") return;
+    if (drag.type === "draw") {
+      const endFor = (at: NormalizedPoint) => drawPreviewEnd(drag.start, at, snapDegrees, e.shiftKey);
+      drawEnd.current = pullPointer(pu, [], e, (at) => [endFor(at)]);
+      setDrawn({ start: drag.start, end: endFor(drawEnd.current) });
+      return;
+    }
+    if (drag.type === "handle") {
+      const { origin, handle } = drag;
+      const pointsFor = (at: NormalizedPoint) => dragLinePoints(origin.points, handle, at, snapDegrees, e.shiftKey);
+      const at = pullPointer(pu, [origin.id], e, (to) => pointsFor(to).slice(handle.index, handle.index + (handle.kind === "vertex" ? 1 : 2)));
+      replaceLine(origin.id, { points: pointsFor(at) });
+      return;
+    }
+    const dx = px.x - drag.startPx.x;
+    const dy = px.y - drag.startPx.y;
+    if (Math.hypot(dx, dy) < 1) return;
+    if (drag.type === "note-move") moveNote(drag, dx, dy, px, e);
+    else if (drag.type === "note-resize") resizeNote(drag, dx, dy, px);
+    else dragLabel(drag, dx, dy, px.scale);
+  };
+
+  /** Adds the line that was drawn. Returns its id when the margin rule applies to it. */
+  const finishLine = (start: NormalizedPoint, end: NormalizedPoint, e: ReactPointerEvent): string | null => {
+    if (onFrame) {
+      const at = (n: NormalizedPoint) => ({ x: n.x * width * ptPerPx, y: n.y * height * ptPerPx });
+      if (distance(normalizedToPx(start, width, height), normalizedToPx(end, width, height)) < 3) return null;
+      const line = inkLine(drawing(), [at(start), at(end)], useSessionStore.getState().ink, activeTool === "arrow");
+      breakUndoGroup();
+      applyDrawing(edits.addMarks([line]));
+      breakUndoGroup();
+      useSessionStore.getState().select("mark", line.id);
+      return null;
+    }
+    if (onScript && (e.ctrlKey || e.metaKey)) {
+      // Ctrl+drag: a new shot for this line, in one undo step.
+      const shotId = commands.newShotForLine();
+      const line = createLineFromShot(pageNum, [start, end], toLegacyProject(drawing()), shotId);
+      addLineJoined(line);
+      return line.id;
+    }
+    const line = createLineFromShot(pageNum, [start, end], project, linkedShotId);
+    addLine(line, true);
+    return line.id;
+  };
+
+  const up = (pu: NormalizedPoint, e: ReactPointerEvent) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    cancel();
+    let changed: string | null = null;
+    let from: MarginTrimHint = "drawEnd";
+    if (drag.type === "draw") changed = finishLine(drag.start, finishDrawEnd(drag.start, drawEnd.current ?? pu, snapDegrees, e.shiftKey), e);
+    else if (drag.type === "alt-clone") {
+      const copy = cloneLine(drag.origin, pageNum);
+      copy.points = clonedLinePoints(drag.origin.points, pu);
+      addLine(copy);
+      changed = copy.id;
+      from = "center";
+    } else if (drag.type === "handle") {
+      changed = drag.origin.id;
+      from = trimmedFrom(drag);
+    }
+    // Lines run past the margin only on the script.
+    if (changed && onScript) applyMarginContinuationTrim(changed, pageHeightPt, from);
+  };
+  const cancel = () => {
+    dragRef.current = null;
+    setDrawn(null);
+  };
+
+  const [a, b] = drawn ? [normalizedToPx(drawn.start, width, height), normalizedToPx(drawn.end, width, height)] : [];
+  /** The line being drawn. */
+  const layer: ReactNode = a && b && (
+    <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#4a9eff" strokeWidth={2 * labelScale} strokeDasharray={`${4 * labelScale} ${4 * labelScale}`} pointerEvents="none" />
+  );
+  return { begin, move, up, cancel, layer };
+}
