@@ -78,6 +78,8 @@ export type PrefsValues = {
   tableGroupBy: "scene" | "date" | "none";
   /** Shot list table column widths the user dragged, in rem, by column id. */
   tableColumnWidths: Record<string, number>;
+  /** Setups table columns switched from how they start: shown or hidden. */
+  setupColumnsShown: Record<string, boolean>;
   /** Shot list table zoom, 1 = 100%. */
   tableZoom: number;
   /** Export shot list PDF choices. */
@@ -137,6 +139,7 @@ type PrefsState = PrefsValues & {
   setTableGroupBy: (by: "scene" | "date" | "none") => void;
   /** A width in rem, or null for the column's normal width. */
   setTableColumnWidth: (column: string, width: number | null) => void;
+  setSetupColumnShown: (column: string, shown: boolean) => void;
   setTableZoom: (zoom: number) => void;
   setShotListPdf: (options: ShotListPdfOptions) => void;
   setLinedPdf: (options: PdfExportOptions) => void;
@@ -244,6 +247,7 @@ export const usePrefsStore = create<PrefsState>()(
       tableColumnOrder: [],
       tableGroupBy: "scene",
       tableColumnWidths: {},
+      setupColumnsShown: {},
       tableZoom: 1,
       shotListPdf: DEFAULT_SHOT_LIST_PDF,
       linedPdf: DEFAULT_PDF_OPTIONS,
@@ -366,6 +370,7 @@ export const usePrefsStore = create<PrefsState>()(
           else tableColumnWidths[column] = width;
           return { tableColumnWidths };
         }),
+      setSetupColumnShown: (column, shown) => set((s) => ({ setupColumnsShown: { ...s.setupColumnsShown, [column]: shown } })),
       setTableZoom: (zoom) => set({ tableZoom: clampTableZoom(zoom) }),
       setShotListPdf: (shotListPdf) => set({ shotListPdf }),
       setLinedPdf: (linedPdf) => set({ linedPdf }),
@@ -389,6 +394,7 @@ export const usePrefsStore = create<PrefsState>()(
           tableColumnOrder: Array.isArray(s.tableColumnOrder) ? s.tableColumnOrder : [],
           tableGroupBy: s.tableGroupBy === "date" || s.tableGroupBy === "none" ? s.tableGroupBy : "scene",
           tableColumnWidths: s.tableColumnWidths && typeof s.tableColumnWidths === "object" ? s.tableColumnWidths : {},
+          setupColumnsShown: s.setupColumnsShown && typeof s.setupColumnsShown === "object" ? s.setupColumnsShown : {},
           tableZoom: typeof s.tableZoom === "number" ? clampTableZoom(s.tableZoom) : 1,
           shotListPdf: { ...DEFAULT_SHOT_LIST_PDF, ...(s.shotListPdf && typeof s.shotListPdf === "object" ? s.shotListPdf : {}) },
           linedPdf: { ...DEFAULT_PDF_OPTIONS, ...(s.linedPdf && typeof s.linedPdf === "object" ? s.linedPdf : {}) },
@@ -435,6 +441,7 @@ export const usePrefsStore = create<PrefsState>()(
         tableColumnOrder,
         tableGroupBy,
         tableColumnWidths,
+        setupColumnsShown,
         tableZoom,
         shotListPdf,
         linedPdf,
@@ -467,6 +474,7 @@ export const usePrefsStore = create<PrefsState>()(
         tableColumnOrder,
         tableGroupBy,
         tableColumnWidths,
+        setupColumnsShown,
         tableZoom,
         shotListPdf,
         linedPdf,

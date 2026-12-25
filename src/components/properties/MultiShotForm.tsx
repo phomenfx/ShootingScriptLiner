@@ -9,6 +9,7 @@ import { choiceEntries } from "../../model/registry";
 import { fieldOn } from "../../model/shotFields";
 import type { Project, Shot } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
+import { SetupPicker } from "./ShotSceneForms";
 import { Field, Footer, FooterButton, Group, Select } from "./parts";
 
 const MIXED = "\u0000mixed";
@@ -36,6 +37,8 @@ export function MultiShotInspector({ project, ids }: { project: Project; ids: st
   const priority = shared((f) => f.shot.priority);
   const date = shared((f) => effectiveShot(f.scene, f.shot).date ?? "");
   const type = shared((f) => f.shot.type ?? "");
+  // A setup belongs to one scene, so only shots of one scene can share it.
+  const scene = found.every((f) => f.scene === found[0]?.scene) ? found[0]?.scene : undefined;
   const hidden = found.filter((f) => !f.shot.visible).length;
 
   return (
@@ -107,6 +110,11 @@ export function MultiShotInspector({ project, ids }: { project: Project; ids: st
                   if (e.key === "Enter") e.currentTarget.blur();
                 }}
               />
+            </Field>
+          )}
+          {on("setup") && (
+            <Field label="Setup" wide>
+              {scene ? <SetupPicker scene={scene} shots={found.map((f) => f.shot)} /> : <span className="pf-none">Pick shots of one scene to put them in a setup.</span>}
             </Field>
           )}
           <Field label="On the script" wide>

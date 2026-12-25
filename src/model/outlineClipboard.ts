@@ -16,8 +16,16 @@ function cloneShot(shot: Shot): Shot {
   return { ...structuredClone(shot), id: newId() };
 }
 
+/** A copied scene has its own copies of the setups, and its shots link to those. */
 function cloneScene(scene: Scene): Scene {
-  return { ...structuredClone(scene), id: newId(), shots: scene.shots.map(cloneShot) };
+  const ids = new Map((scene.setups ?? []).map((setup) => [setup.id, newId()]));
+  const shots = scene.shots.map(cloneShot).map((shot) => (shot.setupId && ids.has(shot.setupId) ? { ...shot, setupId: ids.get(shot.setupId)! } : shot));
+  return {
+    ...structuredClone(scene),
+    id: newId(),
+    ...(scene.setups ? { setups: scene.setups.map((setup) => ({ ...structuredClone(setup), id: ids.get(setup.id)! })) } : {}),
+    shots,
+  };
 }
 
 /** The clip for the selected shots or scenes, in list order. */

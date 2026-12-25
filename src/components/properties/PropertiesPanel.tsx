@@ -1,5 +1,6 @@
 import { MultiShotInspector } from "./MultiShotForm";
 import { captionFieldText } from "../../model/captions";
+import { findSetup } from "../../model/setups";
 import * as edits from "../../model/edits";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -8,7 +9,7 @@ import { ColorBar } from "./ColorBar";
 import { ImageInspector } from "./ImageForm";
 import { MultiMarkInspector } from "./MultiMarkForm";
 import { ShapeInspector } from "./ShapeForm";
-import { SceneInspector, ShotInspector } from "./ShotSceneForms";
+import { SceneInspector, SetupInspector, ShotInspector } from "./ShotSceneForms";
 
 const MARK_NAMES: Record<string, string> = { line: "Line", text: "Note", shape: "Shape", image: "Image" };
 
@@ -33,6 +34,11 @@ function PropertiesBody() {
   if (selection?.kind === "scene") {
     const scene = project.scenes.find((sc) => sc.id === id);
     if (scene) return <div className="pf" key={scene.id}><SceneInspector project={project} scene={scene} /></div>;
+  }
+
+  if (selection?.kind === "setup") {
+    const found = findSetup(project, id);
+    if (found) return <div className="pf" key={found.setup.id}><SetupInspector project={project} scene={found.scene} setup={found.setup} /></div>;
   }
 
   if (selection?.kind === "shot" && selection.ids.length > 1) {

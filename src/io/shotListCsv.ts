@@ -12,6 +12,7 @@ import { cameraNames, effectiveShot } from "../model/captions";
 import { formatEighths, formatPageRange, shotLength } from "../model/pageLength";
 import { choiceLabel } from "../model/registry";
 import { sceneNumber as sceneNumberOf } from "../model/numbering";
+import { setupOf } from "../model/setups";
 import { listScenes } from "../model/shotList";
 import type { CameraRow, Project } from "../model/types";
 
@@ -113,7 +114,7 @@ export function buildShotListRows(project: Project): ShotListRow[] {
         Indicator: e.indicator,
         Location: e.location,
         Time: e.time,
-        Setup: shot.setup ?? "",
+        Setup: setupOf(scene, shot)?.name ?? "",
         "Est. minutes": shot.estimatedMinutes === undefined ? "" : String(shot.estimatedMinutes),
         Movement: multi(e.movement),
         System: multi(e.system),

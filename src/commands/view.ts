@@ -1,5 +1,6 @@
 /** Moving around: jumping, zoom, layouts, Scenes views and undo. */
 import { findShot, updateSettings } from "../model/edits";
+import { findSetup } from "../model/setups";
 import { findHeadings, scenePage, type FoundHeading } from "../model/sceneDetect";
 import {
   breakUndoGroup,
@@ -129,7 +130,9 @@ function dropStaleSelection(): void {
       ? p.marks.some((m) => m.id === id)
       : selection.kind === "shot"
         ? !!findShot(p, id)
-        : p.scenes.some((s) => s.id === id);
+        : selection.kind === "setup"
+          ? !!findSetup(p, id)
+          : p.scenes.some((s) => s.id === id);
   if (!selection.ids.every(exists)) session().clearSelection();
 }
 

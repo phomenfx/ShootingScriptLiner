@@ -16,6 +16,7 @@ import { openContextMenu } from "../ContextMenu";
 import { outlinerCollisionDetection } from "../../lib/dndCollision";
 import { createScene, createShot } from "../../model/defaults";
 import * as edits from "../../model/edits";
+import { fieldOn } from "../../model/shotFields";
 import { lineCountsByShot, listScenes, nextPriority, nextStatus } from "../../model/shotList";
 import type { Scene, Shot } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
@@ -23,6 +24,8 @@ import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { KeepPlace } from "./KeepPlace";
 import { SceneBlock, ShotRow } from "./rows";
+import { SetupTable } from "./SetupTable";
+import { setupMenu } from "./setupMenu";
 import { ShotTable } from "./ShotTable";
 import { keysFor, useShortcutKeys, withKey } from "../../hooks/useShortcutKeys";
 
@@ -56,6 +59,7 @@ export function ScenesViewSwitch() {
 
 export function ScenePanel() {
   const view = useSessionStore((s) => s.scenesView);
+  const tableOf = useSessionStore((s) => s.tableOf);
   const project = useProjectStore((s) => s.project);
   const selection = useSessionStore((s) => s.selection);
   const collapsed = useSessionStore((s) => s.collapsedSceneIds);
@@ -180,7 +184,7 @@ export function ScenePanel() {
 
   const allCollapsed = project.scenes.length > 0 && project.scenes.every((scene) => collapsed[scene.id]);
 
-  if (view === "table") return <ShotTable />;
+  if (view === "table") return tableOf === "setups" && fieldOn(project, "setup") ? <SetupTable /> : <ShotTable />;
 
   /** Right-click on a scene or shot row: select it, then offer the clipboard actions. */
   function rowMenu(e: React.MouseEvent) {
@@ -198,6 +202,7 @@ export function ScenePanel() {
       { label: "Copy", shortcut: keysFor("copy"), onSelect: commands.copy },
       { label: "Paste", shortcut: keysFor("paste"), disabled: !hasClip, onSelect: () => commands.paste() },
       { label: `Duplicate ${what}`, shortcut: keysFor("duplicate"), onSelect: commands.duplicateSelection },
+      ...(shotId && fieldOn(project, "setup") ? [{ label: "Setup", sub: setupMenu(project, [shotId]) }] : []),
       "separator",
       shotId
         ? { label: "Show on script", onSelect: () => void commands.jumpToShot(shotId) }

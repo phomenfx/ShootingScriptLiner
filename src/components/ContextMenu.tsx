@@ -8,7 +8,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { create } from "zustand";
 
 export type ContextMenuItem =
-  | { label: string; shortcut?: string; disabled?: boolean; danger?: boolean; onSelect: () => void }
+  | { label: string; shortcut?: string; disabled?: boolean; danger?: boolean; /** One of a set: marked when it is the current one. */ checked?: boolean; onSelect: () => void }
   /** A row that opens its own list to the side. */
   | { label: string; sub: ContextMenuItem[] }
   /** A small title over the rows below it. */
@@ -24,6 +24,11 @@ export function openContextMenu(e: ReactMouseEvent | MouseEvent, items: ContextM
   e.preventDefault();
   e.stopPropagation();
   useMenu.setState({ at: { x: e.clientX, y: e.clientY }, items });
+}
+
+/** Opens the menu at a place on the page, such as under a cell. */
+export function openMenuAt(x: number, y: number, items: ContextMenuItem[]): void {
+  useMenu.setState({ at: { x, y }, items });
 }
 
 /** The rows of a menu, for use in any dropdown. */
@@ -49,6 +54,7 @@ export function MenuRows({ items }: { items: ContextMenuItem[] }) {
       </Dropdown.Sub>
     ) : (
       <Dropdown.Item key={index} className={item.danger ? "menu-item menu-item-danger" : "menu-item"} disabled={item.disabled} onSelect={item.onSelect}>
+        {item.checked !== undefined && <span className="menu-mark">{item.checked ? "✓" : ""}</span>}
         <span className="menu-text">{item.label}</span>
         {item.shortcut && <span className="menu-shortcut">{item.shortcut}</span>}
       </Dropdown.Item>

@@ -4,6 +4,8 @@ import type { ShotListPdfOptions } from "./shotListPdf";
 
 /**
  * Project data, version 2. This is both the save format and what the stores hold.
+ * A project with setups is saved as version 3, so an app that doesn't know them
+ * refuses the file instead of dropping them.
  *
  * Rules:
  * - Every position and size is in PDF points from the top-left corner of the
@@ -45,7 +47,7 @@ export type SceneHeading = { indicator: string; location: string; time: string }
 export type CameraRow = { name: string; lenses: string[] };
 
 /** Scene values that its shots inherit until they override them. */
-type SceneDefaults = {
+export type SceneDefaults = {
   /** Camera moves: dolly in, pan, handheld push… */
   movement: string[];
   /** Camera system or support: sticks, Steadicam, gimbal… */
@@ -58,8 +60,21 @@ type SceneDefaults = {
   date?: string;
 } & SceneExtras;
 
+/** The values a setup gives its shots. Only those it sets: a missing one follows the scene. */
+export type SetupDefaults = Partial<SceneDefaults>;
+
+/** One camera and lighting position that shots of a scene share. */
+export type Setup = {
+  id: string;
+  name: string;
+  description?: string;
+  /** Time for the whole setup. It counts once, in place of its shots' estimates. */
+  minutes?: number;
+  defaults: SetupDefaults;
+};
+
 /**
- * Scene values a shot overrides. A field that is present is unlocked, even when
+ * Setup or scene values a shot overrides. A field that is present is unlocked, even when
  * empty (an empty list means "deliberately none"). A missing field inherits.
  */
 export type ShotOwn = {
@@ -87,6 +102,7 @@ export type MarkOwn = {
   tags?: string[];
   additionalInfo?: string;
   notes?: string;
+  /** Printed in place of the setup's name. */
   setup?: string;
   indicator?: string;
   location?: string;
@@ -123,7 +139,10 @@ export type Shot = {
   status: string;
   /** Registry key: must, nice, low, or custom. */
   priority: string;
-  setup?: string;
+  /** Its setup, one of its scene's. */
+  setupId?: string;
+  /** Which of the setup's cameras it films with, counting from 0. Missing means all of them. */
+  setupCamera?: number;
   estimatedMinutes?: number;
   notes?: string;
   /** Per-shot print checkboxes that differ from the project caption settings. */
@@ -140,6 +159,8 @@ export type Scene = {
   visible: boolean;
   heading: SceneHeading;
   defaults: SceneDefaults;
+  /** Its setups, in script order. */
+  setups?: Setup[];
   shots: Shot[];
 };
 
@@ -470,6 +491,10 @@ export type Project = {
   script?: ScriptInfo;
   settings: ProjectSettings;
   scenes: Scene[];
+  /** Setup ids in the order they will be shot. Setups it doesn't name come after. */
+  setupOrder?: string[];
+  /** When a shooting day starts, as "07:30". Missing: DAY_START. */
+  dayStart?: string;
   marks: Mark[];
   assets: Asset[];
   /** Guide lines dragged out of the rulers. */

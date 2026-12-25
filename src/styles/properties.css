@@ -258,6 +258,43 @@ textarea.pf-input {
   font-size: var(--font-size-sm);
 }
 
+/* A shot's setup, and a setup's shots */
+.pf-setup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  flex: 1;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.pf-setup .pf-input:only-child {
+  grid-column: 1 / -1;
+}
+
+.pf-setup .pf-btn {
+  grid-area: 1 / 2;
+}
+
+.pf-followed {
+  margin: 0 0 0.25rem;
+  color: var(--color-text-dim);
+  font-size: var(--font-size-sm);
+  font-style: italic;
+}
+
+.pf-chip .pf-chip-open {
+  color: inherit;
+  font: inherit;
+}
+
+.pf-chip-add {
+  max-width: 9rem;
+  border: 0;
+  background: var(--color-input);
+  color: var(--color-text-muted);
+  font: inherit;
+}
+
 /* Segmented and toggle buttons */
 .pf-segmented {
   display: flex;

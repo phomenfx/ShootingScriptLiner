@@ -5,16 +5,16 @@
  */
 import { sceneNumber } from "../../model/numbering";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, Minus, ChevronRight, Circle, Columns3, Plus, RotateCcw, Search, Square, SquareCheck, Star, Check, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronRight, Circle, Columns3, Plus, RotateCcw, Search, Square, SquareCheck, Star, Check, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import * as commands from "../../commands";
-import { MenuRows, openContextMenu, type ContextMenuItem } from "../ContextMenu";
+import { MenuRows, openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
 import { createScene, createShot } from "../../model/defaults";
 import * as edits from "../../model/edits";
 import { formatEighths, sceneLength } from "../../model/pageLength";
 import { isChecked } from "../../model/customFields";
 import { nextPriority, nextStatus } from "../../model/shotList";
-import { rememberingTags } from "../../model/suggestions";
+import { sceneMinutes, shotMinutes } from "../../model/setups";
 import {
   allColumns,
   canFilter,
@@ -36,20 +36,18 @@ import {
 } from "../../model/shotTable";
 import { formatExcelDate } from "../../lib/dateFormat";
 import type { Scene, Shot } from "../../model/types";
-import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
-import { TABLE_ZOOM_MAX, TABLE_ZOOM_MIN, usePrefsStore } from "../../stores/prefsStore";
+import { useProjectStore } from "../../stores/projectStore";
+import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
+import { GridCell, TableSwitch, TableZoom, useColumnWidths } from "./GridParts";
 import { KeepPlace } from "./KeepPlace";
+import { setupMenu } from "./setupMenu";
+import { useGridCells, type Cell } from "./useGridCells";
 import { keysFor, useShortcutKeys, withKey } from "../../hooks/useShortcutKeys";
 
-type Cell = { shotId: string; columnId: string };
-
 const session = () => useSessionStore.getState();
-function step(edit: edits.Edit) {
-  breakUndoGroup();
-  useProjectStore.getState().apply(edit);
-  breakUndoGroup();
-}
+/** One undo step. Putting a shot in a setup also says what that changed. */
+const step = commands.applyLinking;
 
 const STATUS_ICON: Record<string, typeof Check> = { shot: Check, pickup: RotateCcw, cut: X };
 const PRIORITY_ICON: Record<string, typeof Check> = { must: Star, low: ArrowDown };
@@ -68,20 +66,14 @@ export function ShotTable() {
   const setFilters = useSessionStore((s) => s.setTableFilters);
   const sort = useSessionStore((s) => s.tableSort);
   const setSort = useSessionStore((s) => s.setTableSort);
-  const [active, setActive] = useState<Cell | null>(null);
-  const [editing, setEditing] = useState<{ cell: Cell; text: string } | null>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
-
   const order = usePrefsStore((s) => s.tableColumnOrder);
   const ordered = useMemo(() => orderColumns(projectColumns(project), order), [order, project]);
   const columns = useMemo(() => ordered.filter((c) => c.id === "shot" || !hidden.includes(c.id)), [ordered, hidden]);
   // A filter or sort on a column that's turned off waits until the column is back.
   const filters = useMemo(() => savedFilters.filter((f) => ordered.some((c) => c.id === f.field)), [savedFilters, ordered]);
   const sortColumn = ordered.find((c) => c.id === sort?.field);
-  const widths = usePrefsStore((s) => s.tableColumnWidths);
   const zoom = usePrefsStore((s) => s.tableZoom);
-  const widthOf = (c: TableColumn) => widths[c.id] ?? c.width;
-  const setZoom = (z: number) => usePrefsStore.getState().setTableZoom(z);
+  const { widths, widthOf, setWidth, handle } = useColumnWidths();
   // Header being dragged, and where it would land.
   const [dragCol, setDragCol] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
@@ -123,38 +115,55 @@ export function ShotTable() {
   const selectedMark = selection?.kind === "mark" ? edits.findMark(project, selection.ids[0]) : undefined;
   const selectedShotId = selection?.kind === "shot" ? selection.ids[0] : selectedMark ? edits.markShotId(selectedMark) : undefined;
 
-  // Ctrl+scroll zooms the table instead of the page.
-  useEffect(() => {
-    const grid = gridRef.current;
-    if (!grid) return;
-    const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return;
-      e.preventDefault();
-      const z = usePrefsStore.getState().tableZoom;
-      usePrefsStore.getState().setTableZoom(z + (e.deltaY < 0 ? 0.1 : -0.1));
-    };
-    grid.addEventListener("wheel", onWheel, { passive: false });
-    return () => grid.removeEventListener("wheel", onWheel);
-  }, []);
+  const shotOf = (id: string) => edits.findShot(project, id);
+  const cycle = (shot: Shot, column: TableColumn) => {
+    const field = column.cycles;
+    if (field === "check") step(column.write!(project, shot, isChecked(shot.custom?.[column.id]) ? "" : "Yes"));
+    else if (field)
+      step(
+        edits.updateShot(shot.id, (s) => ({
+          ...s,
+          [field]: field === "status" ? nextStatus(s.status, project.settings.lists) : nextPriority(s.priority, project.settings.lists),
+        }))
+      );
+  };
+  const { gridRef, active, setActive, activate, startEdit, canClear, gridProps, cellProps } = useGridCells<Shot>({
+    project,
+    rowIds: shownIds,
+    columns,
+    find: (id) => {
+      const found = shotOf(id);
+      return found ? { scene: found.scene, row: found.shot } : undefined;
+    },
+    select: (id) => {
+      if (selection?.kind !== "shot" || selection.ids[0] !== id) session().select("shot", id);
+    },
+    step,
+    paste: (block, at) => pasteBlock(block, shownIds, columns, { shotId: at.rowId, columnId: at.columnId }),
+    cycle,
+    openMenu: (cell, x, y) => {
+      if (cell.columnId !== "setup") return false;
+      openMenuAt(x, y, setupMenu(project, [cell.rowId]));
+      return true;
+    },
+  });
 
   // Selecting a shot elsewhere moves the active cell to its row.
   useEffect(() => {
-    if (selectedShotId && active?.shotId !== selectedShotId && shownIds.includes(selectedShotId)) {
-      setActive({ shotId: selectedShotId, columnId: active?.columnId ?? "shot" });
+    if (selectedShotId && active?.rowId !== selectedShotId && shownIds.includes(selectedShotId)) {
+      setActive({ rowId: selectedShotId, columnId: active?.columnId ?? "shot" });
     }
   }, [selectedShotId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const columnOf = (id: string) => columns.find((c) => c.id === id);
   const showAll = () => commands.showAllHidden();
   const hideColumn = (column: TableColumn) => column.id !== "shot" && usePrefsStore.getState().setTableColumnHidden(column.id, true);
   const SHOW_ALL: ContextMenuItem = { label: "Show everything hidden", shortcut: keysFor("showAll"), onSelect: showAll };
 
   const cellMenu = (e: React.MouseEvent, shot: Shot, column: TableColumn) => {
-    const cell = { shotId: shot.id, columnId: column.id };
+    const cell: Cell = { rowId: shot.id, columnId: column.id };
     activate(cell);
     const found = shotOf(shot.id);
     const value = found ? column.read(project, found.scene, found.shot).text : "";
-    const editable = !!column.write && !column.readOnly && (!column.cycles || column.cycles === "check");
     const values = found && canFilter(column) ? cellValues(column, project, found.scene, found.shot) : [];
     openContextMenu(e, [
       { label: "Copy cell", shortcut: "Ctrl+C", onSelect: () => void navigator.clipboard?.writeText(value) },
@@ -163,9 +172,10 @@ export function ShotTable() {
         shortcut: "Ctrl+V",
         disabled: !column.write || column.readOnly,
         onSelect: () =>
-          void navigator.clipboard?.readText().then((text) => text && step(pasteBlock(parseCellBlock(text), shownIds, columns, cell))),
+          void navigator.clipboard?.readText().then((text) => text && step(pasteBlock(parseCellBlock(text), shownIds, columns, { shotId: shot.id, columnId: column.id }))),
       },
-      { label: "Clear cell", shortcut: "Del", disabled: !editable, onSelect: () => found && step(column.write!(project, found.shot, "")) },
+      { label: "Clear cell", shortcut: "Del", disabled: !canClear(column), onSelect: () => found && step(column.write!(project, found.shot, "")) },
+      ...(columns.some((c) => c.id === "setup") ? [{ label: "Setup", sub: setupMenu(project, [shot.id]) }] : []),
       "separator",
       ...(canFilter(column)
         ? [false, true].map((not) => ({
@@ -222,7 +232,7 @@ export function ShotTable() {
       { label: "Clear sort", disabled: !sort, onSelect: () => setSort(null) },
       ...(filterBy.length > 0 ? [{ label: "Filter", sub: filterBy }] : []),
       "separator",
-      { label: "Normal width", disabled: widths[column.id] === undefined, onSelect: () => usePrefsStore.getState().setTableColumnWidth(column.id, null) },
+      { label: "Normal width", disabled: widths[column.id] === undefined, onSelect: () => setWidth(column, null) },
       { label: "Reset all column widths", disabled: Object.keys(widths).length === 0, onSelect: () => Object.keys(widths).forEach((id) => usePrefsStore.getState().setTableColumnWidth(id, null)) },
       "separator",
       { label: "Move left", disabled: column.id === "shot" || at <= 1, onSelect: () => shiftColumn(column, -1) },
@@ -294,134 +304,6 @@ export function ShotTable() {
       { label: "Delete scene", danger: true, onSelect: () => commands.deleteSelection() },
     ]);
   };
-  const shotOf = (id: string) => edits.findShot(project, id);
-
-  const activate = (cell: Cell) => {
-    setActive(cell);
-    if (selection?.kind !== "shot" || selection.ids[0] !== cell.shotId) session().select("shot", cell.shotId);
-    gridRef.current?.focus({ preventScroll: true });
-  };
-
-  const commit = () => {
-    if (!editing) return;
-    const column = columnOf(editing.cell.columnId);
-    const found = shotOf(editing.cell.shotId);
-    setEditing(null);
-    if (!column?.write || !found) return;
-    if (column.read(project, found.scene, found.shot).text === editing.text) return;
-    step(rememberingTags(column.write(project, found.shot, editing.text), usePrefsStore.getState().suggestionDefaults));
-  };
-
-  const startEdit = (cell: Cell, text?: string) => {
-    const column = columnOf(cell.columnId);
-    const found = shotOf(cell.shotId);
-    if (!column || column.readOnly || column.cycles || !found) return;
-    const value = column.read(project, found.scene, found.shot);
-    // Inherited values start empty, so typing makes the shot's own value.
-    setEditing({ cell, text: text ?? (value.inherited ? "" : value.text) });
-  };
-
-  const cycle = (shot: Shot, column: TableColumn) => {
-    const field = column.cycles;
-    if (field === "check") {
-      step(column.write!(project, shot, isChecked(shot.custom?.[column.id]) ? "" : "Yes"));
-      return;
-    }
-    if (field) step(
-      edits.updateShot(shot.id, (s) => ({
-        ...s,
-        [field]: field === "status" ? nextStatus(s.status, project.settings.lists) : nextPriority(s.priority, project.settings.lists),
-      }))
-    );
-  };
-
-  const move = (dRow: number, dCol: number) => {
-    if (!active) return;
-    const r = Math.max(0, Math.min(shownIds.length - 1, shownIds.indexOf(active.shotId) + dRow));
-    const c = Math.max(0, Math.min(columns.length - 1, columns.findIndex((col) => col.id === active.columnId) + dCol));
-    const cell = { shotId: shownIds[r]!, columnId: columns[c]!.id };
-    activate(cell);
-    gridRef.current?.querySelector(`[data-cell="${cell.shotId}:${cell.columnId}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  };
-
-  const onGridKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (editing || !active) return;
-    // The table handles its own keys; app shortcuts (Delete shot, paste shot) wait.
-    const own = () => {
-      e.stopPropagation();
-      e.preventDefault();
-    };
-    if ((e.ctrlKey || e.metaKey) && ["=", "+", "-", "0"].includes(e.key)) {
-      own();
-      setZoom(e.key === "0" ? 1 : zoom + (e.key === "-" ? -0.1 : 0.1));
-      return;
-    }
-    if (e.ctrlKey || e.metaKey) {
-      // Let the browser fire copy and paste on the table, not the app's shot copy.
-      if (["c", "v", "x"].includes(e.key.toLowerCase())) e.stopPropagation();
-      return;
-    }
-    const keys: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
-    if (keys[e.key]) {
-      own();
-      move(...keys[e.key]!);
-    } else if (e.key === "Tab") {
-      own();
-      move(0, e.shiftKey ? -1 : 1);
-    } else if (e.key === "Enter" || e.key === "F2") {
-      own();
-      const column = columnOf(active.columnId);
-      const found = shotOf(active.shotId);
-      if (column?.cycles && found) cycle(found.shot, column);
-      else startEdit(active);
-    } else if (e.key === "Delete" || e.key === "Backspace") {
-      own();
-      const column = columnOf(active.columnId);
-      const found = shotOf(active.shotId);
-      if (column?.write && !column.readOnly && (!column.cycles || column.cycles === "check") && found) step(column.write(project, found.shot, ""));
-    } else if (e.key === "Escape") {
-      own();
-      setActive(null);
-    } else if (e.key.length === 1 && !e.altKey) {
-      own();
-      startEdit(active, e.key);
-    }
-  };
-
-  const onEditorKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    e.stopPropagation();
-    if (e.key === "Enter") {
-      e.preventDefault();
-      commit();
-      move(1, 0);
-    } else if (e.key === "Tab") {
-      e.preventDefault();
-      commit();
-      move(0, e.shiftKey ? -1 : 1);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      setEditing(null);
-      gridRef.current?.focus({ preventScroll: true });
-    }
-  };
-
-  const onPaste = (e: React.ClipboardEvent) => {
-    if (editing || !active) return;
-    const text = e.clipboardData.getData("text/plain");
-    if (!text) return;
-    e.preventDefault();
-    step(rememberingTags(pasteBlock(parseCellBlock(text), shownIds, columns, active), usePrefsStore.getState().suggestionDefaults));
-  };
-
-  const onCopy = (e: React.ClipboardEvent) => {
-    if (editing || !active) return;
-    const column = columnOf(active.columnId);
-    const found = shotOf(active.shotId);
-    if (!column || !found) return;
-    e.preventDefault();
-    e.clipboardData.setData("text/plain", column.read(project, found.scene, found.shot).text);
-  };
-
   const addScene = () => {
     const scene = createScene();
     step(edits.addScene(scene));
@@ -439,55 +321,34 @@ export function ShotTable() {
   const totalShots = project.scenes.reduce((n, s) => n + s.shots.length, 0);
   const hiddenByFilter = inOrder.reduce((n, r) => n + r.hiddenByFilter, 0);
   const allShots = project.scenes.flatMap((s) => s.shots);
-  const totalMinutes = allShots.reduce((n, s) => n + (s.estimatedMinutes ?? 0), 0);
+  const totalMinutes = project.scenes.reduce((n, s) => n + sceneMinutes(s), 0);
   const totalLength = sceneLength(project, allShots.map((s) => s.id));
   const width = columns.reduce((n, c) => n + widthOf(c), 0);
 
-  /** Dragging a header's right edge sets that column's width; a double-click puts it back. */
-  const startResize = (e: React.PointerEvent<HTMLElement>, c: TableColumn) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const handle = e.currentTarget;
-    handle.setPointerCapture(e.pointerId);
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const startX = e.clientX;
-    const start = widthOf(c);
-    const onMove = (ev: PointerEvent) => {
-      const next = Math.max(2, Math.round((start + (ev.clientX - startX) / (rem * zoom)) * 8) / 8);
-      usePrefsStore.getState().setTableColumnWidth(c.id, next);
-    };
-    const onUp = () => {
-      handle.removeEventListener("pointermove", onMove);
-      handle.removeEventListener("pointerup", onUp);
-      handle.removeEventListener("pointercancel", onUp);
-    };
-    handle.addEventListener("pointermove", onMove);
-    handle.addEventListener("pointerup", onUp);
-    handle.addEventListener("pointercancel", onUp);
-  };
-
   const shotRow = (scene: Scene, shot: Shot) => (
     <tr key={shot.id} data-shot-id={shot.id} className={`table-shot${shot.id === selectedShotId ? " selected" : ""}${shot.status === "cut" ? " is-cut" : ""}`}>
-      {columns.map((column) => (
-        <TableCell
-          key={column.id}
-          column={column}
-          shot={shot}
-          text={column.read(project, scene, shot)}
-          active={active?.shotId === shot.id && active.columnId === column.id}
-          editing={editing?.cell.shotId === shot.id && editing.cell.columnId === column.id ? editing.text : null}
-          onClick={() => {
-            activate({ shotId: shot.id, columnId: column.id });
-            if (column.cycles) cycle(shot, column);
-          }}
-          onDoubleClick={() => (column.id === "shot" ? commands.jumpToShot(shot.id) : startEdit({ shotId: shot.id, columnId: column.id }))}
-          onContextMenu={(e) => cellMenu(e, shot, column)}
-          onEditText={(text) => setEditing((e) => (e ? { ...e, text } : e))}
-          onEditKey={onEditorKey}
-          onEditBlur={commit}
-          color={shot.color}
-        />
-      ))}
+      {columns.map((column) => {
+        const cell = { rowId: shot.id, columnId: column.id };
+        const value = column.read(project, scene, shot);
+        return (
+          <GridCell
+            key={column.id}
+            id={`${shot.id}:${column.id}`}
+            column={column}
+            value={value}
+            pinned={column.id === "shot"}
+            {...cellProps(cell)}
+            onClick={() => {
+              activate(cell);
+              if (column.cycles) cycle(shot, column);
+            }}
+            onDoubleClick={() => (column.id === "shot" ? commands.jumpToShot(shot.id) : startEdit(cell))}
+            onContextMenu={(e) => cellMenu(e, shot, column)}
+          >
+            {shotCell(column, shot, value.text)}
+          </GridCell>
+        );
+      })}
     </tr>
   );
 
@@ -509,6 +370,7 @@ export function ShotTable() {
       }}
     >
       <div className="shot-table-bar">
+        {ordered.some((c) => c.id === "setup") && <TableSwitch />}
         <label className="scene-search">
           <Search size={14} strokeWidth={1.75} aria-hidden="true" />
           <input placeholder="Search shots" aria-label="Search shots" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setSearch("")} />
@@ -583,16 +445,7 @@ export function ShotTable() {
         </button>
       </div>
 
-      <div
-        ref={gridRef}
-        className="shot-table-scroll"
-        role="grid"
-        aria-label="Shot list"
-        tabIndex={0}
-        onKeyDown={onGridKey}
-        onPaste={onPaste}
-        onCopy={onCopy}
-      >
+      <div className="shot-table-scroll" aria-label="Shot list" {...gridProps}>
         <table style={{ width: `${width}rem`, zoom }}>
           <colgroup>
             {columns.map((c) => (
@@ -621,18 +474,7 @@ export function ShotTable() {
                 >
                   {c.label}
                   {sort?.field === c.id && (sort.down ? <ArrowDown className="th-sort" size={11} strokeWidth={2.25} /> : <ArrowUp className="th-sort" size={11} strokeWidth={2.25} />)}
-                  <span
-                    className="th-resize"
-                    title="Drag to resize · double-click for the normal width"
-                    draggable={false}
-                    onPointerDown={(e) => startResize(e, c)}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={(e) => e.stopPropagation()}
-                    onDoubleClick={(e) => {
-                      e.stopPropagation();
-                      usePrefsStore.getState().setTableColumnWidth(c.id, null);
-                    }}
-                  />
+                  {handle(c)}
                 </th>
               ))}
             </tr>
@@ -643,7 +485,7 @@ export function ShotTable() {
                 const folded = !searching && !!foldedDates[g.date];
                 const ids = g.items.map((i) => i.shot.id);
                 const length = sceneLength(project, ids);
-                const minutes = g.items.reduce((n, i) => n + (i.shot.estimatedMinutes ?? 0), 0);
+                const minutes = shotMinutes(g.items);
                 const Fold = folded ? ChevronRight : ChevronDown;
                 const label = g.date ? formatExcelDate(g.date, project.settings.captions.dateFormat) || g.date : "No date";
                 return [
@@ -670,7 +512,7 @@ export function ShotTable() {
               if (searching && shots.length === 0) return null;
               const folded = !searching && !!collapsed[scene.id];
               const length = sceneLength(project, scene.shots.map((s) => s.id));
-              const minutes = scene.shots.reduce((n, s) => n + (s.estimatedMinutes ?? 0), 0);
+              const minutes = sceneMinutes(scene);
               const Fold = folded ? ChevronRight : ChevronDown;
               return [
                 <tr key={scene.id} data-scene-id={scene.id} onContextMenu={(e) => sceneMenu(e, scene.id)} className={`table-scene${selection?.kind === "scene" && selection.ids[0] === scene.id ? " selected" : ""}`}>
@@ -725,17 +567,7 @@ export function ShotTable() {
             </>
           )}
         </span>
-        <span className="table-zoom">
-          <button type="button" className="table-zoom-btn" aria-label="Zoom out" title="Zoom out (Ctrl+scroll)" disabled={zoom <= TABLE_ZOOM_MIN} onClick={() => setZoom(zoom - 0.1)}>
-            <Minus size={12} strokeWidth={2} />
-          </button>
-          <button type="button" className="table-zoom-value" title="Reset zoom to 100%" onClick={() => setZoom(1)}>
-            {Math.round(zoom * 100)}%
-          </button>
-          <button type="button" className="table-zoom-btn" aria-label="Zoom in" title="Zoom in (Ctrl+scroll)" disabled={zoom >= TABLE_ZOOM_MAX} onClick={() => setZoom(zoom + 0.1)}>
-            <Plus size={12} strokeWidth={2} />
-          </button>
-        </span>
+        <TableZoom />
         <span>
           {totalMinutes ? `Est. ${formatMinutes(totalMinutes)}` : ""}
           {totalMinutes && totalLength.lineCount ? " · " : ""}
@@ -752,85 +584,28 @@ const FilterRows = ({ items }: { items: () => ContextMenuItem[] }) => {
   return rows.length > 0 ? <MenuRows items={rows} /> : <Dropdown.Label className="menu-label">Nothing to filter by yet</Dropdown.Label>;
 };
 
-function TableCell({
-  column,
-  shot,
-  text,
-  active,
-  editing,
-  color,
-  onClick,
-  onDoubleClick,
-  onContextMenu,
-  onEditText,
-  onEditKey,
-  onEditBlur,
-}: {
-  column: TableColumn;
-  shot: Shot;
-  text: ReturnType<TableColumn["read"]>;
-  active: boolean;
-  editing: string | null;
-  color: string;
-  onClick: () => void;
-  onDoubleClick: () => void;
-  onContextMenu: (e: React.MouseEvent) => void;
-  onEditText: (text: string) => void;
-  onEditKey: (e: KeyboardEvent<HTMLInputElement>) => void;
-  onEditBlur: () => void;
-}) {
-  const className = [
-    column.id === "shot" ? "pin" : "",
-    active ? "active" : "",
-    text.inherited ? "inherited" : "",
-    column.readOnly ? "readonly" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-  let body: React.ReactNode = text.text;
-  if (column.id === "shot") {
-    body = (
+/** Cells drawn as more than text: the shot's color, status, priority and checkboxes. */
+function shotCell(column: TableColumn, shot: Shot, text: string): React.ReactNode {
+  if (column.id === "shot")
+    return (
       <>
-        <span className="table-dot" style={{ background: color }} />
-        {text.text}
+        <span className="table-dot" style={{ background: shot.color }} />
+        {text}
       </>
     );
-  } else if (column.cycles === "check") {
-    const checked = text.text === "Yes";
+  if (column.cycles === "check") {
+    const checked = text === "Yes";
     const Icon = checked ? SquareCheck : Square;
     // Text that is neither yes nor no is shown as it is.
-    body = text.text && !checked ? text.text : <Icon className={checked ? "table-check is-on" : "table-check"} size={14} strokeWidth={1.75} role="img" aria-label={checked ? "Yes" : "No"} />;
-  } else if (column.cycles) {
-    const key = column.cycles === "status" ? shot.status : shot.priority;
-    const Icon = (column.cycles === "status" ? STATUS_ICON : PRIORITY_ICON)[key] ?? (column.cycles === "status" ? Circle : Star);
-    body = (
-      <span className={`table-choice ${column.cycles}-${key}`}>
-        <Icon size={12} strokeWidth={2} />
-        {text.text}
-      </span>
-    );
-  } else if (text.chips && text.chips.length > 0 && !text.inherited) {
-    body = text.chips.map((chip, i) => (
-      <span key={i} className="table-chip-value">
-        {chip}
-      </span>
-    ));
+    return text && !checked ? text : <Icon className={checked ? "table-check is-on" : "table-check"} size={14} strokeWidth={1.75} role="img" aria-label={checked ? "Yes" : "No"} />;
   }
+  if (!column.cycles) return undefined;
+  const key = column.cycles === "status" ? shot.status : shot.priority;
+  const Icon = (column.cycles === "status" ? STATUS_ICON : PRIORITY_ICON)[key] ?? (column.cycles === "status" ? Circle : Star);
   return (
-    <td className={className} data-cell={`${shot.id}:${column.id}`} onClick={onClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu}>
-      {editing !== null ? (
-        <input
-          className="table-editor"
-          autoFocus
-          value={editing}
-          aria-label={column.label}
-          onChange={(e) => onEditText(e.target.value)}
-          onKeyDown={onEditKey}
-          onBlur={onEditBlur}
-        />
-      ) : (
-        body
-      )}
-    </td>
+    <span className={`table-choice ${column.cycles}-${key}`}>
+      <Icon size={12} strokeWidth={2} />
+      {text}
+    </span>
   );
 }

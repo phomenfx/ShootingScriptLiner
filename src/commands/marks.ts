@@ -17,6 +17,7 @@ import {
 } from "../stores/projectStore";
 import { usePrefsStore } from "../stores/prefsStore";
 import { pasteOutline, selectedOutline } from "./clipboard";
+import { copySetup } from "./setups";
 import { notify, project, session } from "./shared";
 
 /**
@@ -170,6 +171,8 @@ export function toggleLockSelection(): void {
 }
 
 export function duplicateSelection(): void {
+  const selected = session().selection;
+  if (selected?.kind === "setup") return copySetup(selected.ids[0]!);
   const outline = selectedOutline();
   if (outline) {
     const clip = outlineClipOf(project(), outline.kind, outline.ids);

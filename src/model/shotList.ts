@@ -4,9 +4,8 @@
  */
 import { builtInEntries, choiceEntries, choiceLabel } from "./registry";
 import { sceneNumber, shotNumber } from "./numbering";
+import { setupOf } from "./setups";
 import type { Project, Scene, Shot } from "./types";
-
-
 
 /** A shot's number: typed, or counted on from the one before (1A, 1B… or 1.1, 1.2…). */
 export const shotIdLabel = (project: Project, sceneIndex: number, shotIndex: number): string => shotNumber(project, sceneIndex, shotIndex);
@@ -38,7 +37,7 @@ function matches(text: string | undefined, needle: string): boolean {
   return !!text && text.toLowerCase().includes(needle);
 }
 
-function shotMatches(shot: Shot, id: string, needle: string, project: Project): boolean {
+function shotMatches(scene: Scene, shot: Shot, id: string, needle: string, project: Project): boolean {
   const lists = project.settings.lists;
   return (
     matches(id, needle) ||
@@ -47,7 +46,7 @@ function shotMatches(shot: Shot, id: string, needle: string, project: Project): 
     matches(shot.additionalInfo, needle) ||
     matches(shot.angle, needle) ||
     matches(shot.notes, needle) ||
-    matches(shot.setup, needle) ||
+    matches(setupOf(scene, shot)?.name, needle) ||
     (shot.cast ?? []).some((name) => matches(name, needle)) ||
     (shot.tags ?? []).some((tag) => matches(choiceLabel("tags", tag, lists), needle)) ||
     matches(choiceLabel("status", shot.status, lists), needle)
@@ -77,7 +76,7 @@ export function listScenes(project: Project, search = ""): ListedScene[] {
     }
     const { indicator, location, time } = scene.heading;
     const headingHit = matches(`${sceneNumber(project, sceneIndex)} ${indicator} ${location} ${time}`, needle);
-    const shots = headingHit ? all : all.filter((item) => shotMatches(item.shot, item.id, needle, project));
+    const shots = headingHit ? all : all.filter((item) => shotMatches(scene, item.shot, item.id, needle, project));
     if (headingHit || shots.length > 0) result.push({ scene, sceneIndex, number: sceneNumber(project, sceneIndex), shots });
   });
   return result;

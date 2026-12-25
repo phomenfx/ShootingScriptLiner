@@ -258,6 +258,56 @@
   cursor: pointer;
 }
 
+/* Shots / Setups */
+.table-of {
+  display: flex;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.table-of button {
+  height: 1.625rem;
+  padding: 0 0.75rem;
+  border: 0;
+  background: var(--color-input);
+  color: var(--color-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.table-of button.on {
+  background: var(--color-accent-tint);
+  color: var(--color-text);
+}
+
+.table-place {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.table-place-moves {
+  display: inline-flex;
+}
+
+.table-place-moves button {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.table-place-moves button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
 /* Sorting, filtering and checkbox columns */
 .th-sort {
   margin-left: 0.25rem;
@@ -265,7 +315,7 @@
   color: var(--color-accent);
 }
 
-.shot-table thead th {
+.shot-table thead th:not(.th-plain) {
   cursor: pointer;
 }
 

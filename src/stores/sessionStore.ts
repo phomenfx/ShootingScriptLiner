@@ -13,7 +13,10 @@ import type { ScriptTool } from "../types/annotations";
 import { usePrefsStore } from "./prefsStore";
 
 /** One or more things of one kind. A single ID until multi-select exists. */
-type Selection = { kind: "scene" | "shot" | "mark"; ids: string[] } | null;
+type Selection = { kind: "scene" | "shot" | "setup" | "mark"; ids: string[] } | null;
+
+/** A message in the page, with a button when there is something to do about it. */
+export type Notice = string | { text: string; action: { label: string; run: () => void } };
 
 export type ConfirmRequest = {
   message: string;
@@ -43,6 +46,11 @@ type SessionState = {
   setTableSearch: (search: string) => void;
   tableFilters: TableFilter[];
   setTableFilters: (filters: TableFilter[]) => void;
+  /** What the table lists, and the order setups are in. */
+  tableOf: "shots" | "setups";
+  setTableOf: (tableOf: "shots" | "setups") => void;
+  setupOrder: "script" | "shooting";
+  setSetupOrder: (setupOrder: "script" | "shooting") => void;
   /** The column the table is sorted by. */
   tableSort: TableSort | null;
   setTableSort: (sort: TableSort | null) => void;
@@ -87,7 +95,7 @@ type SessionState = {
   settingsSection: string | null;
   confirm: ConfirmRequest | null;
   /** Messages shown in the page: skipped records, script warnings, errors. */
-  notices: string[];
+  notices: Notice[];
   /** Primary navigation page (1-based); book spread uses the left page. */
   viewerPage: number;
   /** Page that receives paste and the focus outline (1-based). */
@@ -97,7 +105,7 @@ type SessionState = {
   scriptPageHeightPt: number;
   scriptPdfFile: File | null;
 
-  select: (kind: "scene" | "shot" | "mark", id: string) => void;
+  select: (kind: "scene" | "shot" | "setup" | "mark", id: string) => void;
   /** Several marks at once (a drag box or Shift/Ctrl-click). An empty list clears. */
   selectMarks: (ids: string[]) => void;
   /** Several shots or scenes (Ctrl- or Shift-click in the Scenes list). */
@@ -132,7 +140,8 @@ type SessionState = {
   setExportChoices: (choices: NonNullable<ProjectSettings["exportChoices"]>) => void;
   addNotices: (notices: string[]) => void;
   /** A short confirmation that clears itself after a few seconds (warnings and errors stay until dismissed). */
-  flashNotice: (notice: string) => void;
+  flashNotice: (notice: Notice) => void;
+  clearNotice: (notice: Notice) => void;
   dismissNotice: (index: number) => void;
   setViewerPage: (page: number) => void;
   setActivePage: (page: number) => void;
@@ -148,13 +157,17 @@ function clampPage(page: number, pageCount: number): number {
   return Math.max(1, Math.min(max, Math.floor(page)));
 }
 
-export const useSessionStore = create<SessionState>((set) => ({
+export const useSessionStore = create<SessionState>((set, get) => ({
   selection: null,
   markTab: "own",
   lineSegment: null, pathPoint: null, pathDrawing: 0,
   tableSearch: "",
   tableFilters: [],
   tableSort: null,
+  tableOf: "shots",
+  setTableOf: (tableOf) => set({ tableOf }),
+  setupOrder: "script",
+  setSetupOrder: (setupOrder) => set({ setupOrder }),
   collapsedSceneIds: {},
   activeTool: "select",
   shapeKind: "rectangle",
@@ -239,8 +252,9 @@ export const useSessionStore = create<SessionState>((set) => ({
   dismissNotice: (index) => set((s) => ({ notices: s.notices.filter((_, i) => i !== index) })),
   flashNotice: (notice) => {
     set((s) => ({ notices: [...s.notices.filter((n) => n !== notice), notice] }));
-    setTimeout(() => set((s) => ({ notices: s.notices.filter((n) => n !== notice) })), 6000);
+    setTimeout(() => get().clearNotice(notice), typeof notice === "string" ? 6000 : 12000);
   },
+  clearNotice: (notice) => set((s) => (s.notices.includes(notice) ? { notices: s.notices.filter((n) => n !== notice) } : s)),
   setViewerPage: (page) =>
     set((s) => {
       const viewerPage = clampPage(page, s.pdfPageCount);
@@ -268,6 +282,8 @@ export const useSessionStore = create<SessionState>((set) => ({
       tableSearch: "",
       tableFilters: [],
       tableSort: null,
+      tableOf: "shots",
+      setupOrder: "script",
       collapsedSceneIds: {},
       activeTool: "select",
       snapEnabled: true,

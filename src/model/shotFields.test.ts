@@ -36,12 +36,12 @@ describe("the added shot fields", () => {
 
   it("follows the scene until a shot has its own", () => {
     const project = sample();
-    expect(cell(project, "a", "tStop")).toEqual({ text: "T2.8", inherited: true });
+    expect(cell(project, "a", "tStop")).toEqual({ text: "T2.8", inherited: true, from: "the scene" });
     expect(cell(project, "b", "tStop")).toEqual({ text: "T2", inherited: false });
     expect(cell(project, "a", "focus").text).toBe("Rack to door");
     expect(cell(project, "a", "location").text).toBe("KITCHEN");
     expect(effectiveShot(project.scenes[0]!, project.scenes[0]!.shots[1]!).wardrobe).toEqual(["Apron", "Hat"]);
-    expect(cell(project, "a", "wardrobe")).toEqual({ text: "Apron; Hat", inherited: true, chips: ["Apron", "Hat"] });
+    expect(cell(project, "a", "wardrobe")).toEqual({ text: "Apron; Hat", inherited: true, from: "the scene", chips: ["Apron", "Hat"] });
     expect(cell(project, "a", "specialEffects").chips).toEqual(["Haze", "Rain"]);
     expect(captionFieldText(project, findShot(project, "a")!, "specialEffects")).toBe("Haze, Rain");
   });

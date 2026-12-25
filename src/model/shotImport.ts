@@ -199,6 +199,8 @@ export type ImportPlan = {
   repeatedRows: number;
   /** Header names set to "Don't import". */
   skippedColumns: string[];
+  /** Setups made for names the scenes didn't have. */
+  newSetups: number;
   /** Columns added to the project for the file's own. */
   newColumns: CustomField[];
   /** Each column's field, with the added columns in place of "new". */
@@ -206,6 +208,8 @@ export type ImportPlan = {
 };
 
 const INHERITED: ImportField[] = ["movement", "system", "camera", "lens", "audio", "fps", "sync", "date", ...SCENE_TEXTS, ...SCENE_LISTS];
+
+const countSetups = (project: Project) => project.scenes.reduce((n, scene) => n + (scene.setups?.length ?? 0), 0);
 
 const clean = (text: string) => text.trim().toUpperCase();
 
@@ -289,9 +293,13 @@ export function planImport(project: Project, rows: string[][], chosen: ImportFie
   const sceneCol = mapping.indexOf("scene");
   const shotCol = mapping.indexOf("shot");
 
+  // The setup first, so a value it already gives the shot isn't written on the shot too.
+  const writeOrder = mapping.map((_, i) => i).sort((a, b) => Number(mapping[b] === "setup") - Number(mapping[a] === "setup"));
+
   /** Writes a row's cells to a shot. */
   const writeRow = (row: string[], shotId: string) =>
-    mapping.forEach((field, i) => {
+    writeOrder.forEach((i) => {
+      const field = mapping[i]!;
       const text = (row[i] ?? "").trim();
       if (field === "skip" || field === "scene" || field === "shot" || !text) return;
       const found = edits.findShot(next, shotId);
@@ -407,6 +415,7 @@ export function planImport(project: Project, rows: string[][], chosen: ImportFie
     newShots,
     repeatedRows,
     skippedColumns: header.filter((_, i) => mapping[i] === "skip" && header[i]!.trim()),
+    newSetups: countSetups(next) - countSetups(project),
     newColumns,
     mapping,
   };

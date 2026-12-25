@@ -117,7 +117,8 @@ const TAG_FIELDS = SUGGESTION_FIELDS.map((f) => f.id).filter((id) => id !== "len
 function usedTags(project: Project, field: SuggestionField): string[] {
   return project.scenes.flatMap((scene) => {
     const defaults: Partial<Record<string, unknown>> = scene.defaults;
-    const values = [defaults[field], ...scene.shots.flatMap((shot) => [(shot as Partial<Record<string, unknown>>)[field], (shot.own as Partial<Record<string, unknown>> | undefined)?.[field]])];
+    const setups = (scene.setups ?? []).map((setup) => (setup.defaults as Partial<Record<string, unknown>>)[field]);
+    const values = [defaults[field], ...setups, ...scene.shots.flatMap((shot) => [(shot as Partial<Record<string, unknown>>)[field], (shot.own as Partial<Record<string, unknown>> | undefined)?.[field]])];
     return values.flatMap((v) => (Array.isArray(v) ? (v as string[]) : typeof v === "string" ? [v] : []));
   });
 }

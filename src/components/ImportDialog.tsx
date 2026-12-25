@@ -145,6 +145,7 @@ export function ImportDialog() {
                   <p className="import-summary">
                     {plural(rows.length - 1, "row")}: {plural(plan.newScenes, "new scene")}, {plural(plan.updatedShots, "updated shot")},{" "}
                     {plural(plan.newShots, "new shot")}
+                    {plan.newSetups > 0 && <>, {plural(plan.newSetups, "new setup")}</>}
                     {plan.unchangedShots > 0 && <>, {plural(plan.unchangedShots, "shot")} already up to date</>}.
                     {plan.repeatedRows > 0 && (
                       <>

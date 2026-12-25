@@ -260,6 +260,12 @@
   cursor: pointer;
 }
 
+.notice .notice-action {
+  margin-left: auto;
+  color: var(--color-accent);
+  font: inherit;
+}
+
 /* Dialogs */
 .dialog-overlay {
   position: fixed;

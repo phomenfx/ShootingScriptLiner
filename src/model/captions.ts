@@ -1,5 +1,5 @@
 /**
- * What a shot says about itself: the values it uses (its own or its scene's),
+ * What a shot says about itself: the values it uses (its own, its setup's or its scene's),
  * the text of each caption field, and the caption drawn on linked marks.
  */
 import { formatExcelDate } from "../lib/dateFormat";
@@ -7,16 +7,28 @@ import type { FoundShot } from "./edits";
 import { CAPTION_FIELDS, choiceLabel } from "./registry";
 import { EXTRA_FIELDS, fieldOn, SCENE_LISTS, SCENE_TEXTS, type SceneExtras } from "./shotFields";
 import { joinShotNumber, sceneNumber, shotSuffixes } from "./numbering";
+import { setupCameras, setupOf } from "./setups";
 import { shotIdLabel } from "./shotList";
-import type { CameraRow, CaptionDivider, CaptionField, MarkOwn, Project, Scene, Shot, ShotOwn } from "./types";
+import type { CameraRow, CaptionDivider, CaptionField, MarkOwn, Project, Scene, SetupDefaults, Shot, ShotOwn } from "./types";
 
 export type EffectiveShot = Required<Pick<ShotOwn, "indicator" | "location" | "time" | "movement" | "system" | "cameras" | "audio">> &
   Pick<ShotOwn, "fps" | "sync" | "date" | keyof SceneExtras>;
 
-/** Every inheritable value as the shot uses it: its override when unlocked, else the scene's. */
+/** Every inheritable value as the shot uses it: its override when unlocked, else its setup's, else the scene's. */
 export function effectiveShot(scene: Scene, shot: Shot): EffectiveShot {
-  const own = shot.own ?? {};
-  const d = scene.defaults;
+  const setup = setupOf(scene, shot);
+  return layered(scene, setup ? { ...setup.defaults, cameras: setupCameras(setup, shot) } : {}, shot.own ?? {});
+}
+
+/** The values a shot takes from its setup and scene, before its own. */
+export const followedValues = (scene: Scene, shot: Shot): EffectiveShot => effectiveShot(scene, { ...shot, own: undefined });
+
+/** The values a setup uses: its own, else the scene's. */
+export const effectiveSetup = (scene: Scene, defaults: SetupDefaults): EffectiveShot => layered(scene, defaults, {});
+
+function layered(scene: Scene, setup: SetupDefaults, own: ShotOwn): EffectiveShot {
+  const d: SetupDefaults = { ...scene.defaults };
+  for (const [key, value] of Object.entries(setup)) if (value !== undefined) (d as Record<string, unknown>)[key] = value;
   const extras: SceneExtras = {};
   for (const id of SCENE_TEXTS) {
     const value = own[id] ?? d[id];
@@ -31,10 +43,10 @@ export function effectiveShot(scene: Scene, shot: Shot): EffectiveShot {
     indicator: own.indicator ?? scene.heading.indicator,
     location: own.location ?? scene.heading.location,
     time: own.time ?? scene.heading.time,
-    movement: own.movement ?? d.movement,
+    movement: own.movement ?? d.movement ?? [],
     system: own.system ?? d.system ?? [],
-    cameras: own.cameras ?? d.cameras,
-    audio: own.audio ?? d.audio,
+    cameras: own.cameras ?? d.cameras ?? [],
+    audio: own.audio ?? d.audio ?? [],
     fps: own.fps ?? d.fps,
     sync: own.sync ?? d.sync,
     date: own.date ?? d.date,
@@ -182,7 +194,7 @@ export function captionFieldText(project: Project, found: FoundShot, fieldId: st
     case "notes":
       return text(own?.notes, shot.notes);
     case "setup":
-      return text(own?.setup, shot.setup);
+      return text(own?.setup, setupOf(scene, shot)?.name);
     default: {
       const extra = EXTRA_FIELDS.find((f) => f.id === fieldId);
       if (!extra) return "";

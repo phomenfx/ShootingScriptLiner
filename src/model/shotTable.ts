@@ -10,18 +10,22 @@ import * as edits from "./edits";
 import { formatEighths, formatPageRange, shotLength } from "./pageLength";
 import { choiceEntries, choiceLabel, keyForText, keyForTypedText } from "./registry";
 import { sceneNumber } from "./numbering";
+import { linkShotByName, pickCamera, setupOf } from "./setups";
 import { shotIdLabel } from "./shotList";
 import type { CameraRow, CustomField, ListEntry, Project, Scene, Shot, ShotOwn } from "./types";
 
-type CellValue = {
+export type CellValue = {
   text: string;
-  /** Shown dim and italic: the value comes from the scene. */
+  /** Shown dim and italic: the value comes from the setup or scene. */
   inherited?: boolean;
+  /** Where an inherited value comes from, shown on hover. */
+  from?: string;
   /** Shown as chips. */
   chips?: string[];
 };
 
-export type TableColumn = {
+/** A column of a table whose rows are shots, or setups. */
+export type TableColumn<Row = Shot> = {
   id: string;
   label: string;
   /** Width in rem. */
@@ -31,22 +35,22 @@ export type TableColumn = {
   /** Cycles on click instead of opening an editor. */
   cycles?: "status" | "priority" | "check";
   /** What the column sorts by, when that isn't its text. */
-  sortBy?: (project: Project, scene: Scene, shot: Shot) => number | undefined;
+  sortBy?: (project: Project, scene: Scene, row: Row) => number | undefined;
   /** The separate values in a cell's text, for filters. */
   parts?: (text: string) => string[];
-  read: (project: Project, scene: Scene, shot: Shot) => CellValue;
-  /** The edit for typed or pasted text. Empty text clears the shot's own value. */
-  write?: (project: Project, shot: Shot, text: string) => edits.Edit;
+  read: (project: Project, scene: Scene, row: Row) => CellValue;
+  /** The edit for typed or pasted text. Empty text clears the row's own value. */
+  write?: (project: Project, row: Row, text: string) => edits.Edit;
 };
 
 const SEP = "; ";
 const LENS_SEP = " + ";
-const splitList = (text: string) =>
+export const splitList = (text: string) =>
   text
     .split(/[;\n]/)
     .map((part) => part.trim())
     .filter(Boolean);
-const joined = (values: string[] | undefined) => (values ?? []).filter(Boolean).join(SEP);
+export const joined = (values: string[] | undefined) => (values ?? []).filter(Boolean).join(SEP);
 
 /** Sets a shot field; empty text removes it. */
 const setField =
@@ -81,7 +85,13 @@ function listColumn(id: "cast" | ShotList, label: string, width: number): TableC
   };
 }
 
-/** A field the shot takes from its scene unless it has its own. */
+/** Where a shot's value comes from when it isn't its own. */
+function sourceOf(scene: Scene, shot: Shot, id: keyof ShotOwn): string {
+  const setup = setupOf(scene, shot);
+  return setup && id in setup.defaults ? `setup ${setup.name}` : "the scene";
+}
+
+/** A field the shot takes from its setup or scene unless it has its own. */
 function inheritedColumn<K extends keyof ShotOwn>(
   id: K,
   label: string,
@@ -99,7 +109,8 @@ function inheritedColumn<K extends keyof ShotOwn>(
       const value = e[id] as NonNullable<ShotOwn[K]> | undefined;
       const text = show(value, project);
       const inherited = shot.own?.[id] === undefined;
-      return asChips && Array.isArray(value) ? { text, inherited, chips: value as string[] } : { text, inherited };
+      const from = inherited ? { from: sourceOf(scene, shot, id) } : {};
+      return asChips && Array.isArray(value) ? { text, inherited, ...from, chips: value as string[] } : { text, inherited, ...from };
     },
     write: (project, shot, text) => {
       const found = edits.findShot(project, shot.id);
@@ -155,18 +166,35 @@ export function formatMinutes(minutes: number | undefined): string {
   return h > 0 ? `${h}h${m ? ` ${m}m` : ""}` : `${m}m`;
 }
 
+/** Minutes after midnight as a time of day: 8:40 AM. */
+export function formatClock(minutes: number): string {
+  const h = Math.floor(minutes / 60) % 24;
+  return `${h % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
 /** Camera names typed as "A; B". Each row keeps its lenses by position. */
-function camerasFromNames(text: string, current: CameraRow[] = []): CameraRow[] {
+export function camerasFromNames(text: string, current: CameraRow[] = []): CameraRow[] {
   return splitList(text).map((name, i) => ({ name, lenses: current[i]?.lenses ?? [] }));
 }
 
 /** Lenses typed as "35mm + 50mm; 85mm": one group per camera, by position. */
-function camerasFromLenses(text: string, current: CameraRow[] = []): CameraRow[] {
+export function camerasFromLenses(text: string, current: CameraRow[] = []): CameraRow[] {
   const groups = text.split(";").map((g) => g.split("+").map((l) => l.trim()).filter(Boolean));
   const count = Math.max(groups.length, current.length);
   return Array.from({ length: count }, (_, i) => ({ name: current[i]?.name ?? "", lenses: groups[i] ?? [] })).filter(
     (row) => row.name || row.lenses.length > 0
   );
+}
+
+/** Lenses as typed: "35mm + 50mm; 85mm". */
+export const lensText = (cameras: CameraRow[] | undefined) => (cameras ?? []).map((row) => row.lenses.join(LENS_SEP)).filter(Boolean).join(SEP);
+
+/** The one camera of the shot's setup that this text names, when the shot follows a setup with several. */
+function namedCamera(project: Project, shot: Shot, text: string): number | undefined {
+  const scene = edits.findShot(project, shot.id)?.scene;
+  const cameras = (scene && setupOf(scene, shot)?.defaults.cameras) ?? [];
+  const at = cameras.findIndex((camera) => camera.name && camera.name.toLowerCase() === text.trim().toLowerCase());
+  return cameras.length > 1 && at >= 0 ? at : undefined;
 }
 
 /** One of the project's own columns. */
@@ -186,6 +214,8 @@ export const allColumns = (project: Project): TableColumn[] => [...TABLE_COLUMNS
 /** The table's columns for this project: those turned on in Settings, and Revision only while revisions are tracked. */
 export const projectColumns = (project: Project) =>
   allColumns(project).filter((c) => (c.id === "revision" ? !!project.settings.revisions?.enabled : fieldOn(project, c.id)));
+
+const CAMERA_COLUMN = inheritedColumn("cameras", "Camera", 5, (v) => joined(cameraNames(v ?? [])), (t, _p, cur) => camerasFromNames(t, cur));
 
 const ALL_COLUMNS: TableColumn[] = [
   {
@@ -245,7 +275,13 @@ const ALL_COLUMNS: TableColumn[] = [
     },
     write: tagEdit,
   },
-  textColumn("setup", "Setup", 4),
+  {
+    id: "setup",
+    label: "Setup",
+    width: 5,
+    read: (_p, scene, shot) => ({ text: setupOf(scene, shot)?.name ?? "" }),
+    write: (_p, shot, text) => linkShotByName(shot.id, text),
+  },
   {
     id: "estimatedMinutes",
     label: "Est. time",
@@ -256,13 +292,23 @@ const ALL_COLUMNS: TableColumn[] = [
   },
   inheritedColumn("movement", "Movement", 7, (v) => joined(v), (t) => splitList(t), true),
   inheritedColumn("system", "System", 7, (v) => joined(v), (t) => splitList(t), true),
-  { ...inheritedColumn("cameras", "Camera", 5, (v) => joined(cameraNames(v ?? [])), (t, _p, cur) => camerasFromNames(t, cur)), id: "camera", parts: splitList },
+  {
+    ...CAMERA_COLUMN,
+    id: "camera",
+    parts: splitList,
+    // A camera of its setup is picked rather than typed in again.
+    write: (project, shot, text) => {
+      if (shot.own?.cameras) return CAMERA_COLUMN.write!(project, shot, text);
+      const at = namedCamera(project, shot, text);
+      return at !== undefined || !text.trim() ? pickCamera(shot.id, at) : CAMERA_COLUMN.write!(project, shot, text);
+    },
+  },
   {
     ...inheritedColumn(
       "cameras",
       "Lens",
       7,
-      (v) => (v ?? []).map((row) => row.lenses.join(LENS_SEP)).filter(Boolean).join(SEP),
+      lensText,
       (t, _p, cur) => camerasFromLenses(t, cur)
     ),
     id: "lens",
@@ -370,7 +416,7 @@ export type DateGroup = {
   items: { scene: Scene; sceneIndex: number; shot: Shot }[];
 };
 
-/** Shown shots grouped by their shoot date (their own, or their scene's), earliest first, undated last. */
+/** Shown shots grouped by their shoot date (their own, or their setup's or scene's), earliest first, undated last. */
 export function groupByDate(rows: TableScene[]): DateGroup[] {
   const groups = new Map<string, DateGroup>();
   for (const { scene, sceneIndex, shots } of rows) {
@@ -527,26 +573,31 @@ export function parseCellBlock(text: string): string[][] {
  * columns. Read-only columns are skipped over (their pasted value is dropped);
  * rows never get added. One combined edit, so it undoes in one step.
  */
-export function pasteBlock(
+export const pasteBlock = (block: string[][], shotIds: string[], columns: TableColumn[], anchor: { shotId: string; columnId: string }): edits.Edit =>
+  pasteRows(block, shotIds, columns, { rowId: anchor.shotId, columnId: anchor.columnId }, (project, id) => edits.findShot(project, id)?.shot);
+
+/** The same for any table: `find` gives the row with an id. */
+export function pasteRows<Row>(
   block: string[][],
-  shotIds: string[],
-  columns: TableColumn[],
-  anchor: { shotId: string; columnId: string }
+  rowIds: string[],
+  columns: TableColumn<Row>[],
+  anchor: { rowId: string; columnId: string },
+  find: (project: Project, id: string) => Row | undefined
 ): edits.Edit {
-  const startRow = shotIds.indexOf(anchor.shotId);
+  const startRow = rowIds.indexOf(anchor.rowId);
   const startCol = columns.findIndex((c) => c.id === anchor.columnId);
   if (startRow < 0 || startCol < 0) return (p) => p;
   return (current) => {
     let next = current;
     block.forEach((cells, r) => {
-      const shotId = shotIds[startRow + r];
-      if (!shotId) return;
+      const rowId = rowIds[startRow + r];
+      if (!rowId) return;
       cells.forEach((text, c) => {
         const column = columns[startCol + c];
         if (!column?.write || column.readOnly) return;
-        const found = edits.findShot(next, shotId);
-        if (!found) return;
-        next = column.write(next, found.shot, text)(next);
+        const row = find(next, rowId);
+        if (row === undefined) return;
+        next = column.write(next, row, text)(next);
       });
     });
     return next;

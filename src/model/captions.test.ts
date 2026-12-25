@@ -38,6 +38,7 @@ function sample(): Project {
     sync: "sync",
     date: "2026-11-14",
   };
+  kitchen.setups = [{ id: "s3", name: "3", defaults: {} }];
   kitchen.shots = [
     shot("a", { type: "WS", subject: "Kitchen" }),
     shot("b", {
@@ -49,7 +50,7 @@ function sample(): Project {
       tags: ["vfx", "custom:drone"],
       status: "pickup",
       priority: "must",
-      setup: "3",
+      setupId: "s3",
       estimatedMinutes: 20,
       own: {
         audio: [],

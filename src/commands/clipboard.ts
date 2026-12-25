@@ -7,6 +7,7 @@ import {
 } from "../stores/projectStore";
 import { usePrefsStore } from "../stores/prefsStore";
 import { addAndSelect, selectedMarks } from "./marks";
+import { removeSetup } from "./setups";
 import { confirm, notify, project, session } from "./shared";
 
 /** Whether Ctrl+V has something copied inside the app to paste. */
@@ -15,6 +16,11 @@ export function hasAppClipboard(): boolean {
 }
 
 export function deleteSelection(): void {
+  const selected = session().selection;
+  if (selected?.kind === "setup") {
+    void removeSetup(selected.ids[0]!);
+    return;
+  }
   const outline = selectedOutline();
   if (outline) {
     void removeOutline(outline, "Delete");
@@ -127,5 +133,5 @@ async function removeOutline(outline: { kind: "shot" | "scene"; ids: string[] },
 
 /** Whether Delete has something to act on: marks, shots or scenes. */
 export function hasDeletableSelection(): boolean {
-  return selectedOutline() !== null || selectedMarks().length > 0;
+  return selectedOutline() !== null || session().selection?.kind === "setup" || selectedMarks().length > 0;
 }

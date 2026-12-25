@@ -7,6 +7,7 @@ import { sceneNumber } from "./numbering";
 import { formatEighths, sceneLength } from "./pageLength";
 import { groupByDate, type TableColumn, type TableScene } from "./shotTable";
 import { formatMinutes } from "./shotTable";
+import { shotMinutes } from "./setups";
 import type { Project, Scene, Shot } from "./types";
 
 export type PaperId = "letter" | "legal" | "tabloid" | "a4" | "a3";
@@ -98,9 +99,9 @@ export function printGroups(project: Project, options: ShotListPdfOptions, forma
     }))
     .filter((r) => !sceneIds || sceneIds.includes(r.scene.id));
 
-  const meta = (shots: Shot[]) => {
-    const minutes = shots.reduce((n, s) => n + (s.estimatedMinutes ?? 0), 0);
-    const length = sceneLength(project, shots.map((s) => s.id));
+  const meta = (shots: { scene: Scene; shot: Shot }[]) => {
+    const minutes = shotMinutes(shots);
+    const length = sceneLength(project, shots.map((i) => i.shot.id));
     return [
       `${shots.length} ${shots.length === 1 ? "shot" : "shots"}`,
       minutes ? `Est. ${formatMinutes(minutes)}` : "",
@@ -113,7 +114,7 @@ export function printGroups(project: Project, options: ShotListPdfOptions, forma
   if (options.groupBy === "date") {
     return groupByDate(rows).map((g) => ({
       title: g.date ? formatDate(g.date) || g.date : "No date",
-      meta: meta(g.items.map((i) => i.shot)),
+      meta: meta(g.items),
       shots: g.items.map((i) => ({ scene: i.scene, shot: i.shot })),
     }));
   }
@@ -121,7 +122,7 @@ export function printGroups(project: Project, options: ShotListPdfOptions, forma
     .filter((r) => r.shots.length > 0)
     .map((r) => ({
       title: `Scene ${sceneNumber(project, r.sceneIndex)}${slug(r.scene) ? `   ${slug(r.scene)}` : ""}`,
-      meta: meta(r.shots),
+      meta: meta(r.shots.map((shot) => ({ scene: r.scene, shot }))),
       shots: r.shots.map((shot) => ({ scene: r.scene, shot })),
     }));
 }

@@ -31,7 +31,8 @@
   gap: 0.3rem;
   color: var(--color-text-muted);
 }
-.table-group select {
+.table-group select,
+.table-group input {
   font: inherit;
   font-size: 0.8rem;
   background: transparent;

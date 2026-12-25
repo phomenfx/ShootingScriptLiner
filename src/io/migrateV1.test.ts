@@ -437,7 +437,7 @@ describe("version 2 reader and writer", () => {
 
   it("opens version 1 through the migration, and refuses other versions", () => {
     expect(readProjectJson(fixtureJson, SCRIPT).project).toEqual(project);
-    expect(() => read({ version: 3 })).toThrow(/newer version/);
+    expect(() => read({ version: 4 })).toThrow(/newer version/);
     expect(() => read({ version: 0 })).toThrow("Unsupported project version");
     expect(() => readProjectJson("not json")).toThrow(ProjectReadError);
   });
