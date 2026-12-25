@@ -12,7 +12,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 
 - **Lines** with any number of points, a different pattern per segment (straight, dashes, dotted, wavy, zigzag, double, triple, hashed, straight + wavy, hidden, or your own dash pattern), smooth or sharp bends, and endings (arrows, square, circle, diamond, bracket, double arrow and more).
 - **Captions** on each line built from the shot's fields, such as `1A-WS Subject (Info)`. Choose the fields, their order and the dividers between them; a line can hide fields just for itself.
-- **Notes, shapes and images**: text notes, rectangles, ellipses, highlights, polygons, stars and stamps, Freehand strokes, a point-by-point Pen (with curve handles, and corner, smooth, free or automatic points), and pictures dropped or pasted onto the page.
+- **Notes, shapes and images**: text notes, rectangles, ellipses, highlights, polygons, stars and stamps, Freehand strokes, a point-by-point Pen (with curve handles, and corner, smooth, free or automatic points), and pictures dropped or pasted onto the page. Sizes have a slider and a number you can type, scroll or step with its arrows (**Shift** for ten steps).
 - **Arranging**: nudge marks with the arrow keys, bring them to the front or send them to the back, and align or evenly space several at once. Alignment guides and rulers with draggable guide lines are there when you want them (View menu, off by default).
 - **Outlines** around lines, captions, notes and shapes so they read over the script.
 - **Vertical margin continuation**: drag a line past the page edge and it shows `(cont.)`.
@@ -24,15 +24,16 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 ### Scenes and shots
 
 - **Scene list** with drag-and-drop, collapse, search, and show or hide per shot or scene.
-- **Shot fields**: type, angle, subject, cast, tags, additional info, movement, system, cameras and lenses, audio, FPS, sync, shoot date, status, priority, setup, estimated time and notes. Scene values flow down to shots until a shot sets its own, and the lock beside a field shows which.
+- **Shot fields**: shot type, angle, subject, cast, tags, additional info, movement, system, cameras and lenses, audio, FPS, sync, scheduled date, status, priority, setup, estimated time and notes. Scene values flow down to shots until a shot sets its own, and the lock beside a field shows which.
 - **Numbering**: `1A, 1B` or `1.1, 1.2`, counted by position, or type your own numbers (gaps like `1A, 1C` and inserts like `5A` are fine).
 - **Suggestion lists** for shot type, angle, cast, movement, system, lenses, audio and FPS, editable per project. Cast stays with its project.
 - **Shot list table**: group by scene or shoot date, reorder, resize and hide columns, filter, zoom, edit cells and paste blocks from a spreadsheet.
 - **Choose your columns**: camera, lighting, wardrobe, props and more. Add your own, turn off the ones a project doesn't need, and sort or filter by any of them.
 - **Setups**: group shots that share a camera and lighting position, give them their values and time in one place, and put the setups in shooting order with start times.
 - **Script, Setups and Storyboards tabs**: each setup has a page to sketch its plan on, and storyboards have frames and pages of their own. They use the same drawing tools as the script plus an Eraser, and their marks never count toward a shot's pages or lines. They print on their own or with the script.
-- **Storyboards**: frames linked to shots, in an order of their own that never changes the shot list. Draw with a pen, arrows and push-in or pull-out boxes, trace the frame before, or give a frame a photo. Import a storyboard PDF and box its drawings to turn them into frames. Pick the frame shape (2.39:1 to 9:16) and what is written under frames, and present them full screen with the arrow keys.
-- **Floor plans**: cameras and lights with view cones you shape by hand (filled, outlined or both), lights drawn by their type (panel, tube, bounce, flag, sun, bulb or lamp head), actors with numbered positions, movement arrows, walls, doors, windows, furniture, a north arrow, and a 180° line that points out cameras on the wrong side. Setups can share a room: move a shared table and every setup in the room follows, or keep the change to one setup with **Only here**. A camera can start a new shot.
+- **Storyboards**: frames linked to shots, in an order of their own that never changes the shot list. Draw freehand, with arrows and push-in or pull-out boxes, show the frame before as a faint ghost to draw over, or give a frame a photo. The scene's other frames stay in a strip under the drawing, and a frame's shot is one tab away. Import a storyboard PDF and box its drawings to turn them into frames. Pick the frame shape (2.39:1 to 9:16) and what is written under frames, and present them full screen with the arrow keys.
+- **Floor plans**: cameras and lights with view cones you shape by hand (filled, outlined or both), lights and grip picked from a list of drawings (lamp, LED panel, tube, lantern, practical, sunlight, bounce, reflector, flag and V-flat, any lamp with a softbox or octabox on it) with their models, which the gear list adds up, actors by name or from your cast, facing the way you turn them, walls, doors, windows, furniture, stands, a north arrow, and a 180° line that puts a red exclamation point beside cameras on the wrong side. Line thickness, fill, cone opacity and outline can be changed for one item or several at once, for plans over a dark picture, and so can the font, size, color and outline of their names and captions, which can be dragged elsewhere, rewritten or hidden. **Set as default** starts new items of a kind in the same style. Setups can share a room: move a shared table and every setup in the room follows, or keep the change to one setup with **Only here**. A camera shows its lens, the same one its setup lists, and can start a new shot.
+- **Placing and movement**: see an item under the pointer before you click, and press and drag to aim a camera, light or actor. Hold **Shift** or double-click a tool to place several, and double-click an item to name it. With **Move**, drag a camera, actor, light or piece of furniture to where it goes next: it gets numbered positions you can aim one by one. Let go on another camera, actor or light and the arrow stays with both.
 - **Rooms**: put down a square, L, U or T-shaped room, or click walls from corner to corner. Walls stay joined: push one or drag a corner and the rest of the room follows, with doors and windows staying in their wall. Double-click a wall to add a corner, then push either part out to make a nook or a step. Hold **Alt** to move one wall by itself. Plans drawn to scale, in feet or meters, show lengths while you drag, and you can click a wall's length to type it, such as `10' 6"` or `3.2 m`.
 - **Import a shot list** from CSV or pasted text; the app remembers how your columns map.
 
@@ -42,7 +43,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 - **Shot list PDF**: choose the columns, paper size, orientation, scale or fit-to-width, font, grouping and filters.
 - **Storyboard PDF**: 1, 2, 4 or 6 frames on a page with the words you picked under them, then any whole storyboard pages.
 - **Setup sheets PDF**: a page for each setup with its floor plan, gear, lighting and shots, and if you like a page for each room with every camera in it.
-- **Gear list PDF**: cameras, lenses, support, lights and grip gear for each shoot day, added up from the setups and shots, with a box to tick. Write `2x C-stand` when you need two.
+- **Gear list PDF**: cameras, lenses, support, lights and grip gear for each shoot day, added up from the setups, their floor plans and the shots, with a box to tick. Write `2x C-stand` when you need two.
 - **Setup table PDF and CSV**, in script order or shooting order.
 - **Shot list CSV** for spreadsheets.
 
@@ -53,7 +54,7 @@ Export choices are saved with the project, and **Save as my defaults** makes the
 ### Saving
 
 - **Save** writes a `.zip` with the project (`.json`) and the script PDF. **Open** reads a `.zip` or `.json`.
-- **Autosave** keeps unsaved work in your browser and offers it back on the next start, and **restore points** keep earlier copies you can go back to.
+- **Autosave** keeps unsaved work in your browser and offers it back on the next start (restore it, discard it, or decide later), and **restore points** keep earlier copies you can go back to.
 - **Large projects**: photos are made smaller as they come in (2600 pixels on the longer side, sharp enough for print), and the app says so when a save gets very large. **File > Shrink large pictures** does the same for projects from before.
 - Projects reopen at the page, zoom and layout you left them at.
 
@@ -154,6 +155,8 @@ Zip the whole `portable/` folder for release downloads. Don't commit the generat
 Free and open source under the MIT license — see [LICENSE](LICENSE). Source: [github.com/phomenfx/ShootingScriptLiner](https://github.com/phomenfx/ShootingScriptLiner).
 
 Icons, including the app icon (made from `file-pen-line`), are from [Lucide](https://lucide.dev) under the ISC license — see [public/ICONS-LICENSE.txt](public/ICONS-LICENSE.txt).
+
+On floor plans, the drawings of actors, softboxes, octaboxes, flags, bounces, V-flats, reflectors and stands are adapted from the [PIXLS.US lighting diagram assets](https://github.com/ThiloVau/pixls-lighting-diagram) by Pat David and Lee Lumpkin, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). They are in [src/lib/planArt.ts](src/lib/planArt.ts), which stays under that license. If you publish a floor plan with them, credit them too. The lantern is from [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) by Microsoft, under the MIT license.
 
 ## AI Disclosure
 

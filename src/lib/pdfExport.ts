@@ -46,9 +46,9 @@ import type { Asset, ImageMark, Mark, Project, ShapeMark } from "../model/types"
 import { levelOf, levelsIn, stackOrder } from "../model/stacking";
 import { assetBlob } from "./assetStore";
 import { moveArrows } from "./ink";
-import { planParts } from "./planItems";
+import { planParts, type WallEdges } from "./planDrawing";
 import { DEFAULT_PDF_OPTIONS, markPrints, pagesToKeep, type PdfExportOptions } from "../model/pdfOptions";
-import { isShapeShown, outlineStrands, shapeColor, shapeFill, shapeHalo, shapeHasStroke, shapeOutline, stampScalePercent, stampTip } from "./shapeGeometry";
+import { isShapeShown, outlineStrands, shapeColor, shapeFill, shapeHalo, shapeHasStroke, shapeOutline, stampFill, stampScalePercent, stampTip } from "./shapeGeometry";
 import { drawPdfLineCap } from "./pdfLineCaps";
 import { printable, resolvePdfExportFont } from "./pdfExportFonts";
 import {
@@ -73,6 +73,20 @@ function hexToRgb(hex: string) {
     parseInt(h.slice(2, 4), 16) / 255,
     parseInt(h.slice(4, 6), 16) / 255
   );
+}
+
+/** Text once more as a wide stroke in the outline color, to go under it. */
+function drawTextHalo(page: PDFPage, text: string, place: { x: number; y: number; size: number; font: PDFFont }, halo: { color: string; widthPt: number }): void {
+  const ink = hexToRgb(halo.color);
+  page.pushOperators(
+    pushGraphicsState(),
+    setTextRenderingMode(TextRenderingMode.Outline),
+    setLineWidth(halo.widthPt * 2),
+    setLineJoin(LineJoinStyle.Round),
+    setStrokingRgbColor(ink.red, ink.green, ink.blue)
+  );
+  page.drawText(text, { ...place, color: ink });
+  page.pushOperators(popGraphicsState());
 }
 
 function drawWrappedPdfText(
@@ -116,18 +130,7 @@ function drawWrappedPdfText(
           concatTransformationMatrix(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f)
         );
       }
-      if (haloInk && halo) {
-        // The glyphs once more as a wide stroke in the outline color, under the text.
-        page.pushOperators(
-          pushGraphicsState(),
-          setTextRenderingMode(TextRenderingMode.Outline),
-          setLineWidth(halo.widthPt * 2),
-          setLineJoin(LineJoinStyle.Round),
-          setStrokingRgbColor(haloInk.red, haloInk.green, haloInk.blue)
-        );
-        page.drawText(run.text, { x: run.x, y: run.baseline, size: fontSize, font, color: haloInk });
-        page.pushOperators(popGraphicsState());
-      }
+      if (halo && haloInk) drawTextHalo(page, run.text, { x: run.x, y: run.baseline, size: fontSize, font }, halo);
       page.drawText(run.text, {
         x: run.x,
         y: run.baseline,
@@ -161,6 +164,7 @@ export type PaintExtras = {
   /** What is written under cameras, and those over a 180-degree line. */
   captions?: Map<string, string>;
   over?: Set<string>;
+  edges?: Map<string, WallEdges>;
 };
 
 export type MarkPainter = ReturnType<typeof markPainter>;
@@ -449,12 +453,11 @@ type GetFont = (family: string, bold: boolean) => Promise<PDFFont>;
 
 /** One floor plan item, from the same parts as on screen. */
 async function drawPlanItem(page: PDFPage, ph: number, shape: ShapeMark, color: string, getFont: GetFont, extras: PaintExtras): Promise<void> {
-  for (const part of planParts(shape, color, { caption: extras.captions?.get(shape.id), over: extras.over?.has(shape.id) })) {
+  for (const part of planParts(shape, color, { caption: extras.captions?.get(shape.id), over: extras.over?.has(shape.id), edges: extras.edges?.get(shape.id) })) {
     if ("text" in part) {
-      const font = await getFont("Arial", !!part.bold);
-      const text = printable(font, part.text);
-      if (!text) continue;
-      page.drawText(text, { x: part.at.x - font.widthOfTextAtSize(text, part.sizePt) / 2, y: ph - part.at.y - part.sizePt * 0.35, size: part.sizePt, font, color: hexToRgb(part.color) });
+      const font = await getFont(part.font ?? "Arial", !!part.bold);
+      const left = part.at.x - font.widthOfTextAtSize(printable(font, part.text), part.sizePt) / 2;
+      drawWrappedPdfText(page, font, part.text, left, ph - part.at.y - part.sizePt * 0.35, part.sizePt, undefined, "left", !!part.underline, !!part.italic, hexToRgb(part.color), false, part.halo);
       continue;
     }
     const d = part.points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ") + (part.closed ? " Z" : "");
@@ -479,8 +482,9 @@ async function drawShape(page: PDFPage, pw: number, ph: number, source: Project,
     const ending = { cap: (shape.stamp ?? "arrow") as LineCap, scalePercent: stampScalePercent(shape), filled: !!shape.fill };
     const angle = (-shape.rotation * Math.PI) / 180;
     const halo = shapeHalo(shape);
-    if (halo) drawPdfLineCap(page, tip.x, tip.y, angle, ending, halo.color, widthPt, false, halo.widthPt);
-    drawPdfLineCap(page, tip.x, tip.y, angle, ending, color, widthPt, false);
+    const fill = stampFill(source, shape);
+    if (halo) drawPdfLineCap(page, tip.x, tip.y, angle, ending, halo.color, widthPt, false, halo.widthPt, { color: halo.color, opacity: fill.opacity < 1 ? 0 : 1 });
+    drawPdfLineCap(page, tip.x, tip.y, angle, ending, color, widthPt, false, 0, fill);
     return;
   }
   const outline = shapeOutline(shape);
@@ -537,6 +541,20 @@ function drawStrand(page: PDFPage, strand: StrokeStrand, color: ReturnType<typeo
   };
   if (points.length === 2) {
     paint(points[0]!, points[1]!, strand.dash);
+    return;
+  }
+  if (strand.dash) {
+    // As one path, so the dashes run on from piece to piece.
+    page.pushOperators(pushGraphicsState(), setLineJoin(LineJoinStyle.Round));
+    page.drawSvgPath(points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${-p.y}`).join(" "), {
+      x: 0,
+      y: 0,
+      borderColor: color,
+      borderWidth: Math.max(0.25, strand.widthPt),
+      borderOpacity: strand.opacity,
+      borderDashArray: strand.dash,
+    });
+    page.pushOperators(popGraphicsState());
     return;
   }
   for (let index = 0; index < points.length - 1; index += 1) {

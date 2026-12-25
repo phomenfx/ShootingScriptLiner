@@ -10,12 +10,16 @@ import type {
   ProjectSettings,
 } from "../model/types";
 import { bool, isRecord, nonEmpty, num, readEnding, readOutline, readStroke, readTextStyle, stringList } from "./readValues";
+import { isPlanKind } from "../lib/planItems";
+import { readPlanDefaults } from "./readMarks";
 import { readListEntries } from "./readScenes";
+import { OLD_TAGS } from "../model/registry";
 import { cleanCustomFields } from "../model/customFields";
 import { cleanFieldsOff } from "../model/shotFields";
 
 export function readSettings(raw: unknown): ProjectSettings {
   const settings = defaultSettings();
+  settings.lists.tags = OLD_TAGS.map((tag) => ({ ...tag }));
   if (!isRecord(raw)) return settings;
 
   const general = isRecord(raw.general) ? raw.general : {};
@@ -73,6 +77,10 @@ export function readSettings(raw: unknown): ProjectSettings {
     };
     const outline = readOutline(marks.text.outline);
     if (outline) settings.markDefaults.text.outline = outline;
+  }
+  if (isRecord(marks.plan)) {
+    const kinds = Object.entries(marks.plan).flatMap(([kind, style]) => (isPlanKind(kind) && isRecord(style) ? [[kind, readPlanDefaults(style)] as const] : []));
+    if (kinds.length > 0) settings.markDefaults.plan = Object.fromEntries(kinds);
   }
 
   const drawing = isRecord(raw.drawing) ? raw.drawing : {};

@@ -21,7 +21,7 @@ import {
   completeCaptionFields,
   defaultSettings,
 } from "../model/defaults";
-import { keyForText } from "../model/registry";
+import { keyForText, OLD_TAGS } from "../model/registry";
 import type {
   CameraRow,
   ContCaption,
@@ -462,6 +462,7 @@ function sceneFromV1(raw: Raw): Scene {
 
 function settingsFromV1(raw: Raw): ProjectSettings {
   const settings = defaultSettings();
+  settings.lists.tags = OLD_TAGS.map((tag) => ({ ...tag }));
   const defaultLine = isRecord(raw.defaultLine) ? raw.defaultLine : {};
 
   settings.general.shotIdStyle = raw.labelMode === "decimal" ? "decimal" : "letter";

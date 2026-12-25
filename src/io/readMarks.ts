@@ -9,6 +9,7 @@ import type {
   LineMark,
   Mark,
   PathPoint,
+  PlanDefaults,
   PlanInfo,
   Point,
   ProjectSettings,
@@ -17,7 +18,8 @@ import type {
   TextStyle,
 } from "../model/types";
 import { isPlanKind, MAX_CONE_DEGREES } from "../lib/planItems";
-import { type Raw, Skip, align, bool, isRecord, need, nonEmpty, num, optString, readEnding, readMarkOwn, readOutline, readPathPoint, readPoint, readStroke, readTextStyle, readTune } from "./readValues";
+import { LIGHT_TYPES } from "../lib/planLights";
+import { type Raw, Skip, align, bool, isRecord, need, nonEmpty, num, optString, readEnding, readFill, readMarkOwn, readOutline, readPathPoint, readPlanTextStyle, readPoint, readStroke, readTextStyle, readTune } from "./readValues";
 
 export type MarkContext = { settings: ProjectSettings; shotIds: Set<string>; assetIds: Set<string> };
 
@@ -171,32 +173,73 @@ function readShape(raw: Raw, ctx: MarkContext, notes: string[], what: string): S
     if (points.length >= 2) shape.path = { points, closed: raw.path.closed === true, ...(raw.path.smooth === true ? { smooth: true } : {}) };
   }
   if (isRecord(raw.stroke)) shape.stroke = readStroke(raw.stroke, { pattern: "straight", widthPt: 2 });
-  if (isRecord(raw.fill)) {
-    shape.fill = { opacityPct: num(raw.fill.opacityPct) ?? 100 };
-    const fillColor = nonEmpty(raw.fill.color);
-    if (fillColor) shape.fill.color = fillColor;
-  }
+  const fill = readFill(raw.fill);
+  if (fill) shape.fill = fill;
   const outline = readOutline(raw.outline);
   if (outline) shape.outline = outline;
   if (isPlanKind(shape.shape)) shape.plan = readPlanInfo(isRecord(raw.plan) ? raw.plan : {});
   return shape;
 }
 
+/** What new floor plan items of a kind start with. */
+export function readPlanDefaults(raw: Raw): PlanDefaults {
+  const { textColor, textStyle, coneOpacityPct, noFill, sides } = readPlanInfo(raw);
+  const usual = {
+    color: nonEmpty(raw.color),
+    stroke: isRecord(raw.stroke) ? readStroke(raw.stroke, { pattern: "straight", widthPt: 2 }) : undefined,
+    fill: readFill(raw.fill),
+    outline: readOutline(raw.outline),
+    textColor,
+    textStyle,
+    coneOpacityPct,
+    noFill,
+    sides,
+  };
+  return Object.fromEntries(Object.entries(usual).filter(([, value]) => value !== undefined));
+}
+
 function readPlanInfo(raw: Raw): PlanInfo {
   const plan: PlanInfo = {};
-  for (const key of ["label", "notes", "light"] as const) {
+  for (const key of ["label", "notes"] as const) {
     const text = nonEmpty(raw[key]);
     if (text) plan[key] = text;
   }
+  // Older projects had one field for both, with anything typed in it.
+  const type = nonEmpty(raw.light);
+  const picked = LIGHT_TYPES.find((one) => one === type);
+  if (picked) plan.light = picked;
+  const models = Array.isArray(raw.models) ? raw.models.map(nonEmpty).filter((one): one is string => !!one) : [];
+  if (type && !picked) models.unshift(type);
+  if (models.length > 0) plan.models = models;
   if (isRecord(raw.cone)) {
     const [angle, length, base] = [num(raw.cone.angle), num(raw.cone.length), num(raw.cone.base)];
     if (angle !== undefined && length !== undefined && length > 0) plan.cone = { angle: Math.max(1, Math.min(MAX_CONE_DEGREES, angle)), length, base: Math.max(0, base ?? 0) };
   }
+  if (raw.modifier === "softbox" || raw.modifier === "octabox") plan.modifier = raw.modifier;
   if (raw.beam === "circle" || raw.beam === "none") plan.beam = raw.beam;
   const radius = num(raw.radius);
   if (radius !== undefined && radius > 0) plan.radius = radius;
-  const stops = (Array.isArray(raw.stops) ? raw.stops : []).flatMap((stop) => readPoint(stop) ?? []);
+  const coneOpacityPct = num(raw.coneOpacityPct);
+  if (coneOpacityPct !== undefined) plan.coneOpacityPct = Math.max(0, Math.min(100, coneOpacityPct));
+  const textColor = nonEmpty(raw.textColor);
+  if (textColor) plan.textColor = textColor;
+  const textStyle = readPlanTextStyle(raw.textStyle);
+  if (textStyle) plan.textStyle = textStyle;
+  if (isRecord(raw.caption)) {
+    const [text, offset] = [optString(raw.caption.text), readPoint(raw.caption.offset)];
+    const caption = { ...(raw.caption.hide === true ? { hide: true as const } : {}), ...(text !== undefined ? { text } : {}), ...(offset ? { offset } : {}) };
+    if (Object.keys(caption).length > 0) plan.caption = caption;
+  }
+  const stops = (Array.isArray(raw.stops) ? raw.stops : []).flatMap((stop) => {
+    const at = readPoint(stop);
+    const rotation = isRecord(stop) ? num(stop.rotation) : undefined;
+    return at ? [{ ...at, ...(rotation !== undefined ? { rotation } : {}) }] : [];
+  });
   if (stops.length > 0) plan.stops = stops;
+  if (isRecord(raw.ties)) {
+    const [from, to] = [nonEmpty(raw.ties.from), nonEmpty(raw.ties.to)];
+    if (from || to) plan.ties = { ...(from ? { from } : {}), ...(to ? { to } : {}) };
+  }
   if (Array.isArray(raw.between)) {
     const [a, b] = raw.between.map(nonEmpty);
     if (a && b) plan.between = [a, b];

@@ -113,7 +113,7 @@ describe("turning fields off", () => {
 
   it("always writes the scene heading to the CSV", () => {
     const project = off("indicator", "location", "time");
-    expect(parseTable(rowsToCsv(buildShotListRows(project), project))[0]).toEqual(expect.arrayContaining(["Indicator", "Location", "Time"]));
+    expect(parseTable(rowsToCsv(buildShotListRows(project), project))[0]).toEqual(expect.arrayContaining(["INT/EXT", "Location", "Time of day"]));
   });
 
   it("isn't offered on import, but a remembered choice comes back", () => {

@@ -1,5 +1,7 @@
 /* What a printed page shows of a setup's plan, a storyboard frame or page, or a whole room. */
+import type { WallEdges } from "../lib/planDrawing";
 import { camerasOver } from "../lib/planItems";
+import { wallEdges } from "../lib/planWalls";
 import { cameraCaption } from "./cameraCaption";
 import type { PrintSheet } from "./printLayout";
 import { findRoom, setupsInRoom } from "./rooms";
@@ -16,6 +18,8 @@ export type PrintView = {
   /** What is written under cameras, and those over a 180-degree line. */
   captions: Map<string, string>;
   over: Set<string>;
+  /** Walls with a look of their own: their outlines. */
+  edges: Map<string, WallEdges>;
 };
 
 const isCamera = (mark: Mark): mark is ShapeMark => mark.kind === "shape" && mark.shape === "camera";
@@ -33,6 +37,7 @@ export function printView(project: Project, ref: PrintSheet): PrintView | undefi
     ...(sheet.scale ? { scale: sheet.scale } : {}),
     captions: new Map(found ? captionsOf(project, found, sheet.marks) : []),
     over: found ? camerasOver(sheet.marks) : new Set(),
+    edges: wallEdges(sheet.marks),
   };
 }
 
@@ -55,5 +60,6 @@ function roomView(project: Project, roomId: string): PrintView | undefined {
     ...(scale ? { scale } : {}),
     captions: new Map(cameras.flatMap(({ found, marks }) => captionsOf(project, found, marks))),
     over: new Set(),
+    edges: wallEdges(room.sheet.marks),
   };
 }

@@ -1,4 +1,5 @@
 /** Settings saved in the project: captions, and how new marks look. */
+import { ColorInput } from "../ColorInput";
 import {
   ArrowDown,
   ArrowUp,
@@ -161,7 +162,7 @@ export const markDefaultsSection = ({ s, set, setDrawing, setLine, setNote, setS
       label: "Note color",
       control: (
         <span className="set-color">
-          <input type="color" value={note.color} onChange={(e) => setNote({ color: e.target.value })} />
+          <ColorInput value={note.color} onChange={(color) => setNote({ color })} />
           {note.color}
         </span>
       ),
@@ -213,7 +214,7 @@ export const markDefaultsSection = ({ s, set, setDrawing, setLine, setNote, setS
       label: "Highlight color",
       control: (
         <span className="set-color">
-          <input type="color" value={shape.highlightColor ?? "#FFE14D"} onChange={(e) => setShape({ highlightColor: e.target.value })} />
+          <ColorInput value={shape.highlightColor ?? "#FFE14D"} onChange={(color) => setShape({ highlightColor: color })} />
           {shape.highlightColor ?? "#FFE14D"}
         </span>
       ),
@@ -230,7 +231,7 @@ export const markDefaultsSection = ({ s, set, setDrawing, setLine, setNote, setS
           {outline && (
             <>
               <span className="set-color">
-                <input type="color" value={outline.color} onChange={(e) => setOutline({ ...outline, color: e.target.value })} />
+                <ColorInput value={outline.color} onChange={(color) => setOutline({ ...outline, color })} />
                 {outline.color}
               </span>
               <NumberField value={outline.widthPt} min={0.25} max={6} step={0.25} unit="len" onChange={(widthPt) => setOutline({ ...outline, widthPt })} />
@@ -246,8 +247,7 @@ export const markDefaultsSection = ({ s, set, setDrawing, setLine, setNote, setS
           type="button"
           className="dialog-btn"
           onClick={() => {
-            const d = defaultSettings().markDefaults;
-            set((p) => ({ ...p, markDefaults: { ...p.markDefaults, line: d.line, text: d.text, shape: d.shape } }));
+            set((p) => ({ ...p, markDefaults: defaultSettings().markDefaults }));
           }}
         >
           Reset mark defaults

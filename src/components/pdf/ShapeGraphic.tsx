@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { isMoveBox, moveArrows } from "../../lib/ink";
-import { planParts } from "../../lib/planItems";
+import { planParts, type WallEdges } from "../../lib/planDrawing";
 import { renderLineCap } from "../../lib/lineCaps";
 import {
   outlineStrands,
@@ -9,6 +9,7 @@ import {
   shapeHalo,
   shapeHasStroke,
   shapeOutline,
+  stampFill,
   stampScalePercent,
   stampTip,
 } from "../../lib/shapeGeometry";
@@ -22,18 +23,21 @@ type Props = {
   /** Cameras on a floor plan: what goes under them, and whether they cross a 180° line. */
   caption?: string;
   over?: boolean;
+  /** Walls with a look of their own: their outline, cut to fit the walls they meet. */
+  edges?: WallEdges;
 };
 
 /** SVG for one shape, in page pixels at `k` pixels per point. Drawn again only when something about it changed. */
-export const ShapeGraphic = memo(function ShapeGraphic({ project, shape, k, caption, over }: Props) {
+export const ShapeGraphic = memo(function ShapeGraphic({ project, shape, k, caption, over, edges }: Props) {
   const color = shapeColor(project, shape);
   if (shape.plan) {
     return (
       <g data-plan-item={shape.shape}>
-        {planParts(shape, color, { caption, over }).map((part, i) => {
+        {over && <title>Over the 180° line</title>}
+        {planParts(shape, color, { caption, over, edges }).map((part, i) => {
           if ("text" in part)
             return (
-              <text key={i} x={part.at.x * k} y={part.at.y * k} fontSize={part.sizePt * k} fontWeight={part.bold ? 700 : 400} fill={part.color} textAnchor="middle" dominantBaseline="central" fontFamily="Arial, Helvetica, sans-serif">
+              <text key={i} x={part.at.x * k} y={part.at.y * k} fontSize={part.sizePt * k} fontWeight={part.bold ? 700 : 400} fontStyle={part.italic ? "italic" : undefined} textDecoration={part.underline ? "underline" : undefined} fill={part.color} stroke={part.halo?.color} strokeWidth={part.halo && part.halo.widthPt * 2 * k} strokeLinejoin="round" paintOrder="stroke" textAnchor="middle" dominantBaseline="central" fontFamily={part.font ?? "Arial, Helvetica, sans-serif"}>
                 {part.text}
               </text>
             );
@@ -55,10 +59,11 @@ export const ShapeGraphic = memo(function ShapeGraphic({ project, shape, k, capt
     const ending = { cap: (shape.stamp ?? "arrow") as LineCap, scalePercent: stampScalePercent(shape), filled: !!shape.fill };
     const widthPt = shape.stroke?.widthPt ?? 2;
     const angle = (shape.rotation * Math.PI) / 180;
-    const cap = renderLineCap(ending, color, widthPt * k, angle, false, k);
+    const fill = stampFill(project, shape);
+    const cap = renderLineCap(ending, color, widthPt * k, angle, false, k, fill);
     const halo = shapeHalo(shape);
     // The ending drawn again underneath, in the outline color and thicker.
-    const under = halo ? renderLineCap(ending, halo.color, (widthPt + (halo.widthPt * 2.5)) * k, angle, false, k) : null;
+    const under = halo ? renderLineCap(ending, halo.color, (widthPt + (halo.widthPt * 2.5)) * k, angle, false, k, { color: halo.color, opacity: fill.opacity < 1 ? 0 : 1 }) : null;
     const tip = stampTip(shape);
     return cap ? (
       <g transform={`translate(${tip.x * k}, ${tip.y * k})`}>
@@ -108,4 +113,4 @@ export const ShapeGraphic = memo(function ShapeGraphic({ project, shape, k, capt
     </g>
   );
 },
-(a, b) => a.shape === b.shape && a.k === b.k && a.caption === b.caption && a.over === b.over && a.project.scenes === b.project.scenes && a.project.settings === b.project.settings && (!isMoveBox(a.shape) || a.project.script === b.project.script));
+(a, b) => a.shape === b.shape && a.k === b.k && a.caption === b.caption && a.over === b.over && JSON.stringify(a.edges) === JSON.stringify(b.edges) && a.project.scenes === b.project.scenes && a.project.settings === b.project.settings && (!isMoveBox(a.shape) || a.project.script === b.project.script));

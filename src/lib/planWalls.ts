@@ -8,6 +8,7 @@ import type { Mark, PlanScale, ShapeMark } from "../model/types";
 import type { Point } from "./geometry";
 import { newId } from "./ids";
 import { alongWall, endsOf, newPlanItem, withEnds } from "./planItems";
+import type { WallEdges } from "./planDrawing";
 import { sizeFactor } from "./planSizes";
 import { shapeCenter } from "./shapeGeometry";
 
@@ -61,6 +62,43 @@ const wallsOf = (marks: Mark[]) => marks.filter(isWall);
 export function isJoined(marks: Mark[], wall: ShapeMark): boolean {
   const walls = wallsOf(marks);
   return endsOf(wall).some((p) => meetingAt(walls, wall, p).length > 0);
+}
+
+/** Where two lines cross, each given by a point and a direction. */
+function crossing(p: Point, d: Point, q: Point, e: Point): Point | null {
+  const turn = cross(d, e);
+  return Math.abs(turn) < SAME_WAY ? null : plus(p, d, cross(minus(q, p), e) / turn);
+}
+
+/** The corners of a wall's end, on its left and right looking along it from there, and whether another wall goes on from it. */
+function endCorners(walls: ShapeMark[], wall: ShapeMark, p: Point, d: Point): { corners: [Point, Point]; open: boolean } {
+  const half = wall.heightPt / 2;
+  const branches = meetingAt(walls, wall, p).flatMap(({ wall: other, dirs }) =>
+    dirs.map((e) => ({ e, from: endsOf(other)[0], half: other.heightPt / 2, turn: (Math.atan2(cross(d, e), dot(d, e)) + Math.PI * 2) % (Math.PI * 2) }))
+  );
+  const corners = ([1, -1] as const).map((side) => {
+    const edge = plus(p, across(d), side * half);
+    if (branches.length === 0) return plus(edge, d, -half);
+    // The first wall around on this side, and its face toward this one.
+    const next = [...branches].sort((a, b) => side * (a.turn - b.turn))[0]!;
+    const at = crossing(edge, d, plus(next.from, across(next.e), -side * next.half), next.e);
+    // Walls going on the same way, or folding back sharply, have no corner to share.
+    return at && far(at, p) <= 4 * Math.max(half, next.half) ? at : edge;
+  });
+  return { corners: corners as [Point, Point], open: branches.length > 0 };
+}
+
+/** The outlines of the walls with a look of their own, cut to fit the walls they meet, so no lines cross in a corner. */
+export function wallEdges(marks: Mark[]): Map<string, WallEdges> {
+  const walls = wallsOf(marks);
+  return new Map(
+    walls.filter((wall) => wall.fill || wall.outline).map((wall) => {
+      const [a, b] = endsOf(wall);
+      const [start, end] = [endCorners(walls, wall, a, unit(a, b)), endCorners(walls, wall, b, unit(b, a))];
+      // Left from one end is right from the other.
+      return [wall.id, { sides: [[start.corners[0], end.corners[1]], [start.corners[1], end.corners[0]]], open: [start.open, end.open] }];
+    })
+  );
 }
 
 /* ---------- doors and windows in a wall ---------- */

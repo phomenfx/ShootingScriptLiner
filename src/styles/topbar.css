@@ -328,6 +328,10 @@
   cursor: pointer;
 }
 
+.dialog-btn-other {
+  margin-right: auto;
+}
+
 .dialog-btn:hover {
   background: var(--color-btn-hover);
 }

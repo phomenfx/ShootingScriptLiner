@@ -86,6 +86,12 @@ export function useDrawing(): Project {
   });
 }
 
+/** The project, as it was last while this isn't in use: a closed dialog doesn't follow every change. */
+export function useProjectWhile(inUse: boolean): Project {
+  const last = useRef<Project | null>(null);
+  return useProjectStore((s) => (last.current && !inUse ? last.current : (last.current = s.project)));
+}
+
 /* ---------- zoom ---------- */
 
 const zoomTab = () => {

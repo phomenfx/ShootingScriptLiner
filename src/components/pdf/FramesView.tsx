@@ -1,12 +1,12 @@
 /* The storyboard: every frame, by scene, in its own order. */
 import { closestCenter, DndContext, DragOverlay, MouseSensor, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
-import { ChevronDown, Minus, Plus, Presentation } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Minus, Plus, Presentation } from "lucide-react";
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import * as commands from "../../commands";
 import { allFrames, findFrame, FRAME_SHAPES, frameFieldChoices, frameFields, frameLabel, frameShape, frameSize, frameText, framesOf, NOT_LINKED, shotsWithoutFrames, type FrameText } from "../../model/frames";
 import { listScenes } from "../../model/shotList";
-import type { Frame, Project } from "../../model/types";
+import type { Frame, Project, Scene } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { openContextMenu } from "../ContextMenu";
@@ -21,6 +21,23 @@ const DRAG_AFTER = { activationConstraint: { distance: 6 } };
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const pictureIn = (data: DataTransfer) => [...data.files].find((file) => file.type === "image/png" || file.type === "image/jpeg");
+
+/** What a scene is called above its frames. */
+export function sceneTitle(scene: Scene): string {
+  const { indicator, location, time } = scene.heading;
+  return [[indicator, location].filter(Boolean).join(" "), time].filter(Boolean).join(" - ") || "Untitled scene";
+}
+
+/** A frame among others: one with nothing in it yet is an outline, so what is drawn stands out. */
+export function FrameThumb({ project, frame }: { project: Project; frame: Frame }) {
+  if (frame.marks.length > 0) return <FramePaper project={project} frame={frame} />;
+  const { widthPt, heightPt } = frameSize(project);
+  return (
+    <div className="frame-paper is-empty" style={{ aspectRatio: `${widthPt} / ${heightPt}` }}>
+      Empty
+    </div>
+  );
+}
 
 /** A frame as drawn, as wide as its place. */
 export function FramePaper({ project, frame }: { project: Project; frame: Frame }) {
@@ -51,7 +68,8 @@ export function FramesView() {
   const project = useProjectStore((s) => s.project);
   const selection = useSessionStore((s) => s.selection);
   const columns = useSessionStore((s) => s.frameColumns);
-  const { setFrameColumns, select, clearSelection } = useSessionStore.getState();
+  const folded = useSessionStore((s) => s.foldedFrames);
+  const { setFrameColumns, setFoldedFrames, select, clearSelection } = useSessionStore.getState();
   const [dragging, setDragging] = useState<string | null>(null);
   const viewRef = useRef<HTMLDivElement>(null);
   // A finger scrolls, and holds for the menu, which moves frames too.
@@ -61,6 +79,11 @@ export function FramesView() {
   const shotId = selection?.kind === "shot" ? selection.ids[0] : undefined;
   // A shot picked in the list shows its first frame.
   const inView = picked ?? (shotId ? framesOf(project, shotId)[0]?.id : undefined);
+  const inScene = findFrame(project, inView)?.scene.id;
+  // A frame picked elsewhere opens its scene.
+  useEffect(() => {
+    if (inScene) foldFrames(inScene, false);
+  }, [inView, inScene]);
   useEffect(() => {
     if (inView) viewRef.current?.querySelector(`[data-frame-id="${CSS.escape(inView)}"]`)?.scrollIntoView({ block: "nearest" });
   }, [inView]);
@@ -117,6 +140,13 @@ export function FramesView() {
           Frames for all shots
         </button>
         <span className="script-spacer" />
+        <button type="button" className="tool-btn icon" title="Collapse all" aria-label="Collapse every scene" disabled={frames.length === 0 || scenes.every(({ scene }) => folded.includes(scene.id))} onClick={() => setFoldedFrames(scenes.map(({ scene }) => scene.id))}>
+          <ChevronsDownUp size={15} strokeWidth={1.75} />
+        </button>
+        <button type="button" className="tool-btn icon" title="Expand all" aria-label="Expand every scene" disabled={folded.length === 0} onClick={() => setFoldedFrames([])}>
+          <ChevronsUpDown size={15} strokeWidth={1.75} />
+        </button>
+        <span className="script-sep" />
         <button type="button" className="tool-btn" disabled={frames.length === 0} title="Shows the frames full screen, one at a time" onClick={() => commands.present()}>
           <Presentation size={14} strokeWidth={1.75} />
           Present
@@ -163,7 +193,7 @@ export function FramesView() {
               {scenes.map(({ scene, number }) => (
                 <SceneFrames key={scene.id} project={project} sceneId={scene.id} number={number} columns={columns} picked={picked} shotId={shotId} />
               ))}
-              <DragOverlay dropAnimation={null}>{dragged && <FramePaper project={project} frame={dragged} />}</DragOverlay>
+              <DragOverlay dropAnimation={null}>{dragged && <FrameThumb project={project} frame={dragged} />}</DragOverlay>
             </DndContext>
           )}
         </div>
@@ -213,13 +243,15 @@ function SceneFrames({ project, sceneId, number, columns, picked, shotId }: { pr
   const frames = scene.frames ?? [];
   const { setNodeRef, isOver } = useDroppable({ id: `scene-frames:${sceneId}`, disabled: frames.length > 0, data: { sceneId, at: 0 } });
   const missing = shotsWithoutFrames(project, sceneId).length;
-  const { indicator, location, time } = scene.heading;
-  const heading = [[indicator, location].filter(Boolean).join(" "), time].filter(Boolean).join(" - ") || "Untitled scene";
+  const folded = useSessionStore((s) => s.foldedFrames.includes(sceneId));
   return (
     <section className="scene-frames" aria-label={`Scene ${number}`}>
       <header>
-        <b>{number}</b>
-        <h3>{heading}</h3>
+        <button type="button" className="frames-fold" aria-expanded={!folded} aria-label={`Frames of scene ${number}`} title={folded ? "Show this scene's frames" : "Fold this scene"} onClick={() => foldFrames(sceneId, !folded)}>
+          {folded ? <ChevronRight size={14} strokeWidth={2} /> : <ChevronDown size={14} strokeWidth={2} />}
+          <b>{number}</b>
+        </button>
+        <h3>{sceneTitle(scene)}</h3>
         <small>{frames.length > 0 ? plural(frames.length, "frame") : "No frames yet"}</small>
         {missing > 0 && (
           <button type="button" className="link-btn" onClick={() => commands.boardShots(sceneId)}>
@@ -227,7 +259,7 @@ function SceneFrames({ project, sceneId, number, columns, picked, shotId }: { pr
           </button>
         )}
       </header>
-      <SortableContext items={frames.map((frame) => frame.id)} strategy={rectSortingStrategy}>
+      {!folded && <SortableContext items={frames.map((frame) => frame.id)} strategy={rectSortingStrategy}>
         <div className={isOver ? "frame-grid is-over" : "frame-grid"} ref={setNodeRef} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
           {frames.map((frame, at) => {
             const { number: name = "", details, caption = "" } = frameText(project, frame);
@@ -237,9 +269,15 @@ function SceneFrames({ project, sceneId, number, columns, picked, shotId }: { pr
             <Plus size={18} strokeWidth={1.75} />
           </button>
         </div>
-      </SortableContext>
+      </SortableContext>}
     </section>
   );
+}
+
+/** Folds or unfolds the frames of one scene. */
+function foldFrames(sceneId: string, fold: boolean): void {
+  const { foldedFrames, setFoldedFrames } = useSessionStore.getState();
+  setFoldedFrames(fold ? [...foldedFrames, sceneId] : foldedFrames.filter((id) => id !== sceneId));
 }
 
 type TileProps = { project: Project; frame: Frame; sceneId: string; at: number; label: string; number: string; details: string; caption: string; selected: boolean; ofShot: boolean };
@@ -290,7 +328,7 @@ const FrameTile = memo(function FrameTile({ project, frame, sceneId, at, label, 
         void commands.setFramePicture(frame.id, file);
       }}
     >
-      <FramePaper project={project} frame={frame} />
+      <FrameThumb project={project} frame={frame} />
       <FrameWords text={{ ...(number ? { number } : {}), details, ...(caption ? { caption } : {}) }} />
       {(["before", "after"] as const).map((side) => (
         <button

@@ -92,6 +92,7 @@ export function clearRestorePoints(): void {
  * browser's storage is full.
  */
 /** The newest restore point's name and time, so most autosaves needn't read them all back. */
+const MOST_POINTS = 10;
 let newestKnown: { name: string; at: number } | null = null;
 
 export function addRestorePoint(entry: Autosave, keep: number, force = false): void {
@@ -110,6 +111,17 @@ export function addRestorePoint(entry: Autosave, keep: number, force = false): v
     return;
   }
   if (putRestorePoints([entry, ...points], keep)) newestKnown = { name: entry.name, at };
+}
+
+/** Keeps a copy as a restore point whatever the settings say. False when there is no room. */
+export function keepAsRestorePoint(entry: Autosave & { json: string }): boolean {
+  const same = (point: Autosave) => point.savedAt === entry.savedAt && point.name === entry.name;
+  if (readRestorePoints().some(same)) return true;
+  if (entry.json.length > LONG_COPY) {
+    void shelve(entry, `copy:${entry.savedAt}`).then((copy) => putRestorePoints([copy, ...readRestorePoints()], MOST_POINTS), () => {});
+    return true;
+  }
+  return putRestorePoints([entry, ...readRestorePoints()], MOST_POINTS);
 }
 
 function putRestorePoints(points: Autosave[], keep: number): boolean {

@@ -1,6 +1,7 @@
 import type { PDFPage } from "pdf-lib";
 import { degrees, rgb } from "pdf-lib";
 import { endingGeometry } from "./geometry";
+import type { CapFill } from "./lineCaps";
 import type { LineEnding } from "../types/annotations";
 
 function hexToRgb(hex: string) {
@@ -42,15 +43,17 @@ function drawLocalSvgPath(
   color: ReturnType<typeof rgb>,
   filled: boolean,
   lineWidth: number,
-  haloPt = 0
+  haloPt = 0,
+  fill?: CapFill
 ): void {
   page.drawSvgPath(path, {
     x: cx,
     y: cy,
     rotate: degrees((angleRad * 180) / Math.PI),
-    color: filled ? color : undefined,
+    color: filled ? (fill ? hexToRgb(fill.color) : color) : undefined,
+    opacity: fill?.opacity,
     borderColor: color,
-    borderWidth: (filled ? Math.max(0.25, lineWidth * 0.25) : lineWidth) + haloPt * 2,
+    borderWidth: (filled && !fill ? Math.max(0.25, lineWidth * 0.25) : lineWidth) + haloPt * 2,
   });
 }
 
@@ -68,7 +71,9 @@ export function drawPdfLineCap(
   lineWidthPt: number,
   atStart: boolean,
   /** Draws the ending as an outline: this much wider on every side. */
-  haloPt = 0
+  haloPt = 0,
+  /** What a filled stamp is filled with; its lines are then drawn in full around it. */
+  fill?: CapFill
 ): void {
   const geo = endingGeometry(ending, lineWidthPt);
   if (!geo) return;
@@ -80,17 +85,18 @@ export function drawPdfLineCap(
   const primitive = geo.primitive;
 
   if (primitive.kind === "path") {
-    drawLocalSvgPath(page, cx, cy, outAngle, primitive.d, color, primitive.filled, geo.strokePt, haloPt);
+    drawLocalSvgPath(page, cx, cy, outAngle, primitive.d, color, primitive.filled, geo.strokePt, haloPt, fill);
     return;
   }
   if (primitive.kind === "circle") {
     page.drawCircle({
       x: cx,
       y: cy,
-      size: primitive.r * 2,
+      size: primitive.r,
       borderColor: color,
       borderWidth: geo.strokePt + haloPt * 2,
-      color: primitive.filled ? color : undefined,
+      color: primitive.filled ? (fill ? hexToRgb(fill.color) : color) : undefined,
+      opacity: fill?.opacity,
     });
     return;
   }

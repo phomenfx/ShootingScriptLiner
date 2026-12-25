@@ -178,6 +178,12 @@ export function shapeHalo(shape: ShapeMark): { color: string; widthPt: number } 
   return shape.outline;
 }
 
+/** What a filled stamp is filled with: the color of its lines unless it has its own. */
+export const stampFill = (project: Project, shape: ShapeMark): { color: string; opacity: number } => ({
+  color: shape.fill?.color ?? shapeColor(project, shape),
+  opacity: Math.max(0, Math.min(100, shape.fill?.opacityPct ?? 100)) / 100,
+});
+
 /** Ending size that fills a stamp's box. */
 export function stampScalePercent(shape: ShapeMark): number {
   return (Math.min(shape.widthPt, shape.heightPt) / 8) * 100 * 0.9;

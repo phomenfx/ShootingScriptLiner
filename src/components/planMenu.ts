@@ -10,8 +10,6 @@ export function planActions(marks: Mark[]): { label: string; hint?: string; onSe
   const sharing = commands.sharingOf(useProjectStore.getState().project, setup, marks);
   return [
     ...(one?.shape === "camera" ? [{ label: "New shot from this camera", hint: "Adds it to this setup and the shot list.", onSelect: () => commands.newShotFromCamera(one.id) }] : []),
-    ...(one?.shape === "actor" ? [{ label: "Add next position", onSelect: () => commands.addStop(one.id) }] : []),
-    ...(one?.shape === "actor" && one.plan?.stops?.length ? [{ label: "Remove last position", onSelect: () => commands.removeStop(one.id) }] : []),
     ...(one?.shape === "axis" ? [{ label: "Flip to the other side", onSelect: () => commands.flipItem(one.id) }] : []),
     ...(one?.shape === "door" ? [{ label: "Open to the other side", onSelect: () => commands.flipItem(one.id) }] : []),
     ...(sharing ? commands.sharingActions(sharing).map(({ label, hint, run }) => ({ label, hint, onSelect: run })) : []),

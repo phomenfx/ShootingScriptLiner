@@ -13,7 +13,7 @@ import { loadPdfFromCache, savePdfToCache } from "../lib/pdfCache";
 import { assetBlob, clearAssets, loadMissingAssets, putAsset } from "../lib/assetStore";
 import { } from "../model/defaults";
 import { fitPicture, isLargePicture } from "../lib/fitPicture";
-import { clearAutosave, copyText, readAutosave, startAutosave, type Autosave } from "../io/autosave";
+import { clearAutosave, copyText, keepAsRestorePoint, readAutosave, startAutosave, type Autosave } from "../io/autosave";
 import { setScript, } from "../model/edits";
 import { findHeadings, planScenes, usableHeadings, } from "../model/sceneDetect";
 import type { Project, ScriptInfo } from "../model/types";
@@ -29,7 +29,7 @@ import { freshProject,
 import { startChecking } from "./checking";
 import { scriptFileForExport } from "./exporting";
 import { scriptLayout } from "./find";
-import { confirm, confirmWithOption, errorText, notify, pickFile, project, session } from "./shared";
+import { choose, confirm, confirmWithOption, errorText, notify, pickFile, project, session } from "./shared";
 
 /** Key of a project's script in the browser's PDF cache. */
 export function cacheKey(name: string, scriptFileName: string | undefined): string {
@@ -88,15 +88,19 @@ export async function restoreFromPoint(point: Autosave): Promise<void> {
 async function offerRestore(saved: Autosave, text: Promise<string | null>): Promise<void> {
   const when = new Date(saved.savedAt).toLocaleString();
   const what = saved.name ? `"${saved.name}"` : "a project";
-  const ok = await confirm(
-    `You have unsaved work on ${what} from ${when}. Restore it? Choosing Cancel discards it.`,
-    "Restore"
-  );
-  if (!ok) {
+  const answer = await choose(`You have unsaved work on ${what} from ${when}. Restore it?`, "Restore", "Discard");
+  if (answer === "other") {
     clearAutosave();
     return;
   }
   const json = await text;
+  if (answer === null) {
+    // New work would write over it, so it also becomes a restore point.
+    if (json !== null && keepAsRestorePoint({ savedAt: saved.savedAt, name: saved.name, json })) {
+      notify("Your unsaved work is kept. Open it from Settings > Autosave > Restore points.");
+    }
+    return;
+  }
   if (json === null) return notify("The unsaved work is no longer in the browser.");
   await openProject(new File([json], `${saved.name || "autosave"}.json`, { type: "application/json" }));
   // Restored work is still not saved to a file.

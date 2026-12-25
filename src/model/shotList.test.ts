@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createProject, createScene } from "./defaults";
-import { lineCountsByShot, listScenes, nextPriority, nextStatus, shotIdLabel } from "./shotList";
+import { keyForText } from "./registry";
+import { lineCountsByShot, listScenes, listSetups, nextPriority, nextStatus, shotIdLabel } from "./shotList";
 import type { Project, Shot } from "./types";
 
 function shot(id: string, extra: Partial<Shot> = {}): Shot {
@@ -37,9 +38,27 @@ describe("shotList", () => {
     expect(nextStatus("cut", { status: [{ key: "custom:reshoot", label: "Reshoot" }] })).toBe("custom:reshoot");
   });
 
+  it("reads the status Filmed by its old name too", () => {
+    const { lists } = createProject().settings;
+    expect(["Filmed", "Shot", "shot"].map((text) => keyForText("status", text, lists))).toEqual(["shot", "shot", "shot"]);
+  });
+
   it("lists every scene and shot with its ID when there is no search", () => {
     const listed = listScenes(sample());
     expect(listed.map((l) => l.shots.map((s) => s.id))).toEqual([["1A", "1B"], ["2A"], []]);
+  });
+
+  it("searches setups by name, description, shots and scene heading", () => {
+    const project = sample();
+    project.scenes[0]!.setups = [{ id: "s1", name: "1-1", description: "From the hall side", defaults: {} }, { id: "s2", name: "1-2", defaults: {} }];
+    project.scenes[0]!.shots[1]!.setupId = "s2";
+    const found = (text: string) => listSetups(project, text).map((l) => [l.number, l.setups.map((s) => s.setup.name)]);
+    expect(found("")).toEqual([["1", ["1-1", "1-2"]], ["2", []], ["3", []]]);
+    expect(found("hall")).toEqual([["1", ["1-1"]], ["2", []]]);
+    expect(found("alice")).toEqual([["1", ["1-2"]]]);
+    expect(found("kitchen")).toEqual([["1", ["1-1", "1-2"]]]);
+    expect(listSetups(project, "1b")[0]!.setups[0]!.shotIds).toEqual(["1B"]);
+    expect(found("nowhere")).toEqual([]);
   });
 
   it("searches shot text, IDs and tags, and drops scenes with nothing to show", () => {

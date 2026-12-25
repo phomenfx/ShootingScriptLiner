@@ -254,7 +254,7 @@ const ALL_COLUMNS: TableColumn[] = [
     read: (p, _s, shot) => ({ text: choiceLabel("priority", shot.priority, p.settings.lists) }),
     write: (p, shot, text) => choiceEdit("priority", p, shot, text),
   },
-  textColumn("type", "Size", 3.5),
+  textColumn("type", "Shot type", 5),
   {
     id: "angle",
     label: "Angle",

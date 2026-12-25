@@ -1,6 +1,6 @@
 import { newId } from "../lib/ids";
 import { defaultDivider, isCaptionDivider } from "./captions";
-import { CAPTION_FIELDS, DEFAULT_TAGS, isCaptionFieldId } from "./registry";
+import { CAPTION_FIELDS, isCaptionFieldId } from "./registry";
 import type {
   CaptionField,
   Ending,
@@ -100,7 +100,7 @@ export function defaultSettings(): ProjectSettings {
       newLineCopiesPrevious: false,
     },
     lists: {
-      tags: DEFAULT_TAGS.map((tag) => ({ ...tag })),
+      tags: [],
     },
   };
 }

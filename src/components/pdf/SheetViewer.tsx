@@ -1,5 +1,5 @@
 /* The page of a drawing tab: a setup's plan, or a storyboard page. */
-import { ChevronDown, ChevronLeft, ChevronRight, Copy, Crop, FileUp, Layers, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Copy, Crop, FileUp, Link2, Plus, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as commands from "../../commands";
 import { isTyping } from "../../hooks/useGlobalShortcuts";
@@ -8,7 +8,7 @@ import { useTouchGestures } from "../../hooks/useTouchGestures";
 import { PDF_PAGE_PAD_X, PDF_PAGE_PAD_Y, scaleToFitBox } from "../../lib/pdfViewport";
 import { allFrames, findFrame, frameLabel } from "../../model/frames";
 import { sceneNumber } from "../../model/numbering";
-import { frameIdOf, isFrameSheet, PAGE_SIZES } from "../../model/sheets";
+import { frameIdOf, isFrameSheet, pageShape, PAGE_SIZES } from "../../model/sheets";
 import { roomOf, setupsInRoom } from "../../model/rooms";
 import { findSetup } from "../../model/setups";
 import type { Sheet } from "../../model/types";
@@ -22,6 +22,7 @@ import { NoticeArea } from "../NoticeArea";
 import { NewSetupMenu } from "../scenes/NewSetupMenu";
 import { BoardSwitch } from "./BoardSwitch";
 import { FramesView } from "./FramesView";
+import { FrameStrip } from "./FrameStrip";
 import { FrameToolbar } from "./FrameToolbar";
 import { PdfZoomControls } from "./PdfZoomControls";
 import { PlanToolbar } from "./PlanToolbar";
@@ -88,8 +89,8 @@ function SheetPage({ tab }: { tab: "setups" | "storyboards" }) {
   return (
     <SheetContext.Provider value={ref}>
       <div className="pdf-viewer" ref={viewerRef}>
-        {onFrame ? <FrameToolbar /> : tab === "setups" ? <ScriptToolbar /> : <ScriptToolbar lead={<BoardLead />} tail={page && <BoardTools />} />}
         {page && tab === "setups" && <PlanToolbar />}
+        {onFrame ? <FrameToolbar /> : tab === "setups" ? <ScriptToolbar /> : <ScriptToolbar lead={<BoardLead />} tail={page && <BoardTools />} />}
         {!page && (
           <div className="pdf-placeholder-inner">
             <p className="pdf-placeholder-title">{tab === "setups" ? "No setups yet" : "No storyboard pages yet"}</p>
@@ -109,7 +110,7 @@ function SheetPage({ tab }: { tab: "setups" | "storyboards" }) {
         {page && (
           <div className={rulers ? "pdf-stage pdf-stage--rulers" : "pdf-stage"} ref={stageRef}>
             <div
-              className="pdf-canvas-wrap pdf-single-wrap"
+              className="pdf-canvas-wrap pdf-single-wrap sheet-wrap"
               ref={wrapRef}
               onScroll={(e) => {
                 if (ref) scrolled.set(ref, { left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop });
@@ -125,10 +126,12 @@ function SheetPage({ tab }: { tab: "setups" | "storyboards" }) {
             <NoticeArea over />
           </div>
         )}
+        {onFrame && <FrameStrip />}
         {page && toolHints && <ToolHint />}
         {page && (
           <div className="script-bottombar">
-            {!onFrame && <PageSize page={page} />}
+            {tab === "storyboards" && !onFrame && <PageSize page={page} />}
+            {tab === "setups" && <SetupShows />}
             <span className="script-spacer" />
             {onFrame ? <FramePages /> : tab === "setups" ? <SetupPages /> : <BoardPages />}
             <span className="script-sep" />
@@ -142,9 +145,7 @@ function SheetPage({ tab }: { tab: "setups" | "storyboards" }) {
 
 /** The page's size and which way it lies. */
 function PageSize({ page }: { page: Pick<Sheet, "widthPt" | "heightPt"> }) {
-  const [short, long] = [Math.min(page.widthPt, page.heightPt), Math.max(page.widthPt, page.heightPt)];
-  const wide = page.widthPt > page.heightPt;
-  const size = PAGE_SIZES.find((s) => Math.abs(s.widthPt - short) < 1 && Math.abs(s.heightPt - long) < 1);
+  const { short, long, wide, size } = pageShape(page);
   const set = (a: number, b: number, across: boolean) => commands.setSheetSize(across ? b : a, across ? a : b);
   const entries: MenuEntry[] = [
     ...PAGE_SIZES.map((s): MenuEntry => ({ kind: "radio", label: s.label, checked: s === size, onSelect: () => set(s.widthPt, s.heightPt, wide) })),
@@ -183,30 +184,47 @@ function Step({ what, at, count, onStep }: { what: string; at: number; count: nu
   );
 }
 
+/** The room the plan shares, and the others in it. */
+function SetupShows() {
+  const project = useProjectStore((s) => s.project);
+  const setup = findSetup(project, openSetupId(project, useSessionStore((s) => s.planId)))?.setup;
+  const room = setup && roomOf(project, setup);
+  const inRoom = room ? setupsInRoom(project, room.id).length : 0;
+  const showOthers = useSessionStore((s) => s.showOthers);
+  if (!setup || !room || inRoom < 2) return null;
+  const { select, setSetupTab, setShowOthers } = useSessionStore.getState();
+  return (
+    <>
+      <button
+        type="button"
+        className="plan-shared"
+        title={`Changing the walls, doors, windows, furniture or pictures of ${room.name} changes them in all ${inRoom} setups. Click for its settings.`}
+        onClick={() => {
+          setSetupTab("plan");
+          select("setup", setup.id);
+        }}
+      >
+        <Link2 size={14} strokeWidth={1.75} aria-hidden="true" />
+        <span>
+          {room.name}, shared by {inRoom} setups
+        </span>
+      </button>
+      <label className="plan-check" title="Shows the cameras, lights and people of the other setups faintly">
+        <input type="checkbox" checked={showOthers} onChange={(e) => setShowOthers(e.target.checked)} />
+        <span>Show the others</span>
+      </label>
+    </>
+  );
+}
+
 function SetupPages() {
   const project = useProjectStore((s) => s.project);
   const planId = useSessionStore((s) => s.planId);
   const all = project.scenes.flatMap((scene) => scene.setups ?? []);
   const found = findSetup(project, openSetupId(project, planId));
-  const showOthers = useSessionStore((s) => s.showOthers);
   if (!found) return null;
-  const room = roomOf(project, found.setup);
-  const inRoom = room ? setupsInRoom(project, room.id).length : 0;
   return (
     <>
-      {room && inRoom > 1 && (
-        <button
-          type="button"
-          className={showOthers ? "script-view-picker on" : "script-view-picker"}
-          aria-pressed={showOthers}
-          aria-label="Show others in the room"
-          title={`${inRoom} setups are in ${room.name}. Shows what the others have there, faintly.`}
-          onClick={() => useSessionStore.getState().setShowOthers(!showOthers)}
-        >
-          <Layers className="script-view-icon" size={14} strokeWidth={1.75} aria-hidden="true" />
-          <span className="script-view-label">Show others</span>
-        </button>
-      )}
       <span className="sheet-name" title={found.setup.description}>
         {found.setup.name}
       </span>

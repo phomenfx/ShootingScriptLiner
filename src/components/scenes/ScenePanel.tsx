@@ -8,7 +8,7 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { ChevronsDownUp, ChevronsUpDown, List, Plus, Search, Table2, X } from "lucide-react";
+import { List, Plus, Table2 } from "lucide-react";
 import { memo, useMemo, useRef, useState, type RefObject } from "react";
 import * as commands from "../../commands";
 import { confirm } from "../../commands";
@@ -17,14 +17,16 @@ import { boardLinks } from "../boardMenus";
 import { outlinerCollisionDetection } from "../../lib/dndCollision";
 import { createScene, createShot } from "../../model/defaults";
 import * as edits from "../../model/edits";
+import { findFrame } from "../../model/frames";
 import { fieldOn } from "../../model/shotFields";
 import { lineCountsByShot, listScenes, nextPriority, nextStatus, type ListedScene } from "../../model/shotList";
 import type { Project, Scene, Shot } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
-import { shownTab } from "../../stores/drawing";
+import { openFrameId, shownTab } from "../../stores/drawing";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { KeepPlace } from "./KeepPlace";
+import { ListTools } from "./ListTools";
 import { SceneBlock, ShotRow } from "./rows";
 import { SetupList } from "./SetupList";
 import { SetupTable } from "./SetupTable";
@@ -158,17 +160,21 @@ export function ScenePanel() {
     useSensor(KeyboardSensor, BY_KEYS)
   );
 
-  // A selected line highlights the shot it belongs to.
+  // A selected line highlights the shot it belongs to, and so does a storyboard frame.
   const selectedId = selection?.ids[0];
+  const openFrame = useSessionStore((s) => (tab === "storyboards" ? openFrameId(project, s) : undefined));
+  const frameShotId = findFrame(project, selection?.kind === "frame" ? selectedId : openFrame)?.frame.shotId;
   const highlightedShotId =
     selection?.kind === "shot"
       ? selectedId
       : selection?.kind === "mark"
         ? (() => {
             const mark = edits.findMark(project, selectedId);
-            return mark ? edits.markShotId(mark) : undefined;
+            return mark ? edits.markShotId(mark) : frameShotId;
           })()
-        : undefined;
+        : selection && selection.kind !== "frame"
+          ? undefined
+          : frameShotId;
 
   /** Where + Shot puts a new shot: the scene in use, else the last one. */
   const targetSceneId =
@@ -270,8 +276,6 @@ export function ScenePanel() {
     if (index >= 0) step(edits.moveShot(activeId, toSceneId, index));
   };
 
-  const allCollapsed = project.scenes.length > 0 && project.scenes.every((scene) => collapsed[scene.id]);
-
   if (view === "list" && tab === "setups") return <SetupList />;
   if (view === "table") return tableOf === "setups" && fieldOn(project, "setup") ? <SetupTable /> : <ShotTable />;
 
@@ -309,6 +313,7 @@ export function ScenePanel() {
           ),
       },
       "separator",
+      ...(shotId ? [commands.deleteLinesEntry(shotId)] : []),
       { label: `Delete ${what}`, shortcut: "Del", danger: true, onSelect: commands.deleteSelection },
     ]);
   }
@@ -316,42 +321,7 @@ export function ScenePanel() {
   return (
     <div className="scene-panel">
       <div className="scene-tools">
-        <label className="scene-search">
-          <Search size={14} strokeWidth={1.75} />
-          <input
-            type="text"
-            placeholder="Search"
-            aria-label="Search scenes and shots"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && setSearch("")}
-          />
-          {searching && (
-            <button type="button" aria-label="Clear search" title="Clear search" onClick={() => setSearch("")}>
-              <X size={13} strokeWidth={1.75} />
-            </button>
-          )}
-        </label>
-        <button
-          type="button"
-          className="tool-btn icon"
-          title="Collapse all"
-          aria-label="Collapse all scenes"
-          disabled={allCollapsed}
-          onClick={() => session().setCollapsedScenes(project.scenes.map((scene) => scene.id))}
-        >
-          <ChevronsDownUp size={15} strokeWidth={1.75} />
-        </button>
-        <button
-          type="button"
-          className="tool-btn icon"
-          title="Expand all"
-          aria-label="Expand all scenes"
-          disabled={Object.keys(collapsed).length === 0}
-          onClick={() => session().setCollapsedScenes([])}
-        >
-          <ChevronsUpDown size={15} strokeWidth={1.75} />
-        </button>
+        <ListTools what="scenes and shots" search={search} onSearch={setSearch} />
         <button type="button" className="tool-btn" onClick={addScene}>
           <Plus size={13} strokeWidth={2} />
           Scene

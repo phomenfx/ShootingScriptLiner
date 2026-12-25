@@ -5,7 +5,7 @@
 import { builtInEntries, choiceEntries, choiceLabel } from "./registry";
 import { sceneNumber, shotNumber } from "./numbering";
 import { setupOf } from "./setups";
-import type { Project, Scene, Shot } from "./types";
+import type { Project, Scene, Setup, Shot } from "./types";
 
 /** A shot's number: typed, or counted on from the one before (1A, 1B… or 1.1, 1.2…). */
 export const shotIdLabel = (project: Project, sceneIndex: number, shotIndex: number): string => shotNumber(project, sceneIndex, shotIndex);
@@ -80,4 +80,24 @@ export function listScenes(project: Project, search = ""): ListedScene[] {
     if (headingHit || shots.length > 0) result.push({ scene, sceneIndex, number: sceneNumber(project, sceneIndex), shots });
   });
   return result;
+}
+
+export type ListedSetups = { scene: Scene; number: string; setups: { setup: Setup; shotIds: string[] }[] };
+
+/**
+ * Scenes and their setups in order. With a search, only setups whose name,
+ * description or shots match are kept; a scene whose heading matches keeps all.
+ */
+export function listSetups(project: Project, search = ""): ListedSetups[] {
+  const needle = search.trim().toLowerCase();
+  return listScenes(project).flatMap(({ scene, number, shots }) => {
+    const { indicator, location, time } = scene.heading;
+    const all = (scene.setups ?? []).map((setup) => ({ setup, items: shots.filter((item) => item.shot.setupId === setup.id) }));
+    const wholeScene = !needle || matches(`${number} ${indicator} ${location} ${time}`, needle);
+    const kept = wholeScene
+      ? all
+      : all.filter(({ setup, items }) => matches(setup.name, needle) || matches(setup.description, needle) || items.some((item) => shotMatches(scene, item.shot, item.id, needle, project)));
+    if (!wholeScene && kept.length === 0) return [];
+    return [{ scene, number, setups: kept.map(({ setup, items }) => ({ setup, shotIds: items.map((item) => item.id) })) }];
+  });
 }

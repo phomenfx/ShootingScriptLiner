@@ -1,19 +1,12 @@
 /*
- * Drawing on storyboard frames: marks in the color and width picked on the
- * frame's toolbar, instead of the looks script marks start with.
+ * Drawing on storyboard frames: marks in the color picked in the color bar and
+ * the width picked on the frame's toolbar, instead of the looks script marks start with.
  */
 import { newId } from "./ids";
 import { shapeOutline } from "./shapeGeometry";
 import type { Point } from "./geometry";
 import type { LineMark, Project, ShapeMark } from "../model/types";
 import type { Ink } from "../stores/sessionStore";
-
-export const INK_COLORS = [
-  { color: "#212121", label: "Black" },
-  { color: "#757575", label: "Gray" },
-  { color: "#D32F2F", label: "Red" },
-  { color: "#1E63C4", label: "Blue" },
-];
 
 export const INK_WIDTHS: { label: string; widthPt: number; shade?: boolean }[] = [
   { label: "Fine", widthPt: 1.25 },

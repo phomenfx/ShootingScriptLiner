@@ -9,7 +9,7 @@ import { choiceEntries } from "../model/registry";
 import { PAPERS, type PaperId } from "../model/printLayout";
 import type { ShotListPdfOptions } from "../model/shotListPdf";
 import { usePrefsStore } from "../stores/prefsStore";
-import { useProjectStore } from "../stores/projectStore";
+import { useProjectWhile } from "../stores/drawing";
 import { useSessionStore } from "../stores/sessionStore";
 
 const FONTS = ["Arial", "Calibri", "Georgia", "Courier New", "Consolas"];
@@ -17,7 +17,7 @@ const FONTS = ["Arial", "Calibri", "Georgia", "Courier New", "Consolas"];
 export function ShotListPdfDialog() {
   const open = useSessionStore((s) => s.shotListPdfOpen);
   const setOpen = useSessionStore((s) => s.setShotListPdfOpen);
-  const project = useProjectStore((s) => s.project);
+  const project = useProjectWhile(open);
   usePrefsStore((s) => s.shotListPdf);
   useSessionStore((s) => s.exportChoices);
   const options = commands.shotListPdfOptions();

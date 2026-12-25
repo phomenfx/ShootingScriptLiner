@@ -11,19 +11,25 @@ const DRAWABLE_ENDINGS = ["none", "square", "circle", "diamond", "arrow", "arrow
 /** Endings with an inside that can be filled. */
 const FILLABLE_ENDINGS = ["square", "circle", "diamond", "arrow", "arrowReversed", "doubleArrow"];
 
-/** A short line ending in the given shape, pointing right. */
-function EndingSwatch({ type, filled }: { type: string; filled: boolean }) {
+/** A short line ending in the given shape, pointing right, or the shape alone. */
+function EndingSwatch({ type, filled, alone }: { type: string; filled: boolean; alone?: boolean }) {
   const ending = { cap: type as LineCap, scalePercent: 130, filled };
   const tipX = 28;
   const inset = endingGeometry(ending, 1.25)?.shaftInsetPt ?? 0;
   const cap = renderLineCap(ending, "currentColor", 1.25, 0, false);
   return (
     <svg className="pf-ending-swatch" viewBox="0 0 34 16" aria-hidden="true">
-      <line x1={2} y1={8} x2={tipX - inset} y2={8} stroke="currentColor" strokeWidth={1.25} strokeLinecap="round" />
-      {cap && <g transform={`translate(${tipX}, 8)`}>{cap.elements}</g>}
+      {!alone && <line x1={2} y1={8} x2={tipX - inset} y2={8} stroke="currentColor" strokeWidth={1.25} strokeLinecap="round" />}
+      {cap && <g transform={`translate(${alone ? 22 : tipX}, 8)`}>{cap.elements}</g>}
     </svg>
   );
 }
+
+/** The shapes a stamp can have, to lay out in a list. */
+export const stampOptions = (filled: boolean) =>
+  choiceEntries("ending", undefined)
+    .filter((one) => one.key !== "none" && DRAWABLE_ENDINGS.includes(one.key))
+    .map((one) => ({ value: one.key, label: one.label, drawing: <EndingSwatch type={one.key} filled={filled && FILLABLE_ENDINGS.includes(one.key)} alone /> }));
 
 /** A menu of ending shapes, each shown as a preview with its name. */
 export function EndingPicker({ label, value, onChange }: { label: string; value: Ending; onChange: (type: string) => void }) {

@@ -16,6 +16,7 @@ import {
   resizeShape,
   rotationToward,
   shapeCenter,
+  shapeColor,
   shapeHandles,
   touchesShape,
   withPagePath,
@@ -36,19 +37,23 @@ import {
   type PathLine,
 } from "../../lib/pathPoints";
 import { POINT_KINDS } from "../../lib/pointKinds";
-import { alongWall, camerasOver, dragPlanHandle, endsOf, goodSide, isTwoEnded, lineActors, newPlanItem, ontoWall, planHandles, stopAt, withEnds, type PlanHandle } from "../../lib/planItems";
-import { carryingFrom, cornerNear, isJoined, isWall, lineUpCorner, lineUpLength, meetingAt, pushWall, replaceWalls, roomWalls, usualRoom, wallOf, wallSizes } from "../../lib/planWalls";
+import { alongWall, camerasOver, canMoveOn, canTie, dragPlanHandle, endsOf, facing, followItems, goodSide, isTwoEnded, lineActors, newPlanItem as plainPlanItem, ontoWall, planHandles, positionsOf, radiusOf, stopAt, tiedItems, turnSpot, withEnds, withoutStop, withPosition, withStop, withTies, type PlanHandle } from "../../lib/planItems";
+import { carryingFrom, cornerNear, isJoined, isWall, lineUpCorner, lineUpLength, meetingAt, pushWall, replaceWalls, roomWalls, usualRoom, wallEdges, wallOf, wallSizes } from "../../lib/planWalls";
 import { findSheet, frameIdOf, isFrameSheet } from "../../model/sheets";
-import { SizeInput, SizeLabels, type SizeLabel } from "./PlanSizes";
+import { NameInput, SizeInput, SizeLabels, type SizeLabel } from "./PlanSizes";
+import { hasLabel, planCaption } from "../../lib/planDrawing";
+import { measureViewerText, viewerFontShorthand } from "../../lib/textBox";
 import { cameraCaption } from "../../model/cameraCaption";
+import { inUsualStyle } from "../../model/markDefaults";
 import { roomOf, setupsInRoom, whereIs } from "../../model/rooms";
 import { findSetup } from "../../model/setups";
+import { suggestionsFor } from "../../model/suggestions";
 import { useSheetRef } from "../../stores/drawing";
 import { isTyping } from "../../hooks/useGlobalShortcuts";
 import type { ContextMenuItem } from "../ContextMenu";
 import * as commands from "../../commands";
 import * as edits from "../../model/edits";
-import type { ImageMark, Mark, PathPoint, Project, ShapeMark } from "../../model/types";
+import type { ImageMark, Mark, PathPoint, PlanInfo, Project, ShapeMark } from "../../model/types";
 import { applyDrawing, drawing } from "../../stores/drawing";
 import { breakUndoGroup } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
@@ -75,6 +80,11 @@ type ShapeDrag =
   | { type: "wall-corner" }
   | { type: "plan-handle"; origin: ShapeMark; handle: PlanHandle }
   | { type: "stop"; origin: ShapeMark; index: number; start: Pt }
+  /** The name or caption of a floor plan item. */
+  | { type: "caption"; origin: ShapeMark; start: Pt }
+  | { type: "stop-turn"; origin: ShapeMark; index: number }
+  /** The Movement tool, from one of an item's positions (0 is its first) or from the floor. */
+  | { type: "movement"; start: Pt; source: { shape: ShapeMark; at: number } | null }
   | { type: "corner"; origin: ShapeMark; index: number }
   | { type: "handle"; origin: ShapeMark; index: number; side: HandleSide }
   | { type: "pull"; origin: ShapeMark; index: number }
@@ -83,7 +93,7 @@ type ShapeDrag =
 
 /** Handle size in screen pixels: bigger on touch screens. */
 const HANDLE_PX = 5 * touchScale();
-const ROTATE_GAP_PX = 22;
+export const ROTATE_GAP_PX = 22;
 /** Clicking this close to the first point closes a path. */
 const CLOSE_PX = 7 * touchScale();
 /** The pointer has to move this far (screen pixels) before a click turns into a drag. */
@@ -92,6 +102,13 @@ const DRAG_PX = 4 * touchScale();
 const FREEHAND_FIT_PX = 2;
 const DEFAULT_BOX = { widthPt: 96, heightPt: 60 };
 const HIGHLIGHT_COLOR = "#FFE14D";
+
+/** The corners of an item's box, some way out from it. */
+const outlineOf = (shape: ShapeMark, by: number): Pt[] =>
+  shapeHandles({ ...shape, x: shape.x - by, y: shape.y - by, widthPt: shape.widthPt + by * 2, heightPt: shape.heightPt + by * 2 }, 0)
+    .filter((h) => h.handle.kind === "resize" && h.handle.sx !== 0 && h.handle.sy !== 0)
+    .map((h) => h.at)
+    .sort((a, b) => Math.atan2(a.y - shapeCenter(shape).y, a.x - shapeCenter(shape).x) - Math.atan2(b.y - shapeCenter(shape).y, b.x - shapeCenter(shape).x));
 
 /** A new shape of the chosen kind, linked to the selected shot when there is one. */
 function newShape(project: Project, page: number, box: { x: number; y: number; widthPt: number; heightPt: number }, kind: string, shotId?: string): ShapeMark {
@@ -174,10 +191,16 @@ export function useShapeGestures({
   const planKind = planTool;
   const others = useSessionStore((s) => s.showOthers);
   const crossing = found ? camerasOver(shapes) : null;
-  const extras = (shape: ShapeMark) => (shape.shape === "camera" && found ? { caption: cameraCaption(project, found, shape), over: crossing?.has(shape.id) } : {});
+  const edges = wallEdges(shapes);
+  const extras = (shape: ShapeMark) => (shape.shape === "camera" && found ? { caption: cameraCaption(project, found, shape), over: crossing?.has(shape.id) } : { edges: edges.get(shape.id) });
   /** A 180° line between two actors is where they are. */
   const isTied = (shape: ShapeMark) => lineActors(shapes, shape) !== null;
   const turnGap = ROTATE_GAP_PX / k;
+  /** Where along the edge of a light's circle its handle is, in radians. It comes along with the pointer. */
+  const [edgeAngle, setEdgeAngle] = useState(Math.PI / 2);
+  const angleFrom = (shape: ShapeMark, p: Pt) => Math.atan2(p.y - shapeCenter(shape).y, p.x - shapeCenter(shape).x);
+  const isOnEdge = (shape: ShapeMark, p: Pt) => Math.abs(Math.hypot(p.x - shapeCenter(shape).x, p.y - shapeCenter(shape).y) - (radiusOf(shape) ?? Infinity)) <= (HANDLE_PX + 3) / k;
+  const edgePoint = (shape: ShapeMark) => ({ x: shapeCenter(shape).x + Math.cos(edgeAngle) * radiusOf(shape)!, y: shapeCenter(shape).y + Math.sin(edgeAngle) * radiusOf(shape)! });
   const ownHandles = (shape: ShapeMark) => !!shape.plan && shape.shape !== "furniture";
 
   /* Images: an unrotated box whose height follows the picture's proportions. */
@@ -196,6 +219,12 @@ export function useShapeGestures({
   /** Where the box being drawn ends, after lining up. */
   const drawEnd = useRef<Pt | null>(null);
   const [preview, setPreview] = useState<ShapeMark | null>(null);
+  /** Outlined while the Movement tool is on: what a drag starts from or is tied to. */
+  const [rings, setRings] = useState<ShapeMark[]>([]);
+  /** The item being named in place. */
+  const [naming, setNaming] = useState<string | null>(null);
+  const placeSeveral = useSessionStore((s) => s.placeSeveral);
+  const nextActor = useSessionStore((s) => s.nextActor);
 
   /* Walls and rooms. */
   const scale = findSheet(project, ref)?.scale;
@@ -235,6 +264,15 @@ export function useShapeGestures({
   const toPt = (n: Pt): Pt => ({ x: n.x * widthPt, y: n.y * heightPt });
   const capture = (e: ReactPointerEvent) => (e.currentTarget as Element).setPointerCapture(e.pointerId);
   const activeTool = useSessionStore((s) => s.activeTool);
+  /** Stops showing what a click would put down. */
+  const clearHover = () => {
+    setPreview(null);
+    setRoomPreview([]);
+    setRings([]);
+  };
+  useEffect(() => {
+    if (!dragRef.current) clearHover();
+  }, [activeTool, planTool, nextActor]);
 
   /* ---------- Freehand strokes, and Pen paths: click for points, click-drag for curves ---------- */
 
@@ -421,6 +459,11 @@ export function useShapeGestures({
       commands.addCorner(wall.id, toPt(n));
       return true;
     }
+    const item = activeTool === "select" ? (captionAt(toPt(n)) ?? topAt(toPt(n))) : undefined;
+    if (item?.kind === "shape" && item.plan && canMoveOn(item.shape) && !item.locked) {
+      setNaming(item.id);
+      return true;
+    }
     if ((activeTool !== "select" && activeTool !== "polygon") || !editable || Date.now() - finishedAt.current < 500) return false;
     const p = toPt(n);
     const index = pointAt(editable, p);
@@ -443,6 +486,11 @@ export function useShapeGestures({
         "separator",
       ];
     }
+    const stop = shape && !shape.locked && !hitsShape(shape, p, 0) ? stopAt(shape, p, 0) : -1;
+    if (shape && stop >= 0) {
+      pickPoint(shape, stop);
+      return [{ label: `Remove position ${stop + 2}`, onSelect: () => removeStop(shape, stop) }, "separator"];
+    }
     if (!shape || shape.locked || !cornersShown(shape)) return [];
     const index = pointAt(shape, p);
     if (index < 0) {
@@ -461,6 +509,36 @@ export function useShapeGestures({
       "separator",
     ];
   };
+
+  /** Which of the selected item's further positions is picked. */
+  const stopIndex = selected && !selected.locked && pathPoint?.markId === selected.id && pathPoint.index < (selected.plan?.stops?.length ?? 0) ? pathPoint.index : null;
+  const removeStop = (shape: ShapeMark, index: number) => {
+    breakUndoGroup();
+    replace(withoutStop(shape, index));
+    breakUndoGroup();
+    pickPoint(shape, null);
+  };
+  // With a position picked, the arrow keys, Delete and Escape are for that position.
+  useEffect(() => {
+    if (!selected || stopIndex === null || activeTool !== "select") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e.target) || (e.target as Element | null)?.closest?.("[role=dialog], [role=menu], [role=grid]")) return;
+      const by = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
+      if (by) {
+        if (e.ctrlKey || e.metaKey || e.altKey || !commands.selectionInView()) return;
+        const at = selected.plan!.stops![stopIndex]!;
+        const step = e.shiftKey ? 10 : 1;
+        commands.nudgeStep(`${selected.id}/${stopIndex}`);
+        replace(withStop(selected, stopIndex, { x: at.x + by[0] * step, y: at.y + by[1] * step }));
+      } else if (e.key === "Escape") pickPoint(selected, null);
+      else if (e.key === "Delete" || e.key === "Backspace") removeStop(selected, stopIndex);
+      else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
 
   // With a point picked, Delete removes that point instead of the shape, and Escape lets go of it.
   useEffect(() => {
@@ -511,10 +589,50 @@ export function useShapeGestures({
       dragRef.current = { type: "wall-corner" };
       return;
     }
+    if (planKind === "move") {
+      dragRef.current = { type: "movement", start, source: moverAt(start) };
+      return;
+    }
+    setRings([]);
     dragRef.current = { type: "plan-draw", start };
     if (planKind === "room") setRoomPreview(roomAt(start, start, e));
     // A press alone starts walls corner by corner, so there is nothing to show yet.
     else if (planKind !== "wall") setPreview(planItemAt(start, start, e.shiftKey));
+  };
+  const front = () => (stackOrder(shapes) as ShapeMark[]).reverse();
+  const isAt = (shape: ShapeMark, p: Pt) => hitsShape(shape, p, clickPx / k) || stopAt(shape, p, clickPx / k) >= 0;
+  /** What the Movement tool would take further from a point: an item, and which of its positions that is. */
+  const moverAt = (p: Pt): { shape: ShapeMark; at: number } | null => {
+    const shape = front().find((one) => canMoveOn(one.shape) && !one.locked && isAt(one, p));
+    return shape ? { shape, at: hitsShape(shape, p, clickPx / k) ? 0 : stopAt(shape, p, clickPx / k) + 1 } : null;
+  };
+  /** What an arrow let go at a point is tied to. */
+  const tieAt = (p: Pt, but?: string): ShapeMark | undefined => front().find((one) => canTie(one) && one.id !== but && isAt(one, p));
+  /**
+   * What dragging with the Movement tool makes. From an item: its next position,
+   * or an arrow to the camera, actor or light it is let go on. From the floor:
+   * an arrow. Null when it was only a click on an item.
+   */
+  const movementAt = (from: Pt, to: Pt, source: { shape: ShapeMark; at: number } | null, shift: boolean): { made: ShapeMark; tied: ShapeMark[]; position?: number } | null => {
+    if (Math.hypot(to.x - from.x, to.y - from.y) < DRAG_PX / k) return source ? null : { made: newPlanItem("move", pageNum, from, shapes, scale), tied: [] };
+    const start = source?.shape ?? tieAt(from);
+    const end = tieAt(to, start?.id);
+    if (source && !end) {
+      const straight = shift ? snapFrom(shapeCenter(positionsOf(source.shape)[source.at]!), to, true) : to;
+      return { made: withPosition(source.shape, source.at, straight), tied: [], position: source.at };
+    }
+    const drawn = withEnds(newPlanItem("move", pageNum, from, shapes, scale), from, end ? to : snapFrom(from, to, shift));
+    const arrow = withTies(drawn, { ...(start ? { from: start.id } : {}), ...(end ? { to: end.id } : {}) });
+    return { made: followItems([...shapes, arrow], { widthPt, heightPt }).at(-1) as ShapeMark, tied: [start, end].flatMap((one) => one ?? []) };
+  };
+  /** Shows what a click would do before it is made. A finger has nothing to show. */
+  const hover = (p: Pt, e: ReactPointerEvent) => {
+    if (e.pointerType === "touch") return;
+    if (planKind === "move") {
+      const source = moverAt(p);
+      setRings(source ? [positionsOf(source.shape)[source.at]!] : []);
+    } else if (planKind === "room") setRoomPreview(roomAt(p, p, e));
+    else if (planKind !== "wall" && planKind !== "axis") setPreview(planItemAt(p, p, e.shiftKey));
   };
   const wallReach = (CLOSE_PX + 3) / k;
   const wallMarks = shapes.filter(isWall);
@@ -526,16 +644,17 @@ export function useShapeGestures({
   };
 
   const levelRoom = (p: Pt, e: { ctrlKey: boolean; metaKey: boolean }) => lineUpCorner(wallMarks.flatMap(endsOf), p, levelReach(e));
+  const inStyle = (walls: ShapeMark[]) => walls.map((wall) => inUsualStyle(project.settings, wall));
   /** The walls of the room a press at `a` and a drag to `b` make. */
   const roomAt = (a: Pt, b: Pt, e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): ShapeMark[] => {
-    if (Math.hypot(b.x - a.x, b.y - a.y) < DRAG_PX / k) return roomWalls(roomShape, pageNum, ...usualRoom(roomShape, b, scale), shapes, scale);
+    if (Math.hypot(b.x - a.x, b.y - a.y) < DRAG_PX / k) return inStyle(roomWalls(roomShape, pageNum, ...usualRoom(roomShape, b, scale), shapes, scale));
     const from = ontoWall(shapes, "wall", a, wallReach) ?? a;
     let to = ontoWall(shapes, "wall", b, wallReach) ?? levelRoom(b, e).at;
     if (e.shiftKey) {
       const side = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y));
       to = { x: from.x + Math.sign(to.x - from.x || 1) * side, y: from.y + Math.sign(to.y - from.y || 1) * side };
     }
-    return roomWalls(roomShape, pageNum, from, to, shapes, scale);
+    return inStyle(roomWalls(roomShape, pageNum, from, to, shapes, scale));
   };
 
   /** The walls being drawn, without those taken back with undo. */
@@ -609,11 +728,18 @@ export function useShapeGestures({
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   });
+  const newPlanItem = (...item: Parameters<typeof plainPlanItem>) => inUsualStyle(project.settings, plainPlanItem(...item));
   /** The item a press at `a` and a drag to `b` make. A press alone puts down one of the usual size. */
   const planItemAt = (a: Pt, b: Pt, shift: boolean): ShapeMark => {
     const planKind = planTool === "room" ? "wall" : planTool;
     const dragged = Math.hypot(b.x - a.x, b.y - a.y) >= DRAG_PX / k;
     if (planKind === "furniture" && dragged) return { ...newPlanItem(planKind, pageNum, a, shapes, scale), ...boxFrom(a, b, shift) };
+    if (planKind === "camera" || planKind === "light" || planKind === "actor") {
+      // Pressed where it stands and dragged to where it looks.
+      const made = newPlanItem(planKind, pageNum, a, shapes, scale);
+      const item = planKind === "actor" && nextActor ? { ...made, plan: { ...made.plan, label: nextActor } } : made;
+      return { ...item, rotation: dragged ? rotationToward(item, b, shift ? 15 : (snapDegrees ?? undefined)) : facing(shapes, a) };
+    }
     if (!isTwoEnded(planKind)) return newPlanItem(planKind, pageNum, b, shapes, scale);
     const item = newPlanItem(planKind, pageNum, a, shapes, scale);
     if (!dragged) return (planKind === "door" || planKind === "window") ? alongWall(shapes, item, a, wallReach) : item;
@@ -661,14 +787,31 @@ export function useShapeGestures({
     if (!selected) return false;
     const p = toPt(n);
     const reach = (HANDLE_PX + 3) / k;
+    // A light's circle can be held anywhere along its edge.
+    const onEdge = stopIndex === null && isOnEdge(selected, p);
     // A path's own points and curve handles come before its box handles.
     if (grabPoint(n, e)) return true;
+    if (stopIndex !== null) {
+      const spot = turnSpot(positionsOf(selected)[stopIndex + 1]!, turnGap);
+      if (!spot || Math.hypot(spot.x - p.x, spot.y - p.y) > reach) return false;
+      breakUndoGroup();
+      dragRef.current = { type: "stop-turn", origin: selected, index: stopIndex };
+      capture(e);
+      return true;
+    }
     if (ownHandles(selected)) {
       if (isTied(selected)) return false;
       const near = planHandles(selected, turnGap)
+        .filter((h) => h.handle.kind !== "radius")
         .map((h) => ({ ...h, far: Math.hypot(h.at.x - p.x, h.at.y - p.y) }))
         .filter((h) => h.far <= reach)
         .sort((a, b) => a.far - b.far)[0];
+      if (!near && onEdge) {
+        breakUndoGroup();
+        dragRef.current = { type: "plan-handle", origin: selected, handle: { kind: "radius" } };
+        capture(e);
+        return true;
+      }
       if (!near) {
         const c = shapeCenter(selected);
         if (selected !== wall || !hasPush(wall) || Math.hypot(c.x - p.x, c.y - p.y) > reach) return false;
@@ -696,9 +839,38 @@ export function useShapeGestures({
     return hit ?? (level === undefined ? (stackOrder(shapes.filter(isHighlight)).reverse() as ShapeMark[]).find((s) => hitsShape(s, p, clickPx / k)) : undefined);
   };
 
+  const captionPart = (shape: ShapeMark) => planCaption(shape, shapeColor(project, shape), extras(shape));
+  const captionBox = (part: NonNullable<ReturnType<typeof captionPart>>) => {
+    const w = measureViewerText(part.text, viewerFontShorthand(part.font!, part.sizePt, !!part.bold, !!part.italic));
+    const h = part.sizePt * 1.2;
+    return { x: part.at.x - w / 2, y: part.at.y - h / 2, w, h };
+  };
+  /** The item whose name or caption is at a page point. Small items on top of the words come first, and a name on its own furniture is the furniture. */
+  const captionAt = (p: Pt, level?: number): ShapeMark | undefined => {
+    const owner = front().find((shape) => {
+      const part = (level === undefined || levelOf(shape) === level) && shape.plan && hasLabel(shape) && captionPart(shape);
+      if (!part) return false;
+      const box = captionBox(part);
+      return p.x >= box.x && p.x <= box.x + box.w && p.y >= box.y && p.y <= box.y + box.h;
+    });
+    if (!owner) return undefined;
+    const over = topAt(p);
+    if (over?.id === owner.id) return owner.shape === "furniture" ? undefined : owner;
+    return over && over.kind === "shape" && ["camera", "actor", "light", "stand"].includes(over.shape) ? undefined : owner;
+  };
+
   /** Select tool, after lines and notes: picks the top shape under the pointer and starts moving it. */
   const grabShape = (n: Pt, e: ReactPointerEvent): boolean => {
     const p = toPt(n);
+    const named = captionAt(p);
+    if (named) {
+      useSessionStore.getState().select("mark", named.id);
+      if (named.locked) return true;
+      breakUndoGroup();
+      dragRef.current = { type: "caption", origin: named, start: p };
+      capture(e);
+      return true;
+    }
     const hit = topAt(p);
     if (!hit) return false;
     if (hit.kind === "image") {
@@ -712,15 +884,18 @@ export function useShapeGestures({
     }
     useSessionStore.getState().select("mark", hit.id);
     if (hit.shape === "wall") noteSpot(hit, p);
-    if (hit.locked || isTied(hit)) return true;
+    // Each position of an item moves by itself.
+    const stop = hitsShape(hit, p, 0) ? -1 : stopAt(hit, p, 0);
+    if (stop >= 0) pickPoint(hit, stop);
+    // An arrow between two items goes where they go.
+    const ties = tiedItems(shapes, hit);
+    if (hit.locked || isTied(hit) || (ties.from && ties.to)) return true;
     if (hit.shape === "wall") {
       startWallDrag(hit, p, e);
       return true;
     }
     breakUndoGroup();
     if (hit.shape === "door" || hit.shape === "window") setDragFrom(project.marks);
-    // Each position of an actor moves by itself.
-    const stop = hitsShape(hit, p, 0) ? -1 : stopAt(hit, p, 0);
     dragRef.current = stop >= 0 ? { type: "stop", origin: hit, index: stop, start: p } : { type: "move", origin: hit, start: p };
     capture(e);
     return true;
@@ -738,7 +913,7 @@ export function useShapeGestures({
       .map((shape) => shape.id);
 
   /** The top shape under a normalized page point, if any. */
-  const shapeAt = (n: Pt, level?: number): { id: string } | null => topAt(toPt(n), level) ?? null;
+  const shapeAt = (n: Pt, level?: number): { id: string } | null => captionAt(toPt(n), level) ?? topAt(toPt(n), level) ?? null;
 
   /** The shapes drawn under a page point that the eraser may take: every one, but none locked. */
   const erasableAt = (n: Pt): string[] => shapes.filter((shape) => !shape.locked && touchesShape(project, shape, toPt(n), clickPx / k)).map((shape) => shape.id);
@@ -801,9 +976,20 @@ export function useShapeGestures({
       setChain({ points: [...now.points], hover: nextCorner(toPt(n), e) });
       return true;
     }
-    if (!drag) return false;
+    if (!drag) {
+      if (activeTool !== "plan") {
+        if (selected && stopIndex === null && isOnEdge(selected, toPt(n))) setEdgeAngle(angleFrom(selected, toPt(n)));
+        return false;
+      }
+      hover(toPt(n), e);
+      return true;
+    }
     const p = toPt(n);
-    if (drag.type === "plan-draw") {
+    if (drag.type === "movement") {
+      const now = movementAt(drag.start, p, drag.source, e.shiftKey);
+      setPreview(now?.made ?? null);
+      setRings(now?.tied ?? []);
+    } else if (drag.type === "plan-draw") {
       if (planKind === "room") {
         setRoomPreview(roomAt(drag.start, p, e));
         if (!e.shiftKey && !ontoWall(shapes, "wall", p, wallReach)) lineUpWith(levelRoom(p, e));
@@ -825,12 +1011,33 @@ export function useShapeGestures({
       applyDrawing(carryingFrom(dragFrom, edits.replaceMark(dragPlanHandle(drag.origin, drag.handle, to, turnGap)), { walls: !e.altKey }));
     } else if (drag.type === "plan-handle") {
       const { origin, handle } = drag;
+      if (origin.shape === "move" && handle.kind === "end") {
+        // Let go on an item it is tied there; pulled away it is free.
+        const [end, far] = handle.index === 0 ? (["from", "to"] as const) : (["to", "from"] as const);
+        const ties: NonNullable<PlanInfo["ties"]> = { ...origin.plan?.ties };
+        delete ties[end];
+        const item = tieAt(p, ties[far]);
+        setRings(item ? [item] : []);
+        replace(withTies(dragPlanHandle(origin, handle, item ? p : snapFrom(endsOf(origin)[1 - handle.index], p, e.shiftKey), turnGap), { ...ties, ...(item ? { [end]: item.id } : {}) }));
+        return true;
+      }
       const other = handle.kind === "end" ? endsOf(origin)[1 - handle.index]! : null;
       const to = other ? (ontoWall(shapes, origin.shape, p, wallReach, origin.id) ?? snapFrom(other, p, e.shiftKey)) : p;
+      if (handle.kind === "radius") setEdgeAngle(angleFrom(origin, p));
       replace(dragPlanHandle(origin, handle, to, turnGap));
+    } else if (drag.type === "caption") {
+      const by = { x: p.x - drag.start.x, y: p.y - drag.start.y };
+      // A click that wobbles a little leaves it where it is.
+      if (drag.origin === shapes.find((shape) => shape.id === drag.origin.id) && Math.hypot(by.x, by.y) < DRAG_PX / k) return true;
+      const { caption } = drag.origin.plan!;
+      const offset = { x: Math.round((caption?.offset?.x ?? 0) + by.x), y: Math.round((caption?.offset?.y ?? 0) + by.y) };
+      replace({ ...drag.origin, plan: { ...drag.origin.plan, caption: { ...caption, offset } } });
     } else if (drag.type === "stop") {
-      const stops = drag.origin.plan!.stops!.map((stop, i) => (i === drag.index ? { x: stop.x + p.x - drag.start.x, y: stop.y + p.y - drag.start.y } : stop));
-      replace({ ...drag.origin, plan: { ...drag.origin.plan, stops } });
+      const stop = drag.origin.plan!.stops![drag.index]!;
+      replace(withStop(drag.origin, drag.index, { x: stop.x + p.x - drag.start.x, y: stop.y + p.y - drag.start.y }));
+    } else if (drag.type === "stop-turn") {
+      const rotation = rotationToward(positionsOf(drag.origin)[drag.index + 1]!, p, e.shiftKey ? 15 : (snapDegrees ?? undefined));
+      replace(withStop(drag.origin, drag.index, { rotation }));
     } else if (drag.type === "draw") {
       const even = e.shiftKey || isMoveBox({ shape: drawKind });
       drawEnd.current = even ? p : lineUp(p, [], e);
@@ -890,12 +1097,28 @@ export function useShapeGestures({
     const drag = dragRef.current;
     if (!drag) return false;
     dragRef.current = null;
-    setPreview(null);
-    setRoomPreview([]);
+    clearHover();
     setDragFrom(null);
     setCorners([]);
     guides.clear();
-    if (drag.type === "wall-corner") {
+    /** Another one can follow with Shift held, or when the tool was double-clicked. */
+    const several = e.shiftKey || placeSeveral;
+    const session = useSessionStore.getState;
+    if (drag.type === "movement") {
+      const done = movementAt(drag.start, toPt(n), drag.source, e.shiftKey);
+      if (!done) {
+        session().select("mark", drag.source!.shape.id);
+        return true;
+      }
+      const { made, position } = done;
+      breakUndoGroup();
+      applyDrawing(position === undefined ? edits.addMarks([made]) : edits.replaceMark(made));
+      breakUndoGroup();
+      if (several) return true;
+      session().setActiveTool("select");
+      session().select("mark", made.id);
+      if (position !== undefined) pickPoint(made, position);
+    } else if (drag.type === "wall-corner") {
       if (chainNow()) addCorner(nextCorner(toPt(n), e));
     } else if (drag.type === "plan-draw" && planKind === "room") {
       const walls = roomAt(drag.start, toPt(n), e);
@@ -903,8 +1126,9 @@ export function useShapeGestures({
       breakUndoGroup();
       applyDrawing(edits.addMarks(walls));
       breakUndoGroup();
-      useSessionStore.getState().setActiveTool("select");
-      useSessionStore.getState().selectMarks(walls.map((wall) => wall.id));
+      if (several) return true;
+      session().setActiveTool("select");
+      session().selectMarks(walls.map((wall) => wall.id));
     } else if (drag.type === "plan-draw" && planKind === "wall" && Math.hypot(toPt(n).x - drag.start.x, toPt(n).y - drag.start.y) < DRAG_PX / k) {
       chainRef.current = { points: [ontoWall(shapes, "wall", drag.start, wallReach) ?? drag.start], ids: [] };
       setChain({ points: [...chainRef.current.points] });
@@ -917,9 +1141,12 @@ export function useShapeGestures({
       breakUndoGroup();
       applyDrawing(edits.addMarks([shape]));
       breakUndoGroup();
+      // Someone picked from the cast is put down once.
+      if (nextActor) session().setPlanKind("actor", { several: placeSeveral });
       // Walls come several at a time; anything else is adjusted next.
-      if (shape.shape !== "wall") useSessionStore.getState().setActiveTool("select");
-      useSessionStore.getState().select("mark", shape.id);
+      if (several && shape.shape !== "wall") return session().clearSelection(), true;
+      if (shape.shape !== "wall") session().setActiveTool("select");
+      session().select("mark", shape.id);
     } else if (drag.type === "draw") {
       const p = drawEnd.current ?? toPt(n);
       let box = boxFrom(drag.start, p, e.shiftKey || isMoveBox({ shape: drawKind }));
@@ -999,6 +1226,9 @@ export function useShapeGestures({
         <g key={wall.id} opacity={0.7}>
           <ShapeGraphic project={project} shape={wall} k={k} />
         </g>
+      ))}
+      {rings.map((shape, i) => (
+        <polygon key={i} className="plan-ring" points={outlineOf(shape, 5 / k).map((p) => `${p.x * k},${p.y * k}`).join(" ")} />
       ))}
       {corners.map(([a, b], i) => (
         <line key={i} className="plan-level" x1={a.x * k} y1={a.y * k} x2={b.x * k} y2={b.y * k} />
@@ -1105,8 +1335,38 @@ export function useShapeGestures({
         })()
       : null;
 
+  /** The picked position of an item: its outline, and what turns it. */
+  const stopLayer: ReactNode =
+    selected && stopIndex !== null
+      ? (() => {
+          const at = positionsOf(selected)[stopIndex + 1]!;
+          const spot = turnSpot(at, turnGap);
+          return (
+            <g className="shape-handles" pointerEvents="none">
+              <polygon points={outlineOf(at, 3 / k).map((p) => `${p.x * k},${p.y * k}`).join(" ")} fill="none" stroke="#4a9eff" strokeWidth={1} strokeDasharray="4 3" />
+              {spot && <circle cx={spot.x * k} cy={spot.y * k} r={HANDLE_PX} fill="#4a9eff" stroke="#ffffff" strokeWidth={1.5} />}
+            </g>
+          );
+        })()
+      : null;
+
+  /** Around the name or caption of the picked item, with a line to the item once it was moved. */
+  const captionLayer: ReactNode = (() => {
+    const part = selected?.plan && !selected.locked && stopIndex === null ? captionPart(selected) : null;
+    const moved = selected?.plan?.caption?.offset;
+    if (!selected || !part || (selected.shape === "furniture" && !moved)) return null;
+    const [box, c] = [captionBox(part), shapeCenter(selected)];
+    const near = { x: Math.max(box.x, Math.min(box.x + box.w, c.x)), y: Math.max(box.y, Math.min(box.y + box.h, c.y)) };
+    return (
+      <g className="shape-handles" pointerEvents="none" fill="none" stroke="#4a9eff" strokeWidth={1}>
+        {moved && <line x1={c.x * k} y1={c.y * k} x2={near.x * k} y2={near.y * k} strokeDasharray="3 3" />}
+        <rect x={box.x * k - 3} y={box.y * k - 1} width={box.w * k + 6} height={box.h * k + 2} strokeDasharray="2 3" />
+      </g>
+    );
+  })();
+
   const planLayer: ReactNode =
-    selected && ownHandles(selected) ? (
+    stopLayer ? stopLayer : selected && ownHandles(selected) ? (
       <g className="shape-handles" pointerEvents="none">
         {selected.shape === "axis" && (
           <polygon points={goodSide(selected, { widthPt, heightPt }).map((p) => `${p.x * k},${p.y * k}`).join(" ")} fill="#43a047" fillOpacity={0.1} />
@@ -1125,7 +1385,7 @@ export function useShapeGestures({
         />
         {!isTied(selected) &&
           !selected.locked &&
-          planHandles(selected, turnGap).map((h, i) =>
+          planHandles(selected, turnGap).map((h) => (h.handle.kind === "radius" ? { ...h, at: edgePoint(selected) } : h)).map((h, i) =>
             h.handle.kind === "turn" ? (
               <circle key={i} cx={h.at.x * k} cy={h.at.y * k} r={HANDLE_PX} fill="#4a9eff" stroke="#ffffff" strokeWidth={1.5} />
             ) : (
@@ -1250,6 +1510,24 @@ export function useShapeGestures({
   const typed = typing ? labels.find((label) => label.id === typing && label.onPick) : undefined;
   const sizeInput: ReactNode = scale && typed ? <SizeInput key={typed.id} label={typed} scale={scale} k={k} onSet={(pt) => commands.setWallLength(typed.id, pt)} onClose={() => setTyping(null)} /> : null;
 
+  const named = naming ? shapes.find((shape) => shape.id === naming) : undefined;
+  const nameAt = named && shapeCenter(positionsOf(named)[named === selected && stopIndex !== null ? stopIndex + 1 : 0]!);
+  const nameInput: ReactNode = named && nameAt ? (
+    <NameInput
+      key={named.id}
+      at={{ x: nameAt.x * k, y: nameAt.y * k }}
+      name={named.plan?.label ?? ""}
+      choices={named.shape === "actor" ? [...new Set([...commands.castForPlan(project), ...suggestionsFor(project, "cast", {})])] : named.shape === "camera" ? (found?.setup.defaults.cameras ?? []).flatMap((row) => row.name || []) : []}
+      onSet={(name) => commands.nameItem(named.id, name)}
+      onClose={() => setNaming(null)}
+    />
+  ) : null;
+
+  /** The pointer left the page: nothing would be put down. */
+  const leave = () => {
+    if (!dragRef.current && activeTool === "plan") clearHover();
+  };
+
   /** Drops a gesture in progress without finishing it (a pinch took over). The caller puts the project back. */
   const cancel = () => {
     // The press that began the pinch added a point: take it back.
@@ -1257,13 +1535,12 @@ export function useShapeGestures({
     pullRef.current = null;
     strokeRef.current = null;
     dragRef.current = null;
-    setRoomPreview([]);
+    clearHover();
     setDragFrom(null);
     setCorners([]);
     if (pathRef.current?.length === 0) pathRef.current = null;
     setDraft(pathRef.current ? { points: [...pathRef.current] } : null);
-    setPreview(null);
   };
 
-  return { startDraw, startPlan, ghostLayer, startFreehand, pathDown, finishPath, drawingPath: () => !!pathRef.current, doubleClick, pathMenu, grabHandle, grabShape, shapeAt, erasableAt, shapesInBox, move, up, cancel, shapesAt, drawingLayer, sizesLayer, sizeInput, pictureLayer, highlightLayer, handlesLayer: multiLayer ?? handlesLayer ?? imageHandles };
+  return { startDraw, startPlan, ghostLayer, startFreehand, pathDown, finishPath, drawingPath: () => !!pathRef.current, doubleClick, pathMenu, grabHandle, grabShape, shapeAt, erasableAt, shapesInBox, move, up, cancel, shapesAt, drawingLayer, sizesLayer, sizeInput: nameInput ?? sizeInput, naming: !!named, leave, pictureLayer, highlightLayer, handlesLayer: multiLayer ?? (captionLayer ? <>{captionLayer}{handlesLayer}</> : handlesLayer) ?? imageHandles };
 }

@@ -29,6 +29,7 @@ function line(id: string, page: number, y1: number, y2: number, shotId?: string)
 
 function sample(): Project {
   const project = createProject();
+  project.settings.lists.tags = [{ key: "vfx", label: "VFX" }];
   const kitchen = createScene({ indicator: "INT.", location: "KITCHEN", time: "DAY" });
   kitchen.defaults = {
     movement: ["Sticks"],
@@ -202,7 +203,7 @@ describe("shot list CSV", () => {
     project.marks = [line("l1", 2, 0, 300, "b"), line("l2", 3, 0, 100, "b")];
     const rows = buildShotListRows(project);
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toMatchObject({ Scene: "1", Shot: "A", Type: "WS", Audio: "Boom", Camera: "A", Lens: "35mm", Sync: "SYNC", Lines: "0", Pages: "" });
+    expect(rows[0]).toMatchObject({ Scene: "1", Shot: "A", "Shot type": "WS", Audio: "Boom", Camera: "A", Lens: "35mm", Sync: "SYNC", Lines: "0", Pages: "" });
     expect(rows[1]).toMatchObject({
       Scene: "1",
       Shot: "B",
@@ -225,7 +226,7 @@ describe("shot list CSV", () => {
       Lines: "2",
     });
     // A scene with no shots still gets a row.
-    expect(rows[2]).toMatchObject({ Scene: "2", Shot: "", Indicator: "EXT.", Location: "STREET", Time: "NIGHT" });
+    expect(rows[2]).toMatchObject({ Scene: "2", Shot: "", "INT/EXT": "EXT.", Location: "STREET", "Time of day": "NIGHT" });
   });
 
   it("uses numbers for decimal shot IDs and quotes cells that need it", () => {

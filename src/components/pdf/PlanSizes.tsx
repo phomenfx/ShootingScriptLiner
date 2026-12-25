@@ -72,6 +72,46 @@ export function SizeLabels({ labels, scale, k }: { labels: SizeLabel[]; scale: P
   );
 }
 
+/** The box an item on the plan is named in, at the item. */
+export function NameInput({ at, name, choices, onSet, onClose }: { at: Point; name: string; choices: string[]; onSet: (name: string) => void; onClose: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => input.current?.select(), []);
+  const finish = (keep: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    const typed = input.current?.value.trim() ?? "";
+    if (keep && typed !== name) onSet(typed);
+    onClose();
+  };
+  return (
+    <>
+      <input
+        ref={input}
+        className="plan-size-input plan-name-input"
+        type="text"
+        autoFocus
+        aria-label="Name"
+        placeholder="Name"
+        list="plan-names"
+        style={{ left: at.x, top: at.y }}
+        defaultValue={name}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Enter") finish(true);
+          if (e.key === "Escape") finish(false);
+        }}
+        onBlur={() => finish(true)}
+      />
+      <datalist id="plan-names">
+        {choices.map((choice) => (
+          <option key={choice} value={choice} />
+        ))}
+      </datalist>
+    </>
+  );
+}
+
 /** The box a length is typed in, in place of its label. */
 export function SizeInput({ label, scale, k, onSet, onClose }: { label: SizeLabel; scale: PlanScale; k: number; onSet: (pt: number) => void; onClose: () => void }) {
   const length = Math.hypot(label.to.x - label.from.x, label.to.y - label.from.y);

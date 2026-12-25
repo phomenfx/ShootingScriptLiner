@@ -1,5 +1,5 @@
 /** Copy, cut, paste and delete, for marks and for shots and scenes. */
-import { CLONE_NUDGE_PT, cloneMark, deleteMarks, deleteScene, deleteShot, findShot, shiftMarks } from "../model/edits";
+import { CLONE_NUDGE_PT, cloneMark, deleteLinesForShot, deleteMarks, deleteScene, deleteShot, findShot, shiftMarks, tiedAsBefore } from "../model/edits";
 import { insertOutline, outlineClipOf, type OutlineAnchor, type ListClip } from "../model/outlineClipboard";
 import { markBounds } from "../lib/markBounds";
 import { withOpenings } from "../lib/planWalls";
@@ -104,7 +104,7 @@ export function paste(page: number = pageInUse(), inPlace = false): void {
   }
   const p = project();
   addAndSelect(
-    ontoPage(clipboard.map((mark) => {
+    ontoPage(tiedAsBefore(clipboard.map((mark) => {
       const nudgePt = !inPlace && mark.page === page ? CLONE_NUDGE_PT : 0;
       const copyOf = cloneMark(mark, { page, nudgePt });
       if (copyOf.kind !== "image" && copyOf.shotId && !findShot(p, copyOf.shotId)) {
@@ -113,7 +113,7 @@ export function paste(page: number = pageInUse(), inPlace = false): void {
         if (copyOf.kind === "text" && copyOf.text === undefined) copyOf.text = "";
       }
       return copyOf;
-    }), page)
+    }), clipboard), page)
   );
 }
 
@@ -170,4 +170,19 @@ async function removeOutline(outline: { kind: "shot" | "scene"; ids: string[] },
 /** Whether Delete has something to act on: marks, shots or scenes. */
 export function hasDeletableSelection(): boolean {
   return selectedOutline() !== null || session().selection?.kind === "setup" || session().selection?.kind === "frame" || selectedMarks().length > 0;
+}
+
+/** The menu row that removes a shot's lines from the script. */
+export function deleteLinesEntry(shotId: string): { label: string; danger: boolean; disabled: boolean; onSelect: () => void } {
+  const count = project().marks.filter((mark) => mark.kind === "line" && mark.shotId === shotId).length;
+  return { label: count > 1 ? `Delete its ${count} lines` : "Delete its line", danger: true, disabled: count === 0, onSelect: () => void deleteLinesOf(shotId) };
+}
+
+async function deleteLinesOf(shotId: string): Promise<void> {
+  const count = project().marks.filter((mark) => mark.kind === "line" && mark.shotId === shotId).length;
+  const lines = count === 1 ? "the line" : `all ${count} lines`;
+  if (usePrefsStore.getState().confirmDeletes && !(await confirm(`Delete ${lines} of this shot? The shot stays.`, "Delete", true))) return;
+  breakUndoGroup();
+  useProjectStore.getState().apply(deleteLinesForShot(shotId));
+  breakUndoGroup();
 }

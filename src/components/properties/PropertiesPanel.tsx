@@ -5,6 +5,7 @@ import { findSetup } from "../../model/setups";
 import { frameIdOf } from "../../model/sheets";
 import { FrameInspector } from "./FrameForm";
 import * as edits from "../../model/edits";
+import type { Project } from "../../model/types";
 import { useDrawing, useSheetRef } from "../../stores/drawing";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -29,6 +30,22 @@ export function PropertiesPanel() {
   );
 }
 
+/** The two tabs of something linked to a shot: its own form, and the shot's. */
+function OwnAndShot({ project, name, linked, showShot }: { project: Project; name: string; linked: edits.FoundShot; showShot: boolean }) {
+  const { setMarkTab } = useSessionStore.getState();
+  return (
+    <div className="pf-tabs" role="tablist">
+      <button type="button" role="tab" aria-selected={!showShot} className={showShot ? undefined : "on"} onClick={() => setMarkTab("own")}>
+        {name}
+      </button>
+      <button type="button" role="tab" aria-selected={showShot} className={showShot ? "on" : undefined} onClick={() => setMarkTab("shot")}>
+        <span className="pf-tab-dot" style={{ background: linked.shot.color }} />
+        Shot {captionFieldText(project, linked, "shotNumber")}
+      </button>
+    </div>
+  );
+}
+
 /** Shows the form for whatever is selected: a line, a note, a shot or a scene. */
 function PropertiesBody() {
   const whole = useProjectStore((s) => s.project);
@@ -36,7 +53,6 @@ function PropertiesBody() {
   const sheet = useSheetRef();
   const selection = useSessionStore((s) => s.selection);
   const markTab = useSessionStore((s) => s.markTab);
-  const setMarkTab = useSessionStore((s) => s.setMarkTab);
   const id = selection?.ids[0];
   // Marks are looked up on the page in front; everything else in the project itself.
   const project = selection?.kind === "mark" ? drawn : whole;
@@ -100,17 +116,7 @@ function PropertiesBody() {
         <div className="pf" key={mark.id}>
           {sharing}
           {/* A linked mark has two tabs: its own form and its shot's. */}
-          {linked && (
-            <div className="pf-tabs" role="tablist">
-              <button type="button" role="tab" aria-selected={!showShot} className={showShot ? undefined : "on"} onClick={() => setMarkTab("own")}>
-                {MARK_NAMES[mark.kind]}
-              </button>
-              <button type="button" role="tab" aria-selected={showShot} className={showShot ? "on" : undefined} onClick={() => setMarkTab("shot")}>
-                <span className="pf-tab-dot" style={{ background: linked.shot.color }} />
-                Shot {captionFieldText(project, linked, "shotNumber")}
-              </button>
-            </div>
-          )}
+          {linked && <OwnAndShot project={project} name={MARK_NAMES[mark.kind]!} linked={linked} showShot={showShot} />}
           {showShot && linked ? <ShotInspector project={project} found={linked} asTab markId={mark.id} mark={mark.kind === "line" || mark.kind === "text" ? mark : undefined} /> : own}
         </div>
       );
@@ -120,7 +126,16 @@ function PropertiesBody() {
   // A frame picked among the others, or the one being drawn on while nothing on it is picked.
   const openFrame = frameIdOf(sheet);
   const frame = findFrame(whole, selection?.kind === "frame" ? id : selection ? undefined : openFrame);
-  if (frame) return <div className="pf" key={frame.frame.id}><FrameInspector project={whole} found={frame} open={frame.frame.id === openFrame} /></div>;
+  if (frame) {
+    const linked = edits.findShot(whole, frame.frame.shotId);
+    const showShot = !!linked && markTab === "shot";
+    return (
+      <div className="pf" key={frame.frame.id}>
+        {linked && <OwnAndShot project={whole} name="Frame" linked={linked} showShot={showShot} />}
+        {showShot && linked ? <ShotInspector project={whole} found={linked} asTab /> : <FrameInspector project={whole} found={frame} open={frame.frame.id === openFrame} />}
+      </div>
+    );
+  }
 
   // On the Setups tab the open setup's form stays while nothing else is picked.
   const open = !selection && sheet?.startsWith("setup:") ? findSetup(whole, sheet.slice("setup:".length)) : null;
@@ -137,7 +152,7 @@ function PropertiesBody() {
             <li>Select a line here to link it to a shot.</li>
           </ul>
         ) : (
-          <p className="pf-empty">Select a scene, a shot, a line or a note.</p>
+          <p className="pf-empty">Select a scene, a shot, a frame or anything drawn on the page.</p>
         )}
       </div>
     </div>

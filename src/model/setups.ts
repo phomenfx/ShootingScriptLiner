@@ -48,6 +48,12 @@ export function setupCameras(setup: Setup, shot: Shot): CameraRow[] | undefined 
 
 export const cameraLabel = (camera: CameraRow, index: number) => camera.name || `Camera ${index + 1}`;
 
+/** Which of these cameras is the one called this on a plan, or -1. When both have only one camera, an unnamed row is it. */
+export function cameraRowOf(rows: CameraRow[], label: string, onlyOne: boolean): number {
+  const at = rows.findIndex((row, i) => same(cameraLabel(row, i), label) || same(row.name, label));
+  return at < 0 && onlyOne && rows.length === 1 && !rows[0]!.name.trim() ? 0 : at;
+}
+
 /* ---------- editing ---------- */
 
 export const updateSetup =
@@ -98,6 +104,19 @@ export const setSetupValue =
     if (field !== "cameras") return next;
     const [before, after] = [found.setup.defaults.cameras ?? [], defaults.cameras ?? []];
     return shotsOf(found.scene, setupId).reduce((p, shot) => (shot.setupCamera === undefined ? p : pickCamera(shot.id, cameraAfter(before, after, shot.setupCamera))(p)), next);
+  };
+
+/** Gives a camera on the setup's plan its lenses. The setup lists it from then on, beside the ones it had from the scene. */
+export const setCameraLenses =
+  (setupId: string, label: string, onlyOne: boolean, lenses: string[]): Edit =>
+  (project) => {
+    const found = findSetup(project, setupId);
+    if (!found) return project;
+    const own = found.setup.defaults.cameras ?? [];
+    const rows = own.length > 0 ? own : found.scene.defaults.cameras;
+    const at = cameraRowOf(rows, label, onlyOne);
+    const next = at < 0 ? [...rows, { name: label.trim(), lenses }] : rows.map((row, i) => (i === at ? { ...row, lenses } : row));
+    return setSetupValue(setupId, "cameras", next)(project);
   };
 
 /** Changes the cameras a shot follows: only the one it picked, or all of the setup's. */

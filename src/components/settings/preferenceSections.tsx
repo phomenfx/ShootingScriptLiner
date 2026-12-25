@@ -5,6 +5,7 @@ import { type LengthUnit } from "../../lib/units";
 import {
   FileCog,
   Gauge,
+  History,
   Info,
   Keyboard,
   MousePointer2,
@@ -23,6 +24,8 @@ import { ShortcutSettings } from "../ShortcutSettings";
 import { SettingsFileControls } from "./SettingsFileControls";
 import { FIXED_SHORTCUTS, GESTURES } from "./texts";
 import { Segmented, NumberField, type Section } from "./fields";
+import { clearAutosave } from "../../io/autosave";
+import { useSessionStore } from "../../stores/sessionStore";
 import type { SettingsParts } from "./useSettingsParts";
 
 const icon = { size: 15, strokeWidth: 1.75 } as const;
@@ -137,6 +140,58 @@ export const appearanceSection = ({ prefs }: SettingsParts): Section => ({
         <button type="button" className="dialog-btn" onClick={prefs.resetPanelWidths}>
           Reset panel sizes
         </button>
+      ),
+    },
+  ],
+});
+
+export const autosaveSection = ({ prefs }: SettingsParts): Section => ({
+  id: "autosave",
+  group: "Preferences",
+  title: "Autosave",
+  icon: <History {...icon} />,
+  rows: [
+    {
+      label: "Autosave",
+      hint: "Keeps unsaved work in this browser and offers it back on the next start. Saving to a file is still how you keep a project.",
+      control: (
+        <span className="set-inline">
+          <label className="set-check">
+            <input type="checkbox" checked={prefs.autosave} onChange={(e) => prefs.setAutosave(e.target.checked)} />
+            Keep unsaved work in this browser
+          </label>
+          <select
+            aria-label="How often"
+            value={prefs.autosaveSeconds}
+            disabled={!prefs.autosave}
+            onChange={(e) => prefs.setAutosaveSeconds(Number(e.target.value))}
+          >
+            <option value={3}>A few seconds after a change</option>
+            <option value={30}>At most every 30 seconds</option>
+            <option value={60}>At most every minute</option>
+            <option value={300}>At most every 5 minutes</option>
+          </select>
+          <button type="button" className="dialog-btn" onClick={clearAutosave}>
+            Discard saved copy
+          </button>
+        </span>
+      ),
+    },
+    {
+      label: "Restore points",
+      hint: "Earlier copies of your work, about every 5 minutes, kept in this browser even after you save. Open one if you need to go back.",
+      control: (
+        <span className="set-inline">
+          <select aria-label="Restore points to keep" value={prefs.restorePoints} onChange={(e) => prefs.setRestorePoints(Number(e.target.value))}>
+            <option value={0}>Keep none</option>
+            <option value={3}>Keep 3</option>
+            <option value={5}>Keep 5</option>
+            <option value={10}>Keep 10</option>
+          </select>
+          <button type="button" className="dialog-btn" onClick={() => useSessionStore.getState().setRestorePointsOpen(true)}>
+            Restore an earlier copy…
+          </button>
+        </span>
       ),
     },
   ],
@@ -281,14 +336,22 @@ export const aboutSection = (): Section => ({
       ),
     },
     {
-      label: "Icons",
+      label: "Icons and drawings",
       control: (
         <span>
           From{" "}
           <a href="https://lucide.dev" target="_blank" rel="noopener noreferrer">
             Lucide
           </a>{" "}
-          (ISC license), including the app icon.
+          (ISC license), including the app icon. Floor plan drawings adapted from{" "}
+          <a href="https://pixls.us" target="_blank" rel="noopener noreferrer">
+            PIXLS.US
+          </a>{" "}
+          by Pat David and Lee Lumpkin (
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">
+            CC BY-SA 4.0
+          </a>
+          ), and the lantern from Fluent Emoji by Microsoft (MIT license).
         </span>
       ),
     },

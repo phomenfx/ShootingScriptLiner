@@ -25,7 +25,7 @@ export type ChoiceField =
 const BUILT_IN: Record<ChoiceField, ListEntry[]> = {
   status: [
     { key: "planned", label: "Planned" },
-    { key: "shot", label: "Shot", icon: "check" },
+    { key: "shot", label: "Filmed", icon: "check" },
     { key: "pickup", label: "Pickup", icon: "rotate-ccw" },
     { key: "cut", label: "Cut", icon: "ban" },
   ],
@@ -95,8 +95,8 @@ const BUILT_IN: Record<ChoiceField, ListEntry[]> = {
   tags: [],
 };
 
-/** The tag list a new project starts with. */
-export const DEFAULT_TAGS: ListEntry[] = [
+/** The tags projects used to start with, for files that use them without listing them. New projects start with none. */
+export const OLD_TAGS: ListEntry[] = [
   { key: "vfx", label: "VFX" },
   { key: "sfx", label: "SFX" },
   { key: "stunt", label: "Stunt" },
@@ -195,8 +195,8 @@ export const CAPTION_FIELDS: { id: string; label: string; print: boolean }[] = [
   { id: "location", label: "Location", print: false },
   { id: "date", label: "Scheduled date", print: false },
   { id: "notes", label: "Notes", print: false },
-  { id: "indicator", label: "Indicator", print: false },
-  { id: "time", label: "Time", print: false },
+  { id: "indicator", label: "INT/EXT", print: false },
+  { id: "time", label: "Time of day", print: false },
   { id: "camera", label: "Camera", print: false },
   { id: "fps", label: "FPS", print: false },
   { id: "sync", label: "Sync", print: false },

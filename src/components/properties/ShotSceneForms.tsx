@@ -21,7 +21,7 @@ import { choiceEntries, choiceLabel, keyForText, keyForTypedText } from "../../m
 import type { CameraRow, CustomField, LineMark, MarkOwn, Project, Scene, Setup, SetupDefaults, Shot, ShotOwn, TextMark } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
-import { useSessionStore } from "../../stores/sessionStore";
+import { useSessionStore, type SetupTab } from "../../stores/sessionStore";
 import { ColorField, CommitInput, Field, Footer, FooterButton, Group, Lockable, LockButton, NumberInput, Select, TextInput } from "./parts";
 import { RoomFields } from "./RoomFields";
 
@@ -128,9 +128,9 @@ const FORM_FIELDS = [
   { id: "cast", label: "Cast", inherits: false, list: true, wide: true },
   { id: "additionalInfo", label: "Additional info", inherits: false, list: false, wide: true },
   { id: "notes", label: "Notes", inherits: false, list: false, wide: true, multiline: true },
-  { id: "indicator", label: "Indicator", inherits: true, list: false },
+  { id: "indicator", label: "INT/EXT", inherits: true, list: false },
   { id: "location", label: "Location", inherits: true, list: false },
-  { id: "time", label: "Time", inherits: true, list: false },
+  { id: "time", label: "Time of day", inherits: true, list: false },
   { id: "movement", label: "Movement", inherits: true, list: true, wide: true },
   { id: "system", label: "System", inherits: true, list: true, wide: true },
   { id: "fps", label: "FPS", inherits: true, list: false },
@@ -448,14 +448,6 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
     step(edits.deleteShot(shot.id));
   };
 
-  const deleteLines = async () => {
-    if (usePrefsStore.getState().confirmDeletes) {
-      if (!(await commands.confirm(`Delete all ${plural(length.lineCount, "line")} of shot ${id}?`, "Delete", true))) return;
-    }
-    if (asTab) useSessionStore.getState().select("shot", shot.id);
-    step(edits.deleteLinesForShot(shot.id));
-  };
-
   const cameras = inherit("cameras", []);
   const rowPrint = {
     prints: (part: "camera" | "lens", index: number) => cameraRowPrints(project, printShot, part, index),
@@ -517,7 +509,7 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
           </div>
         </div>
 
-        <Group name="shot" title="Shot" note={mark ? `checkboxes: this ${mark.kind === "text" ? "note" : "line"} only` : undefined}>
+        <Group name="shot" title="Shot" note={mark ? `ticked fields print on this ${mark.kind === "text" ? "note" : "line"}` : "ticked fields print in captions"}>
           <Field
             label="Scene #"
             hint="Type another scene's number to move this shot there."
@@ -626,9 +618,6 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
         <FooterButton danger onClick={() => void deleteShot()}>
           Delete shot
         </FooterButton>
-        <FooterButton danger disabled={length.lineCount === 0} onClick={() => void deleteLines()}>
-          Delete all lines
-        </FooterButton>
       </Footer>
     </>
   );
@@ -637,6 +626,8 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
 /* ---------- values passed down ---------- */
 
 type DefaultFieldsProps = {
+  /** Without a group around them. */
+  alone?: boolean;
   project: Project;
   values: SetupDefaults;
   /** What an empty field follows, shown in it. */
@@ -645,7 +636,7 @@ type DefaultFieldsProps = {
 };
 
 /** The values a scene or setup gives its shots, in folding sections. */
-function DefaultFields({ project, values, follows, onChange }: DefaultFieldsProps) {
+function DefaultFields({ project, values, follows, alone, onChange }: DefaultFieldsProps) {
   const on = (id: string) => fieldOn(project, id);
   const theirs: SetupDefaults | undefined = follows?.defaults;
   /** A followed value as text, or nothing. */
@@ -677,7 +668,7 @@ function DefaultFields({ project, values, follows, onChange }: DefaultFieldsProp
     const fields = groupIds(label).map(defaultField);
     return (
       fields.some(Boolean) && (
-        <Group sub key={label} name={`scene-${label.toLowerCase()}`} title={label}>
+        <Group sub={!alone} key={label} name={`scene-${label.toLowerCase()}`} title={label}>
           {fields}
         </Group>
       )
@@ -686,6 +677,12 @@ function DefaultFields({ project, values, follows, onChange }: DefaultFieldsProp
 }
 
 /* ---------- setup ---------- */
+
+const SETUP_TABS: { id: SetupTab; label: string; title: string }[] = [
+  { id: "setup", label: "Setup", title: "Its name, time, shots and frames" },
+  { id: "plan", label: "Floor plan", title: "Its room, page and scale" },
+  { id: "values", label: "Shot values", title: "What its shots start with: lens, movement, lighting and so on" },
+];
 
 /** Puts shots of one scene in a setup, and one of its cameras when it has several. */
 export function SetupPicker({ scene, shots }: { scene: Scene; shots: Shot[] }) {
@@ -735,10 +732,18 @@ export function SetupInspector({ project, scene, setup }: { project: Project; sc
   const others = scene.shots.filter((shot) => shot.setupId !== setup.id);
   const idOf = (shot: Shot) => shotIdLabel(project, sceneIndex, scene.shots.indexOf(shot));
   const minutes = setupMinutes(scene, setup);
+  const tab = useSessionStore((s) => s.setupTab);
   return (
     <>
-      <div className="pf-scroll pf-fill">
-        <Group name="setup" title={`Setup ${setup.name}`} note={`scene ${number}`}>
+      <div className="pf-tabs" role="tablist" aria-label={`Setup ${setup.name}`}>
+        {SETUP_TABS.map(({ id, label, title }) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "on" : undefined} title={title} onClick={() => useSessionStore.getState().setSetupTab(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="pf-scroll pf-fill" key={tab}>
+        {tab === "setup" && <Group name="setup" title={`Setup ${setup.name}`} note={`scene ${number}`}>
           <Field label="Name" hint="Each setup of a scene has its own name.">
             <CommitInput
               label="Setup name"
@@ -751,7 +756,7 @@ export function SetupInspector({ project, scene, setup }: { project: Project; sc
             />
           </Field>
           {fieldOn(project, "estimatedMinutes") && (
-            <Field label="Time" hint="Counts once for the whole setup, in place of its shots' estimates.">
+            <Field label="Est. time" hint="Counts once for the whole setup, in place of its shots' estimates.">
               <NumberInput label="Setup time in minutes" value={setup.minutes} min={0} max={9999} unit="min" allowEmpty onChange={(value) => apply(setSetupInfo(setup.id, "minutes", value))} />
             </Field>
           )}
@@ -786,11 +791,9 @@ export function SetupInspector({ project, scene, setup }: { project: Project; sc
           <Field label="Frames" wide>
             <FrameChips project={project} frames={commands.framesOfSetup(project, scene, setup.id)} />
           </Field>
-        </Group>
-        <RoomFields project={project} setup={setup} />
-        <Group name="setup-defaults" title="Values for its shots">
-          <DefaultFields project={project} values={setup.defaults} follows={scene} onChange={(key, value) => apply(setSetupValue(setup.id, key, value as never))} />
-        </Group>
+        </Group>}
+        {tab === "plan" && <RoomFields project={project} setup={setup} />}
+        {tab === "values" && <DefaultFields alone project={project} values={setup.defaults} follows={scene} onChange={(key, value) => apply(setSetupValue(setup.id, key, value as never))} />}
         <p className="pf-summary">{[plural(shots.length, "shot"), minutes ? `${minutes} min` : ""].filter(Boolean).join(" · ")}</p>
       </div>
       <Footer>
@@ -867,14 +870,14 @@ export function SceneInspector({ project, scene }: { project: Project; scene: Sc
             </Field>
           )}
           <div className="pf-three pf-wide">
-            <Field label="Indicator">
-              <TextInput label="Indicator" value={scene.heading.indicator} placeholder="INT." suggestions={INDICATORS} onChange={(indicator) => heading({ indicator })} />
+            <Field label="INT/EXT">
+              <TextInput label="INT/EXT" value={scene.heading.indicator} placeholder="INT." suggestions={INDICATORS} onChange={(indicator) => heading({ indicator })} />
             </Field>
             <Field label="Location">
               <TextInput label="Location" value={scene.heading.location} onChange={(location) => heading({ location })} />
             </Field>
-            <Field label="Time">
-              <TextInput label="Time" value={scene.heading.time} placeholder="DAY" suggestions={TIMES} onChange={(time) => heading({ time })} />
+            <Field label="Time of day">
+              <TextInput label="Time of day" value={scene.heading.time} placeholder="DAY" suggestions={TIMES} onChange={(time) => heading({ time })} />
             </Field>
           </div>
         </Group>

@@ -3,20 +3,7 @@ import { revisionColor, revisionLabel } from "../../model/revisions";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import {
-  ArrowDown,
-  Ban,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Circle,
-  Eye,
-  EyeOff,
-  GripVertical,
-  RotateCcw,
-  Star,
-  Trash2,
-} from "lucide-react";
+import { ArrowDown, Ban, Check, ChevronDown, ChevronRight, Circle, CircleDot, Eye, EyeOff, Flag, GripVertical, Hourglass, Pause, RotateCcw, Star, Trash2, X } from "lucide-react";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { fieldWithDivider } from "../../model/captions";
 import { choiceLabel } from "../../model/registry";
@@ -191,6 +178,14 @@ const PRIORITY_ICONS: Record<string, ReactNode> = {
   low: <ArrowDown {...ICON} />,
 };
 
+/** Statuses and priorities a project adds have no icon of their own, so what they are called picks one. */
+function iconFor(name: string, other: ReactNode): ReactNode {
+  if (/hold|wait|pause/i.test(name)) return <Pause {...ICON} />;
+  if (/time|later/i.test(name)) return <Hourglass {...ICON} />;
+  if (/drop|omit|skip/i.test(name)) return <X {...ICON} />;
+  return other;
+}
+
 const INLINE_FIELDS = ["type", "subject", "additionalInfo"] as const;
 
 export type ShotRowProps = {
@@ -319,7 +314,7 @@ export function ShotRow({
           onClick={onCycleStatus}
         >
           {STATUS_ICONS[shot.status] ??
-            (shot.status === "planned" ? <Circle {...ICON} /> : <span className="slot-text">{statusLabel.slice(0, 2)}</span>)}
+            (shot.status === "planned" ? <Circle {...ICON} /> : iconFor(statusLabel, <CircleDot {...ICON} />))}
         </IconButton>
       )}
       {on("priority") && (
@@ -329,7 +324,7 @@ export function ShotRow({
           onClick={onCyclePriority}
         >
           {PRIORITY_ICONS[shot.priority] ??
-            (shot.priority === "nice" ? <Star {...ICON} /> : <span className="slot-text">{priorityLabel.slice(0, 2)}</span>)}
+            (shot.priority === "nice" ? <Star {...ICON} /> : iconFor(priorityLabel, <Flag {...ICON} />))}
         </IconButton>
       )}
       <IconButton
@@ -438,10 +433,10 @@ export function SceneBlock({
         </span>
         <span className="scene-number">{number}</span>
         <span className="scene-heading">
-          {field(0, "indicator", "Indicator", "INT.", INDICATORS)}
+          {field(0, "indicator", "INT/EXT", "INT.", INDICATORS)}
           {field(1, "location", "Location", "LOCATION")}
           <span className="scene-dash">-</span>
-          {field(2, "time", "Time", "TIME", TIMES)}
+          {field(2, "time", "Time of day", "TIME", TIMES)}
         </span>
         {collapsed && shots.length > 0 && <span className="scene-count">{shots.length}</span>}
         <IconButton label={`Delete scene ${number}`} className="on-hover danger" onClick={onDelete}>

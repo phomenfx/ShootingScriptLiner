@@ -345,6 +345,16 @@ export type TextMark = MarkBase & {
   own?: MarkOwn;
 };
 
+/** A place an item goes to: its middle there, and which way it faces when that isn't as before. */
+export type Stop = Point & { rotation?: number };
+
+export type PlanTextStyle = Partial<Omit<TextStyle, "align">> & { outline?: Outline };
+
+/** What a floor plan item can look like. */
+export type PlanStyle = Partial<Pick<ShapeMark, "stroke" | "fill" | "outline"> & Pick<PlanInfo, "textColor" | "textStyle" | "coneOpacityPct">>;
+/** What new items of a kind start with. */
+export type PlanDefaults = PlanStyle & Pick<ShapeMark, "color"> & Pick<PlanInfo, "noFill" | "sides">;
+
 /**
  * What a floor plan item has besides its box. Cameras and lights face the top
  * of their box. Walls, doors, windows, moves and 180° lines run along the
@@ -364,10 +374,23 @@ export type PlanInfo = {
   noFill?: boolean;
   /** Lines along the cone's two sides, open at both ends, or around the circle. */
   sides?: boolean;
-  /** The kind of light, such as "HMI". */
+  /** How solid the cone or circle is. Missing: the usual. */
+  coneOpacityPct?: number;
+  /** What is written beside or on it, when that isn't as usual. */
+  caption?: { hide?: true; text?: string; offset?: Point };
+  /** How that is written, and its color. Missing ones are the usual for its kind. */
+  textStyle?: PlanTextStyle;
+  textColor?: string;
+  /** The kind of light it is drawn as: one of LIGHT_TYPES (lib/planLights.ts). Missing: goes by its model. */
   light?: string;
-  /** Actors: where they go next, in order. Their first position is the box. */
-  stops?: Point[];
+  /** What a light is, for the gear list: "1.2K HMI". */
+  models?: string[];
+  /** What is on the front of a light. */
+  modifier?: "softbox" | "octabox";
+  /** Cameras, actors, lights and furniture: where they go next, in order. Their first position is the box. */
+  stops?: Stop[];
+  /** Movement arrows: ids of the items their ends stay at. An end without one is where it was drawn. */
+  ties?: { from?: string; to?: string };
   /** 180° lines: the names of the actors it runs between. Without both on the plan it stays where it was drawn. */
   between?: [string, string];
   /** Furniture: an oval in its box, for a round table. */
@@ -529,6 +552,8 @@ export type ProjectSettings = {
     line: LineDefaults;
     shape: ShapeDefaults;
     text: TextDefaults;
+    /** Floor plan items, by kind. */
+    plan?: Record<string, PlanDefaults>;
   };
   drawing: {
     /** 0 is off. */

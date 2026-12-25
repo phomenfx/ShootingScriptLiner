@@ -2,7 +2,8 @@
  * "Set as default": a line, note or shape's style becomes the style new marks
  * of that kind start with.
  */
-import type { Mark, ProjectSettings, TextStyle } from "./types";
+import { withLook } from "./edits";
+import type { Mark, PlanDefaults, ProjectSettings, ShapeMark, TextStyle } from "./types";
 
 const textStyleOf = (style: TextStyle): TextStyle => ({
   font: style.font,
@@ -12,6 +13,21 @@ const textStyleOf = (style: TextStyle): TextStyle => ({
   underline: style.underline,
   align: style.align,
 });
+
+/** How a floor plan item looks, without what is usual. */
+function planStyleOf({ color, stroke, fill, outline, plan = {} }: ShapeMark): PlanDefaults {
+  const { textColor, textStyle, coneOpacityPct, noFill, sides } = plan;
+  return structuredClone(Object.fromEntries(Object.entries({ color, stroke, fill, outline, textColor, textStyle, coneOpacityPct, noFill, sides }).filter(([, value]) => value !== undefined)));
+}
+
+/** A new floor plan item in the style picked for its kind. */
+export function inUsualStyle(settings: ProjectSettings, item: ShapeMark): ShapeMark {
+  const usual = settings.markDefaults.plan?.[item.shape];
+  if (!usual) return item;
+  const { color, noFill, sides, ...look } = structuredClone(usual);
+  const made = withLook(item, look);
+  return { ...made, ...(color ? { color } : {}), plan: { ...made.plan, ...(noFill ? { noFill } : {}), ...(sides ? { sides } : {}) } };
+}
 
 /** Settings with the mark's style as the default for its kind. Images have no style, so nothing changes. */
 export function markAsDefaults(settings: ProjectSettings, mark: Mark): ProjectSettings {
@@ -34,6 +50,7 @@ export function markAsDefaults(settings: ProjectSettings, mark: Mark): ProjectSe
     return { ...settings, markDefaults: { ...d, text, line: { ...d.line, caption: style } } };
   }
   if (mark.kind === "shape") {
+    if (mark.plan) return { ...settings, markDefaults: { ...d, plan: { ...d.plan, [mark.shape]: planStyleOf(mark) } } };
     // A highlight only sets the highlight color; the other shapes share one style.
     if (mark.shape === "highlight") {
       return { ...settings, markDefaults: { ...d, shape: { ...d.shape, highlightColor: mark.color ?? d.shape.highlightColor } } };

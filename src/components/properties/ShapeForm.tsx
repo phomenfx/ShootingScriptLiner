@@ -1,22 +1,21 @@
 import { recolor } from "../../model/recolor";
-import { X } from "lucide-react";
 import * as commands from "../../commands";
-import { isFillable, MAX_CORNER_HANDLES, pagePath, SHAPE_KINDS, withPagePath } from "../../lib/shapeGeometry";
+import { isFillable, MAX_CORNER_HANDLES, pagePath, SHAPE_KINDS, shapeColor, withPagePath } from "../../lib/shapeGeometry";
 import { pointKind, removePoint, setPointKind, type PathLine } from "../../lib/pathPoints";
 import { POINT_KINDS } from "../../lib/pointKinds";
 import { patternFields, tuneLabel } from "../../lib/strokeGeometry";
-import { shotName } from "../../model/captions";
 import * as edits from "../../model/edits";
+import { capSupportsFill, type LineCap } from "../../types/annotations";
 import { choiceLabel } from "../../model/registry";
 import { editStrokeTune, tunePercent } from "../../model/segments";
-import { listScenes } from "../../model/shotList";
 import type { Project, ShapeMark, Stroke } from "../../model/types";
 import { applyDrawing, useSheetRef } from "../../stores/drawing";
 import { breakUndoGroup } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { SHAPE_ICONS } from "../pdf/ScriptToolbar";
-import { EndingPicker } from "./EndingPicker";
-import { ColorField, Field, Footer, FooterButton, Group, NumberInput, Segmented, Select } from "./parts";
+import { stampOptions } from "./EndingPicker";
+import { LookRow, Opacity, OutlineRow, PickList, ShotRow, SizeGroup, Thickness } from "./drawnParts";
+import { ColorField, Field, Footer, FooterButton, Group, Segmented, SizeRow } from "./parts";
 import { PatternPicker } from "./PatternPicker";
 import { isMoveBox } from "../../lib/ink";
 import { isFrameSheet } from "../../model/sheets";
@@ -29,10 +28,8 @@ function step(edit: edits.Edit) {
 }
 
 const DEFAULT_STROKE: Stroke = { pattern: "straight", widthPt: 2 };
-/** A white halo reads well on a script page. */
-const DEFAULT_OUTLINE = { color: "#FFFFFF", widthPt: 1.5 };
 
-/** Properties of a box shape: link, kind, color, stroke, fill and size. */
+/** A shape: its shot and kind, its size, then its line, fill and outline. */
 export function ShapeInspector({ project, shape }: { project: Project; shape: ShapeMark }) {
   const onScript = useSheetRef() === null;
   const linked = edits.findShot(project, shape.shotId);
@@ -41,17 +38,8 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
   const stroke = shape.stroke ?? DEFAULT_STROKE;
   const setStroke = (next: Stroke) => update((s) => ({ ...s, stroke: next }));
   const hasStroke = shape.shape !== "highlight";
-  const fillable = isFillable(shape) || shape.shape === "stamp";
+  const fillable = isFillable(shape) || (shape.shape === "stamp" && capSupportsFill((shape.stamp ?? "arrow") as LineCap));
 
-  const shotOptions = [
-    { value: "", label: "Not linked" },
-    ...listScenes(project).flatMap((l) =>
-      l.shots.map((item) => ({
-        value: item.shot.id,
-        label: shotName(project, { scene: l.scene, shot: item.shot, sceneIndex: l.sceneIndex, shotIndex: item.shotIndex }),
-      }))
-    ),
-  ];
   const link = (shotId: string) =>
     step(
       edits.updateMark(shape.id, (m) => {
@@ -79,6 +67,7 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
       })
     );
 
+  const opacity = <Opacity label="Fill opacity" value={shape.fill?.opacityPct ?? 100} onChange={(opacityPct) => update((s) => ({ ...s, fill: { ...s.fill, opacityPct } }))} />;
   const useAsDefault = commands.setSelectionAsDefault;
   // Frames are drawn on in the ink picked there, not in the styles marks on the script start with.
   const onFrame = isFrameSheet(useSheetRef());
@@ -88,21 +77,11 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
 
   return (
     <>
-      <div className="pf-scroll">
-        {onScript && <Group name="mark-link" title="Link">
-          <div className="pf-wide pf-link">
-            <Select label="Linked shot" value={shape.shotId ?? ""} options={shotOptions} onChange={link} />
-            {shape.shotId && (
-              <button type="button" className="pf-icon-btn" title="Unlink" aria-label="Unlink from shot" onClick={() => link("")}>
-                <X size={13} strokeWidth={1.75} />
-              </button>
-            )}
-          </div>
-        </Group>}
-
+      <div className="pf-scroll pf-drawn">
         <Group name="shape-kind" title={shape.shape === "path" ? "Path" : "Shape"}>
+          {onScript && <ShotRow project={project} shotId={shape.shotId ?? ""} onChange={link} />}
           {shape.shape === "path" && shape.path && (
-            <Field label="Ends" wide>
+            <Field label="Ends">
               <Segmented
                 label="Path ends"
                 value={shape.path.closed ? "closed" : "open"}
@@ -115,13 +94,13 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
             </Field>
           )}
           {shape.shape === "path" && shape.path && shape.path.points.length >= 3 && (
-            <Field label="Path Defaults" wide>
+            <Field label="Edges">
               <Segmented
                 label="Path edges"
                 value={shape.path.points.some((p) => p.kind) ? "mixed" : shape.path.smooth ? "smooth" : "straight"}
                 options={[
                   { value: "straight", label: "Straight" },
-                  { value: "smooth", label: "Smooth curve" },
+                  { value: "smooth", label: "Smooth" },
                 ]}
                 onChange={(v) =>
                   update((s) => {
@@ -139,7 +118,7 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
             <PathPointFields shape={shape} />
           )}
           {isMoveBox(shape) && (
-            <Field label="Camera" wide>
+            <Field label="Camera">
               <Segmented
                 label="Camera move"
                 value={shape.shape}
@@ -149,61 +128,64 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
             </Field>
           )}
           {shape.shape !== "path" && !isMoveBox(shape) && (
-          <div className="pf-wide pf-shape-kinds" role="radiogroup" aria-label="Shape">
-            {SHAPE_KINDS.map((kind) => {
-              const Icon = SHAPE_ICONS[kind]!;
-              return (
-                <button
-                  key={kind}
-                  type="button"
-                  role="radio"
-                  aria-checked={shape.shape === kind}
-                  className={shape.shape === kind ? "on" : undefined}
-                  title={choiceLabel("shape", kind)}
-                  onClick={() => setKind(kind)}
-                >
-                  <Icon size={16} strokeWidth={1.75} />
-                </button>
-              );
-            })}
-          </div>
+            <div className="pf-shape-kinds" role="radiogroup" aria-label="Shape">
+              {SHAPE_KINDS.map((kind) => {
+                const Icon = SHAPE_ICONS[kind]!;
+                return (
+                  <button
+                    key={kind}
+                    type="button"
+                    role="radio"
+                    aria-checked={shape.shape === kind}
+                    className={shape.shape === kind ? "on" : undefined}
+                    title={choiceLabel("shape", kind)}
+                    onClick={() => setKind(kind)}
+                  >
+                    <Icon size={16} strokeWidth={1.75} />
+                  </button>
+                );
+              })}
+            </div>
           )}
-          {shape.shape === "polygon" && (
-            <Field label="Sides">
-              <NumberInput label="Sides" value={shape.sides ?? 6} min={3} max={64} onChange={(sides) => sides && update((s) => ({ ...s, sides }))} />
-            </Field>
-          )}
+          {shape.shape === "polygon" && <SizeRow name="Sides" label="Sides" value={shape.sides ?? 6} min={3} max={64} top={16} onChange={(sides) => sides && update((s) => ({ ...s, sides }))} />}
           {shape.shape === "star" && (
-            <>
-              <Field label="Points">
-                <NumberInput label="Star points" value={shape.points ?? 5} min={3} max={64} onChange={(points) => points && update((s) => ({ ...s, points }))} />
-              </Field>
-              <Field label="Inner depth">
-                <NumberInput
-                  label="Star inner depth"
-                  value={shape.innerDepthPct ?? 50}
-                  min={0}
-                  max={95}
-                  step={5}
-                  unit="%"
-                  onChange={(innerDepthPct) => innerDepthPct !== undefined && update((s) => ({ ...s, innerDepthPct }))}
-                />
-              </Field>
-            </>
-          )}
-          {shape.shape === "stamp" && (
-            <Field label="Stamp" wide>
-              <EndingPicker
-                label="Stamp shape"
-                value={{ type: shape.stamp ?? "arrow", sizePct: 100, filled: !!shape.fill }}
-                onChange={(stamp) => update((s) => ({ ...s, stamp }))}
+            <div className="pf-sizes">
+              <SizeRow name="Points" label="Star points" value={shape.points ?? 5} min={3} max={64} top={24} onChange={(points) => points && update((s) => ({ ...s, points }))} />
+              <SizeRow
+                name="Depth"
+                label="Star inner depth"
+                hint="How far in it goes between the points."
+                value={shape.innerDepthPct ?? 50}
+                min={0}
+                max={95}
+                top={95}
+                step={5}
+                unit="%"
+                onChange={(innerDepthPct) => innerDepthPct !== undefined && update((s) => ({ ...s, innerDepthPct }))}
               />
-            </Field>
+            </div>
           )}
+          {shape.shape === "stamp" && <PickList label="Stamp" value={shape.stamp ?? "arrow"} options={stampOptions(!!shape.fill)} onChange={(stamp) => update((s) => ({ ...s, stamp }))} />}
         </Group>
 
-        <Group name="shape-look" title={hasStroke ? "Stroke" : "Color"}>
-          <Field label="Color">
+        <SizeGroup>
+          <SizeRow name="Width" label="Width" value={Math.round(shape.widthPt)} min={4} top={612} unit="len" onChange={(widthPt) => widthPt && update((s) => ({ ...s, widthPt, ...(across ? { heightPt: widthPt / across } : {}) }))} />
+          <SizeRow name="Height" label="Height" value={Math.round(shape.heightPt)} min={4} top={792} unit="len" onChange={(heightPt) => heightPt && update((s) => ({ ...s, heightPt, ...(across ? { widthPt: heightPt * across } : {}) }))} />
+          <SizeRow
+            name="Rotation"
+            label="Rotation"
+            value={Math.round(shape.rotation)}
+            min={-360}
+            max={360}
+            top={359}
+            unit="°"
+            wraps
+            onChange={(rotation) => rotation !== undefined && update((s) => ({ ...s, rotation: ((rotation % 360) + 360) % 360 }))}
+          />
+        </SizeGroup>
+
+        <Group name="look" title="Look">
+          <LookRow name={hasStroke ? "Line" : "Fill"}>
             <ColorField
               label="Shape color"
               color={shape.color ?? linked?.shot.color ?? project.settings.general.newShotColor}
@@ -217,130 +199,45 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
                 })
               }
             />
-          </Field>
-          {hasStroke && (
-            <Field label="Thickness">
-              <NumberInput
-                label="Stroke thickness"
-                value={stroke.widthPt}
-                min={0.25}
-                step={0.25}
-                unit="len"
-                onChange={(widthPt) => widthPt && setStroke({ ...stroke, widthPt })}
-              />
-            </Field>
-          )}
+            {hasStroke ? <Thickness label="Line thickness" value={stroke.widthPt} onChange={(widthPt) => setStroke({ ...stroke, widthPt })} /> : opacity}
+          </LookRow>
           {hasStroke && shape.shape !== "stamp" && (
             <>
-              <Field label="Pattern" wide>
-                <PatternPicker value={stroke.pattern} onChange={(pattern) => setStroke({ ...stroke, pattern })} />
-              </Field>
+              <PatternPicker value={stroke.pattern} onChange={(pattern) => setStroke({ ...stroke, pattern })} />
               {patternFields(stroke.pattern)
                 .filter((field) => field !== "side")
                 .map((field) => (
-                  <Field key={field} label={tuneLabel(stroke.pattern, field)}>
-                    <NumberInput
-                      label={tuneLabel(stroke.pattern, field)}
-                      value={tunePercent(stroke, field)}
-                      min={25}
-                      step={5}
-                      unit="%"
-                      onChange={(value) => value && setStroke(editStrokeTune(stroke, field, value))}
-                    />
-                  </Field>
+                  <SizeRow
+                    key={field}
+                    name={tuneLabel(stroke.pattern, field)}
+                    label={tuneLabel(stroke.pattern, field)}
+                    value={tunePercent(stroke, field)}
+                    min={25}
+                    top={300}
+                    step={5}
+                    unit="%"
+                    onChange={(value) => value && setStroke(editStrokeTune(stroke, field, value))}
+                  />
                 ))}
             </>
           )}
-        </Group>
-
-        {fillable && (
-          <Group
-            name="shape-fill"
-            title="Fill"
-            enabled={shape.shape === "highlight" || !!shape.fill}
-            onEnabledChange={
-              shape.shape === "highlight"
-                ? undefined
-                : (on) =>
-                    update((s) => {
-                      if (on) return { ...s, fill: { opacityPct: s.shape === "stamp" ? 100 : 25 } };
-                      const { fill: _removed, ...rest } = s;
-                      return rest;
-                    })
-            }
-          >
-            {shape.shape !== "stamp" && (shape.fill || shape.shape === "highlight") && (
-              <Field label="Opacity">
-                <NumberInput
-                  label="Fill opacity"
-                  value={shape.fill?.opacityPct ?? 100}
-                  min={0}
-                  max={100}
-                  step={5}
-                  unit="%"
-                  onChange={(opacityPct) => opacityPct !== undefined && update((s) => ({ ...s, fill: { ...s.fill, opacityPct } }))}
-                />
-              </Field>
-            )}
-          </Group>
-        )}
-
-        {shape.shape !== "highlight" && (
-          <Group
-            name="shape-outline"
-            title="Outline"
-            enabled={!!shape.outline}
-            onEnabledChange={(on) =>
-              update((s) => {
-                if (on) return { ...s, outline: s.outline ?? { ...DEFAULT_OUTLINE } };
-                const { outline: _removed, ...rest } = s;
-                return rest;
-              })
-            }
-          >
-            {shape.outline && (
-              <>
-                <Field label="Color">
-                  <ColorField
-                    label="Outline color"
-                    color={shape.outline.color}
-                    onChange={(color) => update((s) => (s.outline ? { ...s, outline: { ...s.outline, color } } : s))}
-                  />
-                </Field>
-                <Field label="Width">
-                  <NumberInput
-                    label="Outline width"
-                    value={shape.outline.widthPt}
-                    min={0.25}
-                    max={6}
-                    step={0.25}
-                    unit="len"
-                    onChange={(widthPt) => widthPt && update((s) => (s.outline ? { ...s, outline: { ...s.outline, widthPt } } : s))}
-                  />
-                </Field>
-              </>
-            )}
-          </Group>
-        )}
-
-        <Group name="shape-box" title="Size">
-          <Field label="Width">
-            <NumberInput label="Width" value={Math.round(shape.widthPt)} min={4} unit="len" onChange={(widthPt) => widthPt && update((s) => ({ ...s, widthPt, ...(across ? { heightPt: widthPt / across } : {}) }))} />
-          </Field>
-          <Field label="Height">
-            <NumberInput label="Height" value={Math.round(shape.heightPt)} min={4} unit="len" onChange={(heightPt) => heightPt && update((s) => ({ ...s, heightPt, ...(across ? { widthPt: heightPt * across } : {}) }))} />
-          </Field>
-          <Field label="Rotation">
-            <NumberInput
-              label="Rotation"
-              value={Math.round(shape.rotation)}
-              min={-360}
-              max={360}
-              step={5}
-              unit="°"
-              onChange={(rotation) => rotation !== undefined && update((s) => ({ ...s, rotation: ((rotation % 360) + 360) % 360 }))}
-            />
-          </Field>
+          {fillable && hasStroke && (
+            <LookRow
+              name="Fill"
+              on={!!shape.fill}
+              onToggle={(on) =>
+                update((s) => {
+                  if (on) return { ...s, fill: { opacityPct: s.shape === "stamp" ? 100 : 25 } };
+                  const { fill: _removed, ...rest } = s;
+                  return rest;
+                })
+              }
+            >
+              <ColorField label="Fill color" color={shape.fill?.color ?? shapeColor(project, shape)} onChange={(color) => update((s) => ({ ...s, fill: { opacityPct: 25, ...s.fill, color } }))} />
+              {opacity}
+            </LookRow>
+          )}
+          {hasStroke && <OutlineRow value={shape.outline} onChange={(outline) => update((s) => edits.withLook(s, { outline }))} />}
         </Group>
       </div>
       <Footer>
@@ -364,10 +261,10 @@ function PathPointFields({ shape }: { shape: ShapeMark }) {
   const point = shape.path?.points[picked];
   const change = (edit: (line: PathLine) => PathLine) =>
     step(edits.updateMark(shape.id, (m) => (m.kind === "shape" && m.path ? withPagePath(m, edit(pagePath(m))) : m)));
-  if (!shape.path || !point) return <p className="pf-empty pf-wide">Click a point on the path to shape its curve. Double-click the path to add one.</p>;
+  if (!shape.path || !point) return <p className="pf-none">Click a point on the path to shape its curve. Double-click the path to add one.</p>;
   return (
     <>
-      <Field label={`Point ${picked + 1} of ${shape.path.points.length}`} wide>
+      <Field label={`Point ${picked + 1}`} hint={`Point ${picked + 1} of ${shape.path.points.length}`}>
         <Segmented
           label="Point kind"
           value={pointKind(point, shape.path.smooth)}
@@ -375,19 +272,15 @@ function PathPointFields({ shape }: { shape: ShapeMark }) {
           onChange={(kind) => change((line) => setPointKind(line, picked, kind))}
         />
       </Field>
-      <div className="pf-wide">
-        <button
-          type="button"
-          className="tool-btn"
-          disabled={shape.path.points.length <= 2}
-          onClick={() => {
-            change((line) => removePoint(line, picked));
-            useSessionStore.getState().setPathPoint(null);
-          }}
-        >
-          Delete point
-        </button>
-      </div>
+      <FooterButton
+        disabled={shape.path.points.length <= 2}
+        onClick={() => {
+          change((line) => removePoint(line, picked));
+          useSessionStore.getState().setPathPoint(null);
+        }}
+      >
+        Delete point
+      </FooterButton>
     </>
   );
 }

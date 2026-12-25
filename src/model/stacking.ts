@@ -11,7 +11,7 @@ export const levelOf = (mark: Pick<Mark, "level"> | undefined): number => mark?.
 
 const KIND_RANK: Record<Mark["kind"], number> = { image: 0, shape: 1, line: 2, text: 3 };
 /** On floor plans the set lies under what stands in it, however it was drawn. */
-const PLAN_ORDER = ["furniture", "wall", "window", "door", "north", "axis", "move", "light", "actor", "camera"];
+const PLAN_ORDER = ["furniture", "wall", "window", "door", "north", "axis", "move", "stand", "light", "actor", "camera"];
 const rankOf = (mark: Mark): number => KIND_RANK[mark.kind] + (mark.kind === "shape" && mark.plan ? (PLAN_ORDER.indexOf(mark.shape) + 1) / 20 : 0);
 
 const isHighlight = (mark: Mark) => mark.kind === "shape" && mark.shape === "highlight";

@@ -3,7 +3,7 @@ import { createProject, createScene } from "../model/defaults";
 import { addScene } from "../model/edits";
 import { markProjectSaved, replaceProject, useProjectStore } from "../stores/projectStore";
 import * as pdfCache from "../lib/pdfCache";
-import { clearRestorePoints, copyText, readAutosave, readRestorePoints, startAutosave } from "./autosave";
+import { clearRestorePoints, copyText, keepAsRestorePoint, readAutosave, readRestorePoints, startAutosave } from "./autosave";
 
 describe("autosave", () => {
   const store = new Map<string, string>();
@@ -25,6 +25,14 @@ describe("autosave", () => {
     stop();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it("keeps a copy put off at the start as a restore point, once", () => {
+    clearRestorePoints();
+    const copy = { savedAt: "2026-12-24T10:00:00.000Z", name: "Film", json: "{}" };
+    expect(keepAsRestorePoint(copy)).toBe(true);
+    expect(keepAsRestorePoint(copy)).toBe(true);
+    expect(readRestorePoints()).toEqual([copy]);
   });
 
   it("keeps unsaved work a few seconds after a change and drops it once saved", () => {

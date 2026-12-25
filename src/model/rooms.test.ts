@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readProjectJson } from "../io/readProject";
 import { serializeProject } from "../io/writeProject";
-import { camerasOver, endsOf, newPlanItem, planParts, withNextStop } from "../lib/planItems";
+import { planParts } from "../lib/planDrawing";
+import { camerasOver, endsOf, newPlanItem, withPosition, withStop, withTies } from "../lib/planItems";
 import { shapeCenter } from "../lib/shapeGeometry";
 import { createProject, createScene } from "./defaults";
 import { addMarks, deleteMarks, shiftMarks, updateMark } from "./edits";
@@ -146,9 +147,9 @@ describe("rooms", () => {
   });
 
   it("draws a cone filled, outlined with open ends, both or neither", () => {
-    // Everything but the camera itself: its lens, its body and its letter.
+    // Everything but the camera itself: its body and its letter.
     const camera = item("camera", "C");
-    const cone = (look: object) => planParts({ ...camera, plan: { ...camera.plan, ...look } }, "#000000").slice(0, -3);
+    const cone = (look: object) => planParts({ ...camera, plan: { ...camera.plan, ...look } }, "#000000").slice(0, -2);
     const [fill] = cone({});
     expect(cone({})).toMatchObject([{ closed: true, fill: "#000000" }]);
     const sides = cone({ sides: true, noFill: true });
@@ -172,18 +173,41 @@ describe("rooms", () => {
 
   it("saves and reads back the same, and drops links to what isn't there", () => {
     let p = onlyHere("2", findRoom(kitchen(), "R")!.sheet.marks, new Map([["T", "T2"]]))(onSheet(two, move("T", 50))(kitchen()));
-    p = onSheet(one, updateMark("A", (mark) => withNextStop(mark as ShapeMark, { widthPt: 792, heightPt: 612 })))(p);
-    p = onSheet(one, addMarks([{ ...item("axis", "X"), plan: { between: ["A", "B"], flip: true } }, { ...item("light", "L2"), plan: { beam: "circle", radius: 50, noFill: true, sides: true } }]))(p);
+    p = onSheet(one, updateMark("A", (mark) => withStop(withPosition(mark as ShapeMark, 0, { x: 400, y: 300 }), 0, { rotation: 45 })))(p);
+    p = onSheet(one, addMarks([withTies(item("move", "M"), { from: "A" }), { ...item("axis", "X"), plan: { between: ["A", "B"], flip: true } }, { ...item("light", "L2"), plan: { light: "Lamp", models: ["1.2K HMI"], modifier: "octabox", beam: "circle", radius: 50, noFill: true, sides: true, textColor: "#FFFFFF", coneOpacityPct: 30 }, stroke: { pattern: "straight", widthPt: 3 }, fill: { color: "#112233", opacityPct: 50 }, outline: { color: "#FFFFFF", widthPt: 2 } }]))(p);
     const raw = JSON.parse(serializeProject(p));
     const read = readProjectJson(JSON.stringify(raw));
     expect(read.notices).toEqual([]);
     expect(read.project.rooms).toEqual(raw.rooms);
     expect(read.project.scenes[0]!.setups).toEqual(raw.scenes[0].setups);
+    // Older projects typed the kind of light and its model in one field.
+    const plans = (light: string) => {
+      const old = JSON.parse(JSON.stringify(raw));
+      const item = old.scenes[0].setups.flatMap((s: { plan?: { marks: { id: string; plan: object }[] } }) => s.plan?.marks ?? []).find((mark: { id: string }) => mark.id === "L2");
+      item.plan = { light };
+      return readProjectJson(JSON.stringify(old)).project.scenes[0]!.setups!.flatMap((s) => s.plan?.marks ?? []).flatMap((mark) => (mark.id === "L2" && mark.kind === "shape" ? [mark.plan] : []));
+    };
+    expect([plans("HMI"), plans("Tube")]).toEqual([[{ models: ["HMI"] }], [{ light: "Tube" }]]);
     raw.rooms = [];
     const lost = readProjectJson(JSON.stringify(raw)).project;
     expect(setup(lost, "2")).not.toHaveProperty("roomId");
     expect(setup(lost, "2")).not.toHaveProperty("hidden");
     expect(setup(lost, "2").plan!.marks[0]).not.toHaveProperty("from");
+  });
+});
+
+describe("arrows tied to items", () => {
+  it("follow their items without being changed themselves, and stay put when one is deleted", () => {
+    const arrow = withTies(item("move", "M", 300, 400), { from: "A", to: "C2" });
+    const p = onSheet(one, addMarks([item("camera", "C2", 600, 200), arrow]))(kitchen());
+    const shown = (project: Project) => sheetView(project, one).marks.find((mark) => mark.id === "M") as ShapeMark;
+    const kept = (project: Project) => setup(project, "1").plan!.marks.find((mark) => mark.id === "M");
+    const moved = onSheet(one, shiftMarks(new Map([["C2", { dx: 0, dy: 100 }]])))(p);
+    expect(kept(moved)).toBe(kept(p));
+    expect(endsOf(shown(moved))[1].y).toBeGreaterThan(endsOf(shown(p))[1].y);
+    const gone = onSheet(one, deleteMarks(["C2"]))(moved);
+    expect(endsOf(shown(gone))[1].x).toBeCloseTo(endsOf(shown(moved))[1].x);
+    expect(shown(gone).plan!.ties).toEqual({ from: "A" });
   });
 });
 

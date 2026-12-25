@@ -1,13 +1,11 @@
 import { shotIdLabel } from "./shotList";
-import { cameraLabel, setupOf, type FoundSetup } from "./setups";
+import { cameraRowOf, setupOf, type FoundSetup } from "./setups";
 import type { Project, ShapeMark, Shot } from "./types";
-
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** The shots a camera on a plan films: those of its setup, less any put on another of the setup's cameras. */
 export function shotsOnCamera({ scene, setup }: FoundSetup, camera: ShapeMark): Shot[] {
   const rows = setup.defaults.cameras ?? [];
-  const row = rows.findIndex((one, i) => same(cameraLabel(one, i), camera.plan?.label ?? ""));
+  const row = cameraRowOf(rows, camera.plan?.label ?? "", false);
   return scene.shots.filter((shot) => setupOf(scene, shot) === setup && (shot.setupCamera === undefined || row < 0 || shot.setupCamera === row));
 }
 

@@ -3,7 +3,8 @@ import { installApp, useCanInstall } from "../../lib/installApp";
 import { ChevronDown, FolderOpen, Menu as MenuIcon, Monitor, Moon, Save, Settings, Sun, Upload } from "lucide-react";
 import { useStore } from "zustand";
 import * as commands from "../../commands";
-import { useDrawing, useSheetRef } from "../../stores/drawing";
+import { sheetView } from "../../model/sheets";
+import { useSheetRef } from "../../stores/drawing";
 import { hasSheets } from "../../model/sheetPdf";
 import { fieldOn } from "../../model/shotFields";
 import { STAGE_TABS } from "../pdf/Stage";
@@ -33,8 +34,9 @@ export function TopBar() {
   const hasClipboard = useSessionStore((s) => !!s.clipboard?.length || !!s.outlineClipboard);
   const hasCopyable = useSessionStore((s) => !!s.selection?.ids.length);
   const markCount = useSessionStore((s) => (s.selection?.kind === "mark" ? s.selection.ids.length : 0));
-  const hasGuides = !!useDrawing().guides?.length;
-  const onScript = useSheetRef() === null;
+  const sheet = useSheetRef();
+  const hasGuides = useProjectStore((s) => !!sheetView(s.project, sheet).guides?.length);
+  const onScript = sheet === null;
   const stageTab = useSessionStore((s) => (onScript ? "script" : s.tab));
   const setupsOn = useProjectStore((s) => fieldOn(s.project, "setup"));
   const hasFrames = useProjectStore((s) => s.project.scenes.some((scene) => !!scene.frames?.length));
@@ -55,10 +57,10 @@ export function TopBar() {
     { label: "Gear list PDF…", onSelect: () => commands.requestExportSheets("gear") },
   ];
   const exportEntries: MenuEntry[] = [
-    { label: "Lined script PDF…", shortcut: keysFor("exportPdf"), onSelect: commands.requestExportLinedPdf },
+    { label: "Lined PDF…", shortcut: keysFor("exportPdf"), onSelect: commands.requestExportLinedPdf },
     { label: "Shot list PDF…", onSelect: commands.requestExportShotListPdf },
     { label: "Shot list CSV", onSelect: () => void commands.exportShotListCsv() },
-    { label: "Lined script PDF and shot list CSV", onSelect: () => void commands.exportBoth() },
+    { label: "Lined PDF and shot list CSV", onSelect: () => void commands.exportBoth() },
     SEPARATOR,
     ...sheetExports,
   ];
@@ -75,10 +77,7 @@ export function TopBar() {
     { label: "Import shot list…", onSelect: () => useSessionStore.getState().setImportOpen(true) },
     { label: "Shrink large pictures…", disabled: !hasPictures, hint: hasPictures ? undefined : "This project has no pictures", onSelect: () => void commands.shrinkPictures() },
     SEPARATOR,
-    { label: "Export lined PDF…", shortcut: keysFor("exportPdf"), onSelect: commands.requestExportLinedPdf },
-    { label: "Export shot list PDF…", onSelect: commands.requestExportShotListPdf },
-    { label: "Export shot list CSV", onSelect: () => void commands.exportShotListCsv() },
-    { kind: "sub", label: "Export storyboard, setups and gear", entries: sheetExports },
+    { kind: "sub", label: "Export", entries: exportEntries },
     SEPARATOR,
     { label: "Project settings…", shortcut: keysFor("settings"), onSelect: () => openSettings(true) },
     { label: "Keyboard shortcuts", shortcut: keysFor("shortcuts"), onSelect: () => openSettings(true, "shortcuts") },
@@ -112,15 +111,21 @@ export function TopBar() {
     ...STAGE_TABS.filter((t) => t.id !== "setups" || setupsOn).map((t): MenuEntry => ({ kind: "radio", label: t.label, checked: stageTab === t.id, onSelect: () => commands.showTab(t.id) })),
     { label: "Present storyboard", hint: "Shows the frames full screen, one at a time", disabled: !hasFrames, onSelect: () => commands.present() },
     SEPARATOR,
-    { kind: "radio", label: "Single page", checked: prefs.viewerLayoutMode === "single", onSelect: () => commands.setViewMode("single") },
-    { kind: "radio", label: "Continuous scroll", checked: prefs.viewerLayoutMode === "scroll", onSelect: () => commands.setViewMode("scroll") },
-    { kind: "radio", label: "Book spread", checked: prefs.viewerLayoutMode === "spread", onSelect: () => commands.setViewMode("spread") },
     {
-      kind: "check",
-      label: "First page alone",
-      checked: firstPageAlone,
-      disabled: prefs.viewerLayoutMode !== "spread",
-      onChange: commands.setFirstPageAlone,
+      kind: "sub",
+      label: "Page layout",
+      entries: [
+        { kind: "radio", label: "Single page", checked: prefs.viewerLayoutMode === "single", onSelect: () => commands.setViewMode("single") },
+        { kind: "radio", label: "Continuous scroll", checked: prefs.viewerLayoutMode === "scroll", onSelect: () => commands.setViewMode("scroll") },
+        { kind: "radio", label: "Book spread", checked: prefs.viewerLayoutMode === "spread", onSelect: () => commands.setViewMode("spread") },
+        {
+          kind: "check",
+          label: "First page alone",
+          checked: firstPageAlone,
+          disabled: prefs.viewerLayoutMode !== "spread",
+          onChange: commands.setFirstPageAlone,
+        },
+      ],
     },
     SEPARATOR,
     { label: "Zoom in", shortcut: keysFor("zoomIn"), onSelect: commands.zoomIn },
@@ -152,8 +157,15 @@ export function TopBar() {
       shortcut: keysFor("scenesView"),
       onChange: (on) => commands.showScenesView(on ? "table" : "list"),
     },
-    { kind: "check", label: "Alignment guides", checked: prefs.alignmentGuides, shortcut: keysFor("guides"), onChange: prefs.setAlignmentGuides },
-    { kind: "check", label: "Rulers and guide lines", checked: prefs.rulers, shortcut: keysFor("rulers"), onChange: prefs.setRulers },
+    {
+      kind: "sub",
+      label: "Guides",
+      entries: [
+        { kind: "check", label: "Alignment guides", checked: prefs.alignmentGuides, shortcut: keysFor("guides"), onChange: prefs.setAlignmentGuides },
+        { kind: "check", label: "Rulers and guide lines", checked: prefs.rulers, shortcut: keysFor("rulers"), onChange: prefs.setRulers },
+        { label: "Clear guide lines", disabled: !hasGuides, onSelect: commands.clearGuides },
+      ],
+    },
     {
       kind: "check",
       label: "Coverage check",
@@ -163,28 +175,32 @@ export function TopBar() {
       disabled: !hasScript,
       onChange: commands.setCoverageCheck,
     },
-    { label: "Clear guide lines", disabled: !hasGuides, onSelect: commands.clearGuides },
     { kind: "check", label: "Swap side panels", checked: prefs.panels.swapSides, onChange: prefs.setSwapSides },
     SEPARATOR,
-    { kind: "label", label: "Theme" },
-    ...THEMES.map(
-      ({ value, label }): MenuEntry => ({
-        kind: "radio",
-        label,
-        checked: prefs.colorTheme === value,
-        onSelect: () => prefs.setColorTheme(value),
-      })
-    ),
-    SEPARATOR,
-    { kind: "label", label: "UI scale" },
-    ...UI_SCALES.map(
-      (scale): MenuEntry => ({
-        kind: "radio",
-        label: `${scale}%`,
-        checked: prefs.uiScale === scale,
-        onSelect: () => prefs.setUiScale(scale),
-      })
-    ),
+    {
+      kind: "sub",
+      label: "Theme",
+      entries: THEMES.map(
+        ({ value, label }): MenuEntry => ({
+          kind: "radio",
+          label,
+          checked: prefs.colorTheme === value,
+          onSelect: () => prefs.setColorTheme(value),
+        })
+      ),
+    },
+    {
+      kind: "sub",
+      label: "UI scale",
+      entries: UI_SCALES.map(
+        (scale): MenuEntry => ({
+          kind: "radio",
+          label: `${scale}%`,
+          checked: prefs.uiScale === scale,
+          onSelect: () => prefs.setUiScale(scale),
+        })
+      ),
+    },
   ];
 
   // In a narrow window the buttons on the right fold into this one menu.

@@ -6,9 +6,9 @@
  * A setup without a room has a plan that is all its own. A room is only made
  * when a second setup is to share that plan, or when asked for.
  */
-import { followActors } from "../lib/planItems";
+import { followItems, tiedItems, withTies } from "../lib/planItems";
 import { newId } from "../lib/ids";
-import { copyMarks, type Edit } from "./edits";
+import { copyMarks, retied, type Edit } from "./edits";
 import { findSetup, updateSetup } from "./setups";
 import type { Mark, Project, Room, Scene, Setup, Sheet } from "./types";
 
@@ -35,12 +35,12 @@ export const setupsInRoom = (project: Project, roomId: string): Setup[] => proje
 /** The setups an item of a room shows in. */
 export const setupsShowing = (project: Project, roomId: string, markId: string): Setup[] => setupsInRoom(project, roomId).filter((setup) => !setup.hidden?.includes(markId));
 
-/** The setup's plan as it shows: the room's items it doesn't hide, then its own. 180° lines run between their actors. */
+/** The setup's plan as it shows: the room's items it doesn't hide, then its own. 180° lines and arrows are where their items are. */
 export function planOf(project: Project, setup: Setup): Sheet {
   const room = roomOf(project, setup);
   const sheet = room?.sheet ?? setup.plan ?? BLANK;
   const marks = room ? [...room.sheet.marks.filter((mark) => !setup.hidden?.includes(mark.id)), ...(setup.plan?.marks ?? [])] : sheet.marks;
-  const drawn = followActors(marks, sheet);
+  const drawn = followItems(marks, sheet);
   return drawn === sheet.marks ? sheet : { ...sheet, marks: drawn };
 }
 
@@ -104,16 +104,22 @@ export const writePlan =
     const room = roomOf(project, setup);
     const kept = new Map([...(room?.sheet.marks ?? []), ...(setup.plan?.marks ?? [])].map((mark) => [mark.id, mark]));
     const before = new Map(shown.marks.map((mark) => [mark.id, mark]));
-    // A 180° line between two actors is where they are: what it was drawn as stays.
+    // A 180° line or an arrow between items is where they are: what it was drawn as stays.
     const store = (mark: Mark): Mark => {
       const old = kept.get(mark.id);
       const was = before.get(mark.id);
       if (!old || !was || old === was) return mark;
+      if (mark.kind !== "shape" || old.kind !== "shape") return mark === was ? old : mark;
+      if (mark.shape === "move") {
+        // An arrow whose item was taken off the plan stays where it was last.
+        const [had, has] = [tiedItems(shown.marks, mark), tiedItems(next.marks, mark)];
+        if ((had.from && !has.from) || (had.to && !has.to)) return withTies(mark, { ...(has.from ? { from: mark.plan!.ties!.from } : {}), ...(has.to ? { to: mark.plan!.ties!.to } : {}) });
+        return JSON.stringify(mark) === JSON.stringify(was) ? old : mark;
+      }
       if (mark === was) return old;
-      if (mark.kind !== "shape" || old.kind !== "shape") return mark;
       const { x, y, widthPt, heightPt, rotation } = old;
-      const next = { ...mark, x, y, widthPt, heightPt, rotation };
-      return JSON.stringify(next) === JSON.stringify(old) ? old : next;
+      const placed = { ...mark, x, y, widthPt, heightPt, rotation };
+      return JSON.stringify(placed) === JSON.stringify(old) ? old : placed;
     };
     const marks = next.marks.map(store);
     if (!room) return updateSetup(setupId, (one) => ({ ...one, plan: { ...next, marks } }))(project);
@@ -182,7 +188,9 @@ export const leaveRoom =
     const room = setup && roomOf(project, setup);
     if (!room) return project;
     const shared = room.sheet.marks.filter((mark) => !setup.hidden?.includes(mark.id));
-    const marks = [...copyMarks(shared), ...(setup.plan?.marks ?? []).map(withoutFrom)];
+    const copies = copyMarks(shared);
+    const ids = new Map(shared.map((mark, i) => [mark.id, copies[i]!.id]));
+    const marks = [...copies, ...retied((setup.plan?.marks ?? []).map(withoutFrom), (id) => ids.get(id) ?? id)];
     return updateSetup(setupId, ({ hidden: _hidden, roomId: _room, ...one }) => ({ ...one, plan: { ...structuredClone(room.sheet), marks } }))(project);
   };
 
@@ -196,7 +204,7 @@ export const copyRoom =
     const marks = copyMarks(room.sheet.marks);
     const ids = new Map(room.sheet.marks.map((mark, i) => [mark.id, marks[i]!.id]));
     const copy: Room = { id: newRoomId, name: freeName(project, `${room.name} copy`), sheet: { ...structuredClone(room.sheet), marks } };
-    const own = (setup.plan?.marks ?? []).map((mark) => {
+    const own = retied(setup.plan?.marks ?? [], (id) => ids.get(id) ?? id).map((mark) => {
       const from = mark.from && ids.get(mark.from);
       return from ? { ...mark, from } : withoutFrom(mark);
     });

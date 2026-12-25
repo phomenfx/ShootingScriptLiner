@@ -1,17 +1,17 @@
 /*
- * What goes on a floor plan: cameras, actors, lights, furniture, walls, doors,
- * windows, moves, 180° lines and north arrows. Each is a shape mark with a box,
- * so moving, aligning, stacking and copying work as for any shape. `planParts`
- * says how one is drawn, in page points, for the page and for exports alike.
+ * What goes on a floor plan: cameras, actors, lights, furniture, stands,
+ * walls, doors, windows, moves, 180° lines and north arrows. Each is a shape mark with a box,
+ * so moving, aligning, stacking and copying work as for any shape. How one is
+ * drawn is in planDrawing.ts.
  */
-import type { Mark, PlanInfo, PlanScale, ShapeMark, Sheet } from "../model/types";
+import type { Mark, PlanInfo, PlanScale, ShapeMark, Sheet, Stop } from "../model/types";
 import type { Point } from "./geometry";
 import { newId } from "./ids";
-import { hasFront, lightLook } from "./planLights";
+import { hasFront, lightLook, lightText } from "./planLights";
 import { sizeFactor } from "./planSizes";
-import { rotateAround, shapeCenter, toLocal } from "./shapeGeometry";
+import { hitsShape, rotateAround, shapeCenter, toLocal } from "./shapeGeometry";
 
-export const PLAN_KINDS = ["camera", "actor", "light", "move", "axis", "wall", "door", "window", "furniture", "north"] as const;
+export const PLAN_KINDS = ["camera", "actor", "light", "move", "axis", "wall", "door", "window", "furniture", "stand", "north"] as const;
 export type PlanKind = (typeof PLAN_KINDS)[number];
 
 /** What the plan toolbar offers: every item, and rooms, which come in as walls. */
@@ -29,6 +29,7 @@ export const PLAN_NAMES: Record<PlanKind, string> = {
   door: "Door",
   window: "Window",
   furniture: "Furniture",
+  stand: "Stand",
   north: "North arrow",
 };
 
@@ -57,6 +58,7 @@ const LOOKS: Record<PlanKind, Look> = {
   door: { widthPt: 54, heightPt: 8, color: "#666666" },
   window: { widthPt: 100, heightPt: 8, color: "#3D7EA6" },
   furniture: { widthPt: 96, heightPt: 60, color: "#777777" },
+  stand: { widthPt: 24, heightPt: 24, color: "#444444" },
   north: { widthPt: 22, heightPt: 34, color: "#333333" },
 };
 
@@ -178,10 +180,11 @@ function acrossPage(a: Point, b: Point, page: Pick<Sheet, "widthPt" | "heightPt"
   return [{ x: a.x + d.x * from, y: a.y + d.y * from }, { x: a.x + d.x * to, y: a.y + d.y * to }];
 }
 
-/** The marks with each 180° line where its two actors are, right across the page. */
-export function followActors(marks: Mark[], page: Pick<Sheet, "widthPt" | "heightPt">): Mark[] {
-  if (!marks.some((mark) => mark.kind === "shape" && mark.shape === "axis")) return marks;
+/** The marks with each 180° line where its two actors are, right across the page, and each arrow at the items it is tied to. */
+export function followItems(marks: Mark[], page: Pick<Sheet, "widthPt" | "heightPt">): Mark[] {
+  if (!marks.some((mark) => mark.kind === "shape" && (mark.shape === "axis" || mark.plan?.ties))) return marks;
   return marks.map((mark) => {
+    if (mark.kind === "shape" && mark.plan?.ties) return betweenItems(marks, mark);
     const actors = mark.kind === "shape" ? lineActors(marks, mark) : null;
     return actors ? withEnds(mark as ShapeMark, ...acrossPage(shapeCenter(actors[0]), shapeCenter(actors[1]), page)) : mark;
   });
@@ -209,10 +212,10 @@ export type PlanHandle = { kind: "end"; index: 0 | 1 } | { kind: "cone"; side: -
 export const MAX_CONE_DEGREES = 170;
 export const coneOf = (shape: ShapeMark) => (shape.shape === "camera" || (shape.shape === "light" && !shape.plan?.beam) ? shape.plan?.cone : undefined);
 /** Whether turning a light shows. */
-export const lightTurns = (shape: ShapeMark): boolean => shape.shape === "light" && (!!coneOf(shape) || !shape.plan?.beam || hasFront(lightLook(shape.plan.light, false)));
+export const lightTurns = (shape: ShapeMark): boolean => shape.shape === "light" && (!!coneOf(shape) || !shape.plan?.beam || hasFront(lightLook(lightText(shape.plan), false, shape.plan.modifier)));
 const DEFAULT_RADIUS_PT = 80;
 export const radiusOf = (shape: ShapeMark): number | undefined => (shape.shape === "light" && shape.plan?.beam === "circle" ? (shape.plan.radius ?? DEFAULT_RADIUS_PT) : undefined);
-const halfFar = ({ angle, length, base }: NonNullable<PlanInfo["cone"]>) => base / 2 + Math.tan((Math.min(angle, MAX_CONE_DEGREES) * Math.PI) / 360) * length;
+export const halfFar = ({ angle, length, base }: NonNullable<PlanInfo["cone"]>) => base / 2 + Math.tan((Math.min(angle, MAX_CONE_DEGREES) * Math.PI) / 360) * length;
 
 export function planHandles(shape: ShapeMark, turnGapPt: number): { handle: PlanHandle; at: Point }[] {
   if (isTwoEnded(shape.shape)) return endsOf(shape).map((at, i) => ({ handle: { kind: "end", index: i as 0 | 1 }, at }));
@@ -228,7 +231,7 @@ export function planHandles(shape: ShapeMark, turnGapPt: number): { handle: Plan
     for (const side of [1, -1] as const) out.push({ handle: { kind: "base", side }, at: place(side * (cone.base / 2 + turnGapPt / 2), front) });
   }
   if (radius) out.push({ handle: { kind: "radius" }, at: place(0, radius) }); // below: the action bar opens to the right
-  if (shape.shape === "camera" || shape.shape === "north" || cone || (shape.plan?.beam && lightTurns(shape))) out.push({ handle: { kind: "turn" }, at: place(0, front - turnGapPt) });
+  if (shape.shape === "camera" || shape.shape === "actor" || shape.shape === "north" || cone || (shape.plan?.beam && lightTurns(shape))) out.push({ handle: { kind: "turn" }, at: place(0, front - turnGapPt) });
   return out;
 }
 
@@ -250,179 +253,100 @@ export function dragPlanHandle(shape: ShapeMark, handle: PlanHandle, page: Point
   return { ...shape, plan: { ...shape.plan, cone: { ...cone, length, angle: Math.max(1, Math.min(MAX_CONE_DEGREES, angle)) } } };
 }
 
-/** Which of an actor's further positions is at a point, or -1. */
+/* ---------- positions ---------- */
+
+/** What can go from one position to the next: people, but also a camera on a dolly, a light that is moved, a rolling chair. */
+export const canMoveOn = (kind: string): boolean => ["camera", "actor", "light", "furniture"].includes(kind);
+
+/** The item at each of its positions: as it is, then where it goes next. One that isn't turned itself faces as the one before. */
+export function positionsOf(shape: ShapeMark): ShapeMark[] {
+  let rotation = shape.rotation;
+  const later = ((canMoveOn(shape.shape) && shape.plan?.stops) || []).map((stop) => {
+    rotation = stop.rotation ?? rotation;
+    return { ...shape, x: stop.x - shape.widthPt / 2, y: stop.y - shape.heightPt / 2, rotation };
+  });
+  return [shape, ...later];
+}
+
+/** Which of an item's further positions is at a point, or -1. */
 export const stopAt = (shape: ShapeMark, p: Point, marginPt: number): number =>
-  shape.shape === "actor" ? (shape.plan?.stops ?? []).findIndex((stop) => Math.hypot(stop.x - p.x, stop.y - p.y) <= shape.widthPt / 2 + marginPt) : -1;
+  positionsOf(shape)
+    .slice(1)
+    .findIndex((one) => hitsShape(one, p, marginPt));
 
-/** The actor with one more position, a little further on and inside the page. */
-export function withNextStop(shape: ShapeMark, page: Pick<Sheet, "widthPt" | "heightPt">): ShapeMark {
+const withStops = (shape: ShapeMark, stops: Stop[]): ShapeMark => {
+  const { stops: _before, ...plan } = shape.plan ?? {};
+  return { ...shape, plan: stops.length > 0 ? { ...plan, stops } : plan };
+};
+
+/** The item with one more position, right after the one numbered `after` (0 is where it starts). */
+export function withPosition(shape: ShapeMark, after: number, at: Point): ShapeMark {
   const stops = shape.plan?.stops ?? [];
-  const last = stops[stops.length - 1] ?? shapeCenter(shape);
-  const r = shape.widthPt / 2;
-  const next = { x: last.x + 70, y: last.y + 40 };
-  if (next.x > page.widthPt - r) next.x = last.x - 70;
-  if (next.y > page.heightPt - r) next.y = last.y - 40;
-  return { ...shape, plan: { ...shape.plan, stops: [...stops, next] } };
+  return withStops(shape, [...stops.slice(0, after), { x: at.x, y: at.y }, ...stops.slice(after)]);
 }
 
-export function withoutLastStop(shape: ShapeMark): ShapeMark {
-  const { stops = [], ...plan } = shape.plan ?? {};
-  return { ...shape, plan: stops.length > 1 ? { ...plan, stops: stops.slice(0, -1) } : plan };
+export const withoutStop = (shape: ShapeMark, index: number): ShapeMark => withStops(shape, (shape.plan?.stops ?? []).filter((_, i) => i !== index));
+
+export const withStop = (shape: ShapeMark, index: number, patch: Partial<Stop>): ShapeMark =>
+  withStops(shape, (shape.plan?.stops ?? []).map((stop, i) => (i === index ? { ...stop, ...patch } : stop)));
+
+/** Where the handle that turns an item at one of its positions is, or null when turning it wouldn't show. */
+export const turnSpot = (at: ShapeMark, gapPt: number): Point | null =>
+  at.shape === "camera" || at.shape === "actor" || at.shape === "furniture" || lightTurns(at) ? rotateAround(shapeCenter(at), { x: 0, y: -at.heightPt / 2 - gapPt }, at.rotation) : null;
+
+/** Which way a new camera, light or actor faces: the nearest actor, or else into the room. */
+export function facing(marks: Mark[], at: Point): number {
+  const shapes = marks.filter((mark): mark is ShapeMark => mark.kind === "shape");
+  const away = (p: Point) => Math.hypot(p.x - at.x, p.y - at.y);
+  const people = shapes.filter((shape) => shape.shape === "actor").map(shapeCenter).sort((a, b) => away(a) - away(b));
+  const walls = shapes.filter((shape) => shape.shape === "wall").flatMap(endsOf);
+  const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+  const to = people[0] ?? (walls.length > 0 ? { x: middle(walls.map((p) => p.x)), y: middle(walls.map((p) => p.y)) } : null);
+  return !to || away(to) < 1 ? 0 : ((Math.atan2(to.y - at.y, to.x - at.x) * 180) / Math.PI + 450) % 360;
 }
 
-/* ---------- drawing ---------- */
+/* ---------- arrows between items ---------- */
 
-export type PlanPart =
-  | { points: Point[]; closed?: boolean; fill?: string; opacity?: number; stroke?: string; widthPt?: number; dash?: number[] }
-  /** Text centered on a point. */
-  | { text: string; at: Point; sizePt: number; bold?: boolean; color: string };
+/** What the ends of a movement arrow can be tied to. */
+export const canTie = (shape: ShapeMark): boolean => ["camera", "actor", "light"].includes(shape.shape);
 
-const PAPER = "#FFFFFF";
-const OVER_LINE = "#E08A00";
-const ring = (c: Point, r: number, steps = 40): Point[] => Array.from({ length: steps }, (_, i) => ({ x: c.x + Math.cos((i / steps) * Math.PI * 2) * r, y: c.y + Math.sin((i / steps) * Math.PI * 2) * r }));
-
-/** A dashed arrow from one point to another, stopping short of both by some points. */
-function arrow(a: Point, b: Point, color: string, from: number, to: number): PlanPart[] {
-  const d = Math.hypot(b.x - a.x, b.y - a.y);
-  if (d <= from + to) return [];
-  const u = { x: (b.x - a.x) / d, y: (b.y - a.y) / d };
-  const head = Math.min(10, d - from - to);
-  const tip = { x: b.x - u.x * to, y: b.y - u.y * to };
-  const neck = { x: tip.x - u.x * head, y: tip.y - u.y * head };
-  const wing = head * 0.45;
-  return [
-    { points: [{ x: a.x + u.x * from, y: a.y + u.y * from }, neck], stroke: color, widthPt: 2, dash: [6, 4] },
-    { points: [tip, { x: neck.x - u.y * wing, y: neck.y + u.x * wing }, { x: neck.x + u.y * wing, y: neck.y - u.x * wing }], closed: true, fill: color },
-  ];
+/** The items an arrow runs from and to, as far as they are on the plan. A setup's own version stands in for the room's. */
+export function tiedItems(marks: Mark[], arrow: Mark): { from?: ShapeMark; to?: ShapeMark } {
+  const ties = arrow.kind === "shape" && arrow.shape === "move" ? arrow.plan?.ties : undefined;
+  if (!ties) return {};
+  const find = (id: string | undefined) => (id ? marks.find((mark): mark is ShapeMark => mark.kind === "shape" && (mark.id === id || mark.from === id)) : undefined);
+  const [from, to] = [find(ties.from), find(ties.to)];
+  return { ...(from ? { from } : {}), ...(to ? { to } : {}) };
 }
 
-/** A light bulb, 20 units tall. It has no front, so it is always upright. */
-function bulb(c: Point, unit: number, color: string): PlanPart[] {
-  const at = (x: number, y: number) => ({ x: c.x + x * unit, y: c.y + y * unit });
-  // The glass, from its lower left over the top to its lower right, then down to the socket.
-  const glass = Array.from({ length: 25 }, (_, i) => ((130 + (i / 24) * 280) * Math.PI) / 180).map((a) => at(Math.cos(a) * 6.5, -3.5 + Math.sin(a) * 6.5));
-  return [
-    { points: [...glass, at(3, 3.5), at(3, 6.5), at(-3, 6.5), at(-3, 3.5)], closed: true, fill: PAPER, stroke: color, widthPt: 2.25 },
-    { points: [at(-3, 3.5), at(3, 3.5)], stroke: color, widthPt: 1.5 },
-    { points: [at(-1.8, 9.5), at(1.8, 9.5)], stroke: color, widthPt: 2.25 },
-  ];
+export function withTies(arrow: ShapeMark, ties: NonNullable<PlanInfo["ties"]>): ShapeMark {
+  const { ties: _before, ...plan } = arrow.plan ?? {};
+  return { ...arrow, plan: ties.from || ties.to ? { ...plan, ties } : plan };
 }
 
-/** The sun: a disk with rays around it. */
-function sun(c: Point, r: number, color: string): PlanPart[] {
-  const rays = Array.from({ length: 8 }, (_, i) => (i / 8) * Math.PI * 2).map((a) => [0.7, 1].map((k) => ({ x: c.x + Math.cos(a) * r * k, y: c.y + Math.sin(a) * r * k })));
-  return [{ points: ring(c, r * 0.48), closed: true, fill: PAPER, stroke: color, widthPt: 2.25 }, ...rays.map((points) => ({ points, stroke: color, widthPt: 2 }))];
-}
+/** How far an actor's shoulders go to each side, in halves of their width. */
+export const ACTOR_REACH = 1.5;
 
-/**
- * A light seen from above, with its front at the top: `at` places a point given
- * in halves of its width and depth. Flat ones stand on a pole behind them.
- */
-function lightParts(shape: ShapeMark, at: (x: number, y: number) => Point, color: string): PlanPart[] {
-  const c = shapeCenter(shape);
-  const half = shape.heightPt / 2;
-  const board = (...points: [number, number][]) => ({ points: points.map(([x, y]) => at(x, y)), closed: true, stroke: color });
-  const flat = (x: number, y1: number, y2: number) => board([-x, y1], [x, y1], [x, y2], [-x, y2]);
-  const pole = (from: number): PlanPart[] => [
-    { points: [at(0, from), at(0, 0.55)], stroke: color, widthPt: 1.5 },
-    { points: ring(at(0, 0.55), half * 0.2, 16), closed: true, fill: color },
-  ];
-  const look = lightLook(shape.plan?.light, !shape.plan?.beam);
-  switch (look) {
-    case "bulb":
-      return bulb(c, half / 10, color);
-    case "sun":
-      return sun(c, half, color);
-    case "panel":
-      return [...pole(-0.3), { ...flat(1.1, -1, -0.3), fill: PAPER, widthPt: 2 }, ...[-0.55, 0, 0.55].map((x) => ({ points: [at(x, -1), at(x, -0.3)], stroke: color, widthPt: 1 }))];
-    case "tube":
-      return [{ ...flat(1.35, -1, -0.62), fill: PAPER, widthPt: 1.5 }, ...[-1, 1].map((side) => ({ ...board([side * 1.35, -1], [side * 1.1, -1], [side * 1.1, -0.62], [side * 1.35, -0.62]), fill: color, widthPt: 1.5 }))];
-    case "bounce":
-      return [...pole(-0.1), { ...board([-1.1, -1], [0, -0.45], [1.1, -1], [1.1, -0.65], [0, -0.1], [-1.1, -0.65]), fill: PAPER, widthPt: 1.5 }];
-    case "flag":
-      return [...pole(-0.65), { ...flat(1.1, -1, -0.65), fill: color, widthPt: 1 }];
-    default:
-      return [{ ...board([-1, -1], [1, -1], [0.5, 0.1], [0.5, 1], [-0.5, 1], [-0.5, 0.1]), fill: PAPER, widthPt: 2.5 }];
-  }
-}
-
-/** How an item is drawn, back to front. `caption` goes under a camera; `over` marks one that crosses a 180° line. */
-export function planParts(shape: ShapeMark, color: string, { caption, over }: { caption?: string; over?: boolean } = {}): PlanPart[] {
-  const c = shapeCenter(shape);
+/** How far an item reaches from its middle toward a point. */
+export function reachToward(shape: ShapeMark, p: Point): number {
   const [w, h] = [shape.widthPt / 2, shape.heightPt / 2];
-  const at = (x: number, y: number) => rotateAround(c, { x, y }, shape.rotation);
-  const box = (x1: number, y1: number, x2: number, y2: number) => [at(x1, y1), at(x2, y1), at(x2, y2), at(x1, y2)];
-  const plan = shape.plan ?? {};
-  const cone = coneOf(shape);
-  const parts: PlanPart[] = [];
-  if (cone) {
-    // Each side from where the cone starts to its far end. The ends stay open.
-    const [left, right] = ([-1, 1] as const).map((side) => [at((side * cone.base) / 2, -h), at(side * halfFar(cone), -h - cone.length)]);
-    if (!plan.noFill) parts.push({ points: [...left!, ...[...right!].reverse()], closed: true, fill: color, opacity: 0.16 });
-    if (plan.sides) for (const points of [left!, right!]) parts.push({ points, stroke: color, widthPt: 1.5 });
-  }
-  const under = (text: string | undefined, ink = color) => {
-    if (text) parts.push({ text, at: { x: c.x, y: c.y + Math.max(w, h) + 10 }, sizePt: 11, bold: true, color: ink });
-  };
-  switch (shape.shape as PlanKind) {
-    case "camera":
-      parts.push({ points: [at(-w * 0.45, -h * 0.35), at(-w * 0.9, -h), at(w * 0.9, -h), at(w * 0.45, -h * 0.35)], closed: true, fill: color });
-      parts.push({ points: box(-w, -h * 0.35, w, h), closed: true, fill: color });
-      if (over) parts.push({ points: ring(c, Math.max(w, h) + 6), closed: true, stroke: OVER_LINE, widthPt: 3 });
-      if (plan.label) parts.push({ text: plan.label.slice(0, 2), at: at(0, h * 0.32), sizePt: 11, bold: true, color: PAPER });
-      under([caption, over ? "over the line" : ""].filter(Boolean).join(" · "), over ? "#A86400" : color);
-      break;
-    case "actor": {
-      const label = plan.label?.trim() ?? "";
-      const short = label.length > 2 ? label.slice(0, 1).toUpperCase() : label;
-      const spots = [c, ...(plan.stops ?? [])];
-      spots.slice(1).forEach((spot, i) => parts.push(...arrow(spots[i]!, spot, color, w + 2, w + 3)));
-      [...spots.entries()].reverse().forEach(([i, spot]) => {
-        parts.push({ points: ring(spot, w), closed: true, fill: PAPER, stroke: color, widthPt: 2, ...(i > 0 ? { dash: [4, 3] } : {}) });
-        parts.push({ text: `${short}${spots.length > 1 ? i + 1 : ""}`, at: spot, sizePt: spots.length > 1 && short.length > 1 ? 11 : 13, bold: true, color });
-      });
-      if (label.length > 2) under(label);
-      break;
-    }
-    case "light": {
-      const radius = radiusOf(shape);
-      if (radius && !plan.noFill) parts.push({ points: ring(c, radius, 72), closed: true, fill: color, opacity: 0.16 });
-      if (radius && plan.sides) parts.push({ points: ring(c, radius, 72), closed: true, stroke: color, widthPt: 1.5 });
-      parts.push(...lightParts(shape, (x, y) => at(x * w, y * h), color));
-      under([plan.label, plan.light].filter(Boolean).join(" · "), "#6B5600");
-      break;
-    }
-    case "furniture": {
-      const outline = plan.round ? ring({ x: 0, y: 0 }, 1, 60).map((p) => at(p.x * w, p.y * h)) : box(-w, -h, w, h);
-      parts.push({ points: outline, closed: true, fill: PAPER }, { points: outline, closed: true, fill: color, opacity: 0.12 }, { points: outline, closed: true, stroke: color, widthPt: 1.5 });
-      if (plan.label) parts.push({ text: plan.label, at: c, sizePt: 11, color: "#444444" });
-      break;
-    }
-    case "wall":
-      // Half its thickness past each end, so walls that meet at a corner fill it.
-      parts.push({ points: box(-w - h, -h, w + h, h), closed: true, fill: color });
-      break;
-    case "window":
-      parts.push({ points: box(-w, -h, w, h), closed: true, fill: PAPER, stroke: color, widthPt: 1.25 }, { points: [at(-w, 0), at(w, 0)], stroke: color, widthPt: 1.25 });
-      break;
-    case "door": {
-      const way = plan.flip ? 1 : -1;
-      const swing = Array.from({ length: 17 }, (_, i) => ((i / 16) * Math.PI) / 2).map((a) => at(-w + Math.cos(a) * w * 2, way * Math.sin(a) * w * 2));
-      parts.push({ points: box(-w, -h - 1, w, h + 1), closed: true, fill: PAPER });
-      parts.push({ points: swing, stroke: color, widthPt: 1, dash: [3, 3] }, { points: [at(-w, 0), swing[swing.length - 1]!], stroke: color, widthPt: 2.5 });
-      break;
-    }
-    case "move":
-      parts.push(...arrow(at(-w, 0), at(w, 0), color, 0, 0));
-      break;
-    case "axis":
-      parts.push({ points: [at(-w, 0), at(w, 0)], stroke: color, widthPt: 1.5, dash: [10, 4, 2, 4] });
-      break;
-    case "north":
-      parts.push({ points: [at(0, -h), at(w, h), at(0, h * 0.55), at(-w, h)], closed: true, fill: color }, { text: "N", at: at(0, h + 9), sizePt: 13, bold: true, color });
-      break;
-  }
-  return parts;
+  if (shape.shape === "actor") return w * ACTOR_REACH;
+  const to = toLocal(shapeCenter(shape), p, shape.rotation);
+  return Math.hypot(to.x, to.y) * Math.min(w / Math.max(Math.abs(to.x), 1e-6), h / Math.max(Math.abs(to.y), 1e-6));
+}
+
+/** An arrow drawn between the items it is tied to. It leaves from the last place the first one goes. */
+function betweenItems(marks: Mark[], arrow: ShapeMark): ShapeMark {
+  const { from, to } = tiedItems(marks, arrow);
+  if (!from && !to) return arrow;
+  const start = from && positionsOf(from).at(-1)!;
+  const ends = endsOf(arrow);
+  const [p, q] = [start ? shapeCenter(start) : ends[0], to ? shapeCenter(to) : ends[1]];
+  const d = Math.hypot(q.x - p.x, q.y - p.y);
+  const [off, short] = [start ? reachToward(start, q) + 3 : 0, to ? reachToward(to, p) + 4 : 0];
+  if (d <= off + short + 1) return d < 1 ? arrow : withEnds(arrow, p, q);
+  const u = { x: (q.x - p.x) / d, y: (q.y - p.y) / d };
+  return withEnds(arrow, { x: p.x + u.x * off, y: p.y + u.y * off }, { x: q.x - u.x * short, y: q.y - u.y * short });
 }
 
 /** The side of a 180° line to stay on, as an area reaching across the page. */

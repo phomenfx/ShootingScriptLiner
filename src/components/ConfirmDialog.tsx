@@ -4,7 +4,8 @@ import { useSessionStore } from "../stores/sessionStore";
 
 /**
  * Asks before something that cannot be taken back. The button names the
- * action. Escape, a click outside, or Cancel all decline.
+ * action. Escape, a click outside, or Cancel all decline. With a second
+ * answer, closing the question leaves things as they are.
  */
 export function ConfirmDialog() {
   const request = useSessionStore((s) => s.confirm);
@@ -28,8 +29,20 @@ export function ConfirmDialog() {
             </label>
           )}
           <div className="dialog-buttons">
+            {request?.other && (
+              <button
+                type="button"
+                className="dialog-btn dialog-btn-other"
+                onClick={() => {
+                  request.other?.onPick();
+                  setConfirm(null);
+                }}
+              >
+                {request.other.label}
+              </button>
+            )}
             <button type="button" className="dialog-btn" onClick={() => setConfirm(null)}>
-              Cancel
+              {request?.other ? "Not now" : "Cancel"}
             </button>
             <button
               type="button"

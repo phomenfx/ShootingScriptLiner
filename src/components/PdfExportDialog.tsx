@@ -8,7 +8,7 @@ import { choiceEntries } from "../model/registry";
 import { markPrints, pagesToKeep, type AddedPages, type PdfExportOptions } from "../model/pdfOptions";
 import { hasSheets, SHEET_KINDS } from "../model/sheetPdf";
 import { usePrefsStore } from "../stores/prefsStore";
-import { useProjectStore } from "../stores/projectStore";
+import { useProjectWhile } from "../stores/drawing";
 import { useSessionStore } from "../stores/sessionStore";
 import { SheetChoices } from "./SheetPdfDialog";
 
@@ -19,7 +19,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export function PdfExportDialog() {
   const open = useSessionStore((s) => s.pdfExportOpen);
   const setOpen = useSessionStore((s) => s.setPdfExportOpen);
-  const project = useProjectStore((s) => s.project);
+  const project = useProjectWhile(open);
   usePrefsStore((s) => s.linedPdf);
   useSessionStore((s) => s.exportChoices);
   const options = commands.linedPdfOptions();

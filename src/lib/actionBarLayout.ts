@@ -2,7 +2,7 @@ import { coarsePointer } from "./touch";
 
 export type Bounds = { left: number; top: number; right: number; bottom: number };
 
-/** Room the bar needs, including its move handle. */
+/** Room the bar needs until it was measured, including its move handle. */
 // Touch screens use bigger buttons, so the bar is wider and taller there.
 const ACTION_BAR_WIDTH = coarsePointer() ? 345 : 250;
 const ACTION_BAR_HEIGHT = coarsePointer() ? 46 : 32;

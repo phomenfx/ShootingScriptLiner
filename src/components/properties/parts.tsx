@@ -1,8 +1,10 @@
 /** Building blocks shared by every Properties form. */
 import { fromPoints, lengthStep, toPoints } from "../../lib/units";
-import { ChevronDown, ChevronRight, Lock, LockOpen } from "lucide-react";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, ChevronUp, Lock, LockOpen } from "lucide-react";
+import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { usePrefsStore } from "../../stores/prefsStore";
+import { breakUndoGroup } from "../../stores/projectStore";
+import { ColorInput } from "../ColorInput";
 import { SuggestInput } from "./ListFields";
 
 const ICON = { size: 13, strokeWidth: 1.75 } as const;
@@ -103,17 +105,19 @@ type TextInputProps = {
   placeholder?: string;
   suggestions?: string[];
   multiline?: boolean;
+  /** Starts one line tall and grows with what is typed. */
+  grows?: boolean;
   type?: "text" | "date";
   onChange: (value: string) => void;
   onBlur?: (value: string) => void;
 };
 
-export function TextInput({ value, label, placeholder, suggestions, multiline, type = "text", onChange, onBlur }: TextInputProps) {
-  if (multiline) {
+export function TextInput({ value, label, placeholder, suggestions, multiline, grows, type = "text", onChange, onBlur }: TextInputProps) {
+  if (multiline || grows) {
     return (
       <textarea
-        className="pf-input"
-        rows={3}
+        className={grows ? "pf-input pf-grows" : "pf-input"}
+        rows={grows ? 1 : 3}
         aria-label={label}
         value={value}
         placeholder={placeholder}
@@ -179,35 +183,131 @@ type NumberInputProps = {
   /** `undefined` when the field is cleared, where the field allows that. */
   onChange: (value: number | undefined) => void;
   allowEmpty?: boolean;
+  /** For degrees: going past a full turn starts over. */
+  wraps?: boolean;
+  /** Written inside the box, before the number. Dragging it sideways changes the number. */
+  name?: string;
+  title?: string;
 };
 
-/** A number with its unit inside the field. Typing is free; the value is applied when it is valid. */
-export function NumberInput(props: NumberInputProps) {
-  // "len": a length stored in points, shown in the chosen unit.
-  const lengthUnit = usePrefsStore((s) => s.lengthUnit);
-  if (props.unit !== "len") return <PlainNumberInput {...props} />;
-  const u = lengthUnit;
+/** The same field in the unit it is shown in. "len" is a length stored in points, shown in the chosen unit. */
+function useShownUnit<P extends NumberInputProps>(props: P): P {
+  const u = usePrefsStore((s) => s.lengthUnit);
+  if (props.unit !== "len") return props;
   const { value, min, max, step = 1, onChange } = props;
+  return {
+    ...props,
+    unit: u,
+    value: value === undefined ? undefined : fromPoints(value, u),
+    min: fromPoints(min, u),
+    max: max === undefined ? undefined : fromPoints(max, u),
+    step: lengthStep(step, u),
+    onChange: (v) => onChange(v === undefined ? undefined : toPoints(v, u)),
+  };
+}
+
+/** Steps a number up or down from where it is now, however fast the steps come. */
+function useSteps({ value, min, max, step = 1, wraps, disabled, onChange }: NumberInputProps): (by: number) => void {
+  const now = useRef(value ?? min);
+  now.current = value ?? min;
+  return (by) => {
+    if (disabled) return;
+    const next = Math.round((now.current + by * step) * 1000) / 1000;
+    now.current = wraps ? ((next % 360) + 360) % 360 : Math.max(min, Math.min(max ?? Infinity, next));
+    if (now.current !== value) onChange(now.current);
+  };
+}
+
+/** Dragging a label sideways steps its number, three pixels to a step. */
+function dragSteps(e: PointerEvent<HTMLElement>, step: (by: number) => void) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  breakUndoGroup();
+  const label = e.currentTarget;
+  const from = e.clientX;
+  let done = 0;
+  label.setPointerCapture(e.pointerId);
+  const move = (ev: globalThis.PointerEvent) => {
+    const steps = Math.trunc((ev.clientX - from) / 3);
+    if (steps !== done) step(steps - done);
+    done = steps;
+  };
+  label.addEventListener("pointermove", move);
+  label.addEventListener("lostpointercapture", () => label.removeEventListener("pointermove", move), { once: true });
+}
+
+/** An arrow of a number box. Holding it keeps going. */
+function StepButton({ label, up, onStep }: { label: string; up?: boolean; onStep: (by: number) => void }) {
+  const latest = useRef(onStep);
+  latest.current = onStep;
+  const timer = useRef(0);
+  const stop = () => window.clearTimeout(timer.current);
+  useEffect(() => stop, []);
+  const by = up ? 1 : -1;
+  const Icon = up ? ChevronUp : ChevronDown;
   return (
-    <PlainNumberInput
-      {...props}
-      unit={u}
-      value={value === undefined ? undefined : fromPoints(value, u)}
-      min={fromPoints(min, u)}
-      max={max === undefined ? undefined : fromPoints(max, u)}
-      step={lengthStep(step, u)}
-      onChange={(v) => onChange(v === undefined ? undefined : toPoints(v, u))}
-    />
+    <button
+      type="button"
+      // The arrow keys do the same in the box, so Tab goes from box to box.
+      tabIndex={-1}
+      aria-label={`${label} ${up ? "up" : "down"}`}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        breakUndoGroup();
+        const k = e.shiftKey ? 10 : 1;
+        latest.current(by * k);
+        const again = () => {
+          latest.current(by * k);
+          timer.current = window.setTimeout(again, 60);
+        };
+        timer.current = window.setTimeout(again, 350);
+      }}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      // From a screen reader or voice control, which send no pointer events.
+      onClick={(e) => e.detail === 0 && latest.current(by)}
+    >
+      <Icon size={9} strokeWidth={2.5} />
+    </button>
   );
 }
 
-function PlainNumberInput({ value, label, min, max, step = 1, unit, disabled, onChange, allowEmpty }: NumberInputProps) {
+/**
+ * A number with its unit and up and down arrows. Typing is free; the value is
+ * applied when it is valid. The arrow keys and scrolling over a picked box step
+ * it too, ten at a time with Shift.
+ */
+export const NumberInput = (props: NumberInputProps) => <NumberBox {...useShownUnit(props)} />;
+
+function NumberBox(props: NumberInputProps) {
+  const { value, label, min, max, step = 1, unit, disabled, onChange, allowEmpty, name, title } = props;
   const [draft, setDraft] = useState(value === undefined ? "" : String(value));
   useEffect(() => setDraft(value === undefined ? "" : String(value)), [value]);
+  const nudge = useSteps(props);
+  const latest = useRef(nudge);
+  latest.current = nudge;
+  const box = useRef<HTMLSpanElement>(null);
+  // React can't keep the panel from scrolling along.
+  useEffect(() => {
+    const el = box.current;
+    const wheel = (e: WheelEvent) => {
+      if (!el!.contains(document.activeElement) || e.ctrlKey || (!e.deltaY && !e.deltaX)) return;
+      e.preventDefault();
+      // With Shift, some systems scroll sideways instead.
+      latest.current(-Math.sign(e.deltaY || e.deltaX) * (e.shiftKey ? 10 : 1));
+    };
+    el?.addEventListener("wheel", wheel, { passive: false });
+    return () => el?.removeEventListener("wheel", wheel);
+  }, []);
   return (
-    <span className="pf-number">
+    <span className="pf-number" ref={box} title={title}>
+      {name && (
+        <span className="pf-drag" title="Drag sideways to change" onPointerDown={(e) => dragSteps(e, nudge)}>
+          {name}
+        </span>
+      )}
       <input
-        className="pf-input"
         type="number"
         aria-label={label}
         value={draft}
@@ -224,10 +324,50 @@ function PlainNumberInput({ value, label, min, max, step = 1, unit, disabled, on
           const n = Number(e.target.value);
           if (Number.isFinite(n) && n >= min && (max === undefined || n <= max)) onChange(n);
         }}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+          e.preventDefault();
+          nudge((e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1));
+        }}
         onBlur={() => setDraft(value === undefined ? "" : String(value))}
       />
       {unit && <span className="pf-unit">{unit}</span>}
+      <span className="pf-steps">
+        <StepButton label={label} up onStep={nudge} />
+        <StepButton label={label} onStep={nudge} />
+      </span>
     </span>
+  );
+}
+
+/**
+ * A size or a position on a row of its own: its name, a slider and the number.
+ * `top` is where the slider ends; the number can go past it. In a narrow panel
+ * the slider goes away and the row is a number box with its name inside.
+ */
+export function SizeRow({ name, hint, top, ...props }: Omit<NumberInputProps, "name" | "title" | "allowEmpty"> & { name: string; hint?: string; top: number }) {
+  const shown = useShownUnit(props);
+  const lengthUnit = usePrefsStore((s) => s.lengthUnit);
+  const nudge = useSteps(shown);
+  const { value = shown.min, min, step, disabled, onChange } = shown;
+  return (
+    <div className="pf-size" title={hint}>
+      <span className="pf-label" onPointerDown={(e) => !(e.currentTarget.parentElement!.querySelector("input[type=range]") as HTMLElement).offsetWidth && dragSteps(e, nudge)}>
+        {name}
+      </span>
+      <input
+        type="range"
+        aria-label={`${props.label} slider`}
+        min={min}
+        max={props.unit === "len" ? fromPoints(top, lengthUnit) : top}
+        step={step}
+        value={value}
+        disabled={disabled}
+        onPointerDown={breakUndoGroup}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      <NumberBox {...shown} />
+    </div>
   );
 }
 
@@ -351,7 +491,7 @@ export function ColorField({
 }) {
   return (
     <div className={`pf-color ${follows ? "is-locked" : ""}`}>
-      <input type="color" aria-label={label} value={color} title={follows ? "Changes the shot's color" : undefined} onChange={(e) => onChange(e.target.value)} />
+      <ColorInput aria-label={label} value={color} title={follows ? "Changes the shot's color" : undefined} onChange={(color) => onChange(color)} />
       <span>{follows ? "Shot" : color.toUpperCase()}</span>
       {follows !== undefined && onFollowChange && (
         <LockButton locked={follows} what="the shot's color" onToggle={() => onFollowChange(!follows)} />

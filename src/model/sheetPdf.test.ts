@@ -4,6 +4,8 @@ import { createFrame } from "./frames";
 import { gearList, readAmount } from "./gearList";
 import type { DrawOp, PrintPage } from "./printLayout";
 import { DEFAULT_SHEET_PDF, drawnPages, frameGrid, gearLayout, setupTableLayout, type SheetPdfOptions } from "./sheetPdf";
+import { newPlanItem } from "../lib/planItems";
+import { blankSheet } from "./rooms";
 import { createSetup } from "./setups";
 import { setupColumns } from "./setupTable";
 import type { Project } from "./types";
@@ -50,6 +52,17 @@ describe("gear list", () => {
     expect(item("Aputure 600")).toMatchObject({ amount: 2, usedIn: ["Window (1A, 1B)", "1C"] });
     expect(item("C-stand")).toMatchObject({ amount: 3, usedIn: ["1C"] });
     expect(item("85mm")).toMatchObject({ usedIn: ["Window (1A, 1B)"] });
+  });
+
+  it("counts the models of the lights on a floor plan", () => {
+    const p = sample();
+    const light = (id: string, light: string, ...models: string[]) => ({ ...newPlanItem("light", 1, { x: 100, y: 100 }, []), id, plan: { light, models } });
+    p.scenes[0]!.setups![0]!.plan = { ...blankSheet(), marks: [light("1", "LED panel", "LiteMat 4"), light("2", "LED panel", "litemat 4"), light("3", "Flag", "4x4 floppy"), light("4", "Lamp", "Aputure 600"), light("5", "Lamp"), light("6", "Sunlight", "Late afternoon")] };
+    const gear = () => gearList(p)[0]!.items.filter((one) => ["Light", "Grip"].includes(one.kind)).map((one) => [one.kind, one.name, one.amount]);
+    // The setup lists two Aputure 600 and shows one of them on its plan.
+    expect(gear()).toEqual([["Light", "Aputure 600", 2], ["Light", "LiteMat 4", 2], ["Grip", "4x4 floppy", 1], ["Grip", "C-stand", 3]]);
+    p.settings.fieldsOff = ["grip"];
+    expect(gear()).toHaveLength(2);
   });
 
   it("leaves out cut shots, fields that are off and scenes not picked", () => {

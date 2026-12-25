@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { guessMapping, importFields, parseTable, planImport, rememberMapping, turnedOffHeaders, type ImportField, type ImportMode } from "../model/shotImport";
 import { rememberingTags } from "../model/suggestions";
 import { usePrefsStore } from "../stores/prefsStore";
+import { useProjectWhile } from "../stores/drawing";
 import { breakUndoGroup, useProjectStore } from "../stores/projectStore";
 import { useSessionStore } from "../stores/sessionStore";
 
@@ -17,7 +18,7 @@ export function ImportDialog() {
   const open = useSessionStore((s) => s.importOpen);
   const setOpen = useSessionStore((s) => s.setImportOpen);
   const pending = useSessionStore((s) => s.importText);
-  const project = useProjectStore((s) => s.project);
+  const project = useProjectWhile(open);
   const { fieldsOff: off, customFields: custom, importMapping: remembered } = project.settings;
   const choices = importFields(off, custom);
   const [text, setText] = useState("");

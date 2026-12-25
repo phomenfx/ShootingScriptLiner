@@ -1,4 +1,5 @@
 /** Settings saved in the project: general, shots, suggestions and the script. */
+import { ColorInput } from "../ColorInput";
 import { FIELD_GROUPS, fieldOn } from "../../model/shotFields";
 import { isCustomId } from "../../model/customFields";
 import { allColumns, TABLE_COLUMNS } from "../../model/shotTable";
@@ -15,7 +16,6 @@ import { CustomColumns } from "./CustomColumns";
 import { formatExcelDate } from "../../lib/dateFormat";
 import { setName, } from "../../model/edits";
 import { setShotIdStyle } from "../../model/numbering";
-import { clearAutosave } from "../../io/autosave";
 import { choiceEntries, } from "../../model/registry";
 import type { Project } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
@@ -26,7 +26,7 @@ import type { SettingsParts } from "./useSettingsParts";
 
 const icon = { size: 15, strokeWidth: 1.75 } as const;
 
-export const generalSection = ({ project, apply, prefs, s, setGeneral, setCaptions }: SettingsParts): Section => ({
+export const generalSection = ({ project, apply, s, setGeneral, setCaptions }: SettingsParts): Section => ({
   id: "general",
   group: "Project",
   title: "General",
@@ -38,10 +38,10 @@ export const generalSection = ({ project, apply, prefs, s, setGeneral, setCaptio
     },
     {
       label: "Default color",
-      hint: "New shots, lines and shapes start with this color (notes use Note color). The color bar above Properties sets it too.",
+      hint: "New shots, lines and shapes start with this color (notes use Note color). The color bar above Properties sets it too, when nothing is selected.",
       control: (
         <span className="set-color">
-          <input type="color" value={s.general.newShotColor} onChange={(e) => setGeneral({ newShotColor: e.target.value })} />
+          <ColorInput value={s.general.newShotColor} onChange={(color) => setGeneral({ newShotColor: color })} />
           {s.general.newShotColor}
         </span>
       ),
@@ -56,49 +56,6 @@ export const generalSection = ({ project, apply, prefs, s, setGeneral, setCaptio
             ?
           </span>
           <span className="set-preview">{formatExcelDate("2012-03-14", s.captions.dateFormat) || "—"}</span>
-        </span>
-      ),
-    },
-    {
-      label: "Autosave",
-      hint: "Keeps unsaved work in this browser and offers it back on the next start. Saving to a file is still how you keep a project.",
-      control: (
-        <span className="set-inline">
-          <label className="set-check">
-            <input type="checkbox" checked={prefs.autosave} onChange={(e) => prefs.setAutosave(e.target.checked)} />
-            Keep unsaved work in this browser
-          </label>
-          <select
-            aria-label="How often"
-            value={prefs.autosaveSeconds}
-            disabled={!prefs.autosave}
-            onChange={(e) => prefs.setAutosaveSeconds(Number(e.target.value))}
-          >
-            <option value={3}>A few seconds after a change</option>
-            <option value={30}>At most every 30 seconds</option>
-            <option value={60}>At most every minute</option>
-            <option value={300}>At most every 5 minutes</option>
-          </select>
-          <button type="button" className="dialog-btn" onClick={clearAutosave}>
-            Discard saved copy
-          </button>
-        </span>
-      ),
-    },
-    {
-      label: "Restore points",
-      hint: "Earlier copies of your work, about every 5 minutes, kept in this browser even after you save. Open one if you need to go back.",
-      control: (
-        <span className="set-inline">
-          <select aria-label="Restore points to keep" value={prefs.restorePoints} onChange={(e) => prefs.setRestorePoints(Number(e.target.value))}>
-            <option value={0}>Keep none</option>
-            <option value={3}>Keep 3</option>
-            <option value={5}>Keep 5</option>
-            <option value={10}>Keep 10</option>
-          </select>
-          <button type="button" className="dialog-btn" onClick={() => useSessionStore.getState().setRestorePointsOpen(true)}>
-            Restore an earlier copy…
-          </button>
         </span>
       ),
     },

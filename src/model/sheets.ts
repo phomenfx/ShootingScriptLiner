@@ -37,6 +37,12 @@ export const PAGE_SIZES = [
   { id: "a3", label: "A3", widthPt: 841.89, heightPt: 1190.55 },
 ] as const;
 
+/** Which of the sizes a page has, if any, and which way it lies. */
+export function pageShape({ widthPt, heightPt }: Pick<Sheet, "widthPt" | "heightPt">) {
+  const [short, long] = [Math.min(widthPt, heightPt), Math.max(widthPt, heightPt)];
+  return { short, long, wide: widthPt > heightPt, size: PAGE_SIZES.find((s) => Math.abs(s.widthPt - short) < 1 && Math.abs(s.heightPt - long) < 1) };
+}
+
 /** The sheet, or undefined when what it belongs to is gone. A setup's shows what it shares with its room too. */
 export function findSheet(project: Project, ref: SheetRef): Sheet | undefined {
   if (!ref) return undefined;

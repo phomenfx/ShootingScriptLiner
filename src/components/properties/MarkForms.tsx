@@ -1,13 +1,10 @@
 import { recolor } from "../../model/recolor";
-import { AlignCenter, AlignLeft, AlignRight, ChevronDown, ChevronUp, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import * as commands from "../../commands";
-import { getFontOptions, loadBundledFonts } from "../../lib/fonts";
-import { shotCaption, shotName } from "../../model/captions";
+import { shotCaption } from "../../model/captions";
 import * as edits from "../../model/edits";
 import { describeLength, lineLength } from "../../model/pageLength";
-import { listScenes } from "../../model/shotList";
-import type { Ending, LineMark, Mark, PatternTune, Project, TextAlign, TextMark, TextStyle } from "../../model/types";
+import type { Ending, LineMark, Mark, PatternTune, Project, TextMark } from "../../model/types";
 import { patternFields, tuneLabel, type TuneField } from "../../lib/strokeGeometry";
 import { segmentLook, editSegmentTune, editStrokeTune, setSegmentPattern, setSegmentWidth, tunePercent } from "../../model/segments";
 import { isFrameSheet } from "../../model/sheets";
@@ -15,11 +12,10 @@ import { applyDrawing, useSheetRef } from "../../stores/drawing";
 import { breakUndoGroup } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { EndingPicker, FillToggle } from "./EndingPicker";
-import { OutlineFields } from "./OutlineFields";
+import { LookRow, OutlineRow, ShotRow, Thickness } from "./drawnParts";
 import { PatternPicker } from "./PatternPicker";
-import { ColorField, Field, Footer, FooterButton, Group, Lockable, NumberInput, Segmented, Select, TextInput, Toggles } from "./parts";
-
-/* Endings the script can draw today. The newer ones join with the next step. */
+import { LinkedOrCustom, TextStyleFields } from "./textParts";
+import { ColorField, Field, Footer, FooterButton, Group, NumberInput, Segmented, SizeRow } from "./parts";
 
 const apply = applyDrawing;
 function step(edit: edits.Edit) {
@@ -33,27 +29,12 @@ function tuneNumber(look: PatternTune, field: TuneField): number {
   return tunePercent(look, field);
 }
 
-function useFonts() {
-  const [, setReady] = useState(false);
-  useEffect(() => void loadBundledFonts().then(() => setReady(true)), []);
-  return getFontOptions().map((font) => ({ value: font.value, label: font.label }));
-}
-
 /* ---------- shared pieces ---------- */
 
 /** Picks the shot a mark is linked to. Linking makes the mark follow the shot's color and caption. */
-function LinkGroup({ project, mark }: { project: Project; mark: LineMark | TextMark }) {
+function LinkRow({ project, mark }: { project: Project; mark: LineMark | TextMark }) {
   const onScript = useSheetRef() === null;
   if (!onScript) return null;
-  const options = [
-    { value: "", label: "Not linked" },
-    ...listScenes(project).flatMap((l) =>
-      l.shots.map((item) => ({
-        value: item.shot.id,
-        label: shotName(project, { scene: l.scene, shot: item.shot, sceneIndex: l.sceneIndex, shotIndex: item.shotIndex }),
-      }))
-    ),
-  ];
   const link = (shotId: string) =>
     step(
       edits.updateMark(mark.id, (m) => {
@@ -69,99 +50,13 @@ function LinkGroup({ project, mark }: { project: Project; mark: LineMark | TextM
         return next;
       })
     );
-  return (
-    <Group name="mark-link" title="Link">
-      <div className="pf-wide pf-link">
-        <Select label="Linked shot" value={mark.shotId ?? ""} options={options} onChange={link} />
-        {mark.shotId && (
-          <button type="button" className="pf-icon-btn" title="Unlink" aria-label="Unlink from shot" onClick={() => link("")}>
-            <X size={13} strokeWidth={1.75} />
-          </button>
-        )}
-      </div>
-    </Group>
-  );
-}
-
-function TextStyleFields({ style, fonts, onChange }: { style: TextStyle; fonts: { value: string; label: string }[]; onChange: (patch: Partial<TextStyle>) => void }) {
-  return (
-    <>
-      <Field label="Font">
-        <Select label="Font" value={style.font} options={fonts} onChange={(font) => onChange({ font })} />
-      </Field>
-      <Field label="Size">
-        <NumberInput label="Font size" value={style.sizePt} min={4} max={96} unit="pt" onChange={(sizePt) => sizePt && onChange({ sizePt })} />
-      </Field>
-      <Toggles
-        items={[
-          { label: <b>B</b>, title: "Bold", on: style.bold, onChange: (bold) => onChange({ bold }) },
-          { label: <i>I</i>, title: "Italic", on: style.italic, onChange: (italic) => onChange({ italic }) },
-          { label: <u>U</u>, title: "Underline", on: style.underline, onChange: (underline) => onChange({ underline }) },
-        ]}
-      />
-      <Segmented<TextAlign>
-        label="Alignment"
-        value={style.align}
-        options={[
-          { value: "left", label: <AlignLeft size={14} />, title: "Align left" },
-          { value: "center", label: <AlignCenter size={14} />, title: "Align center" },
-          { value: "right", label: <AlignRight size={14} />, title: "Align right" },
-        ]}
-        onChange={(align) => onChange({ align })}
-      />
-    </>
-  );
-}
-
-/** Linked shows the shot's caption read-only; Custom is the mark's own text, starting from the caption. */
-function LinkedOrCustom({
-  linkedCaption,
-  text,
-  label,
-  onChange,
-}: {
-  /** Undefined when the mark is not linked: then there is only custom text. */
-  linkedCaption: string | undefined;
-  text: string | undefined;
-  label: string;
-  onChange: (text: string | undefined) => void;
-}) {
-  const custom = text !== undefined || linkedCaption === undefined;
-  return (
-    <>
-      {linkedCaption !== undefined && (
-        <div className="pf-wide">
-          <Segmented
-            label={`${label} source`}
-            value={custom ? "custom" : "linked"}
-            options={[
-              { value: "linked", label: "Linked", title: "Follows the shot" },
-              { value: "custom", label: "Custom", title: "Its own text" },
-            ]}
-            onChange={(mode) => {
-              breakUndoGroup();
-              onChange(mode === "custom" ? linkedCaption : undefined);
-            }}
-          />
-        </div>
-      )}
-      <div className="pf-wide">
-        {custom ? (
-          <TextInput multiline label={label} value={text ?? ""} placeholder={label} onChange={onChange} />
-        ) : (
-          <p className="pf-readonly" title="Built from the linked shot">
-            {linkedCaption || "—"}
-          </p>
-        )}
-      </div>
-    </>
-  );
+  return <ShotRow project={project} shotId={mark.shotId ?? ""} onChange={link} />;
 }
 
 /** One ending on one row: shape (with previews), size, and fill. */
 function EndingFields({ title, value, onChange }: { title: string; value: Ending; onChange: (value: Ending) => void }) {
   return (
-    <div className="pf-wide pf-ending">
+    <div className="pf-ending">
       <span className="pf-label">{title}</span>
       <EndingPicker label={`${title} ending`} value={value} onChange={(type) => onChange({ ...value, type })} />
       <NumberInput label={`${title} ending size`} value={value.sizePct} min={50} step={10} unit="%" onChange={(sizePct) => sizePct && onChange({ ...value, sizePct })} />
@@ -189,13 +84,14 @@ function MarkFooter({ onUseAsDefault }: { onUseAsDefault?: () => void }) {
 /* ---------- line ---------- */
 
 export function LineInspector({ project, line }: { project: Project; line: LineMark }) {
-  const fonts = useFonts();
   const linked = edits.findShot(project, line.shotId);
   const segmentIndex = useSessionStore((s) => (s.lineSegment?.lineId === line.id ? s.lineSegment.index : null));
   // A line with one segment has nothing to pick between, so it edits the whole stroke.
   const segment =
     line.points.length > 2 && segmentIndex !== null && segmentIndex >= 0 && segmentIndex < line.points.length - 1 ? segmentIndex : null;
   const look = segment === null ? line.stroke : segmentLook(line, segment);
+  /** The thickness of the picked segment, when it isn't the whole line's. */
+  const ownWidth = segment === null ? undefined : line.segments?.[segment]?.widthPt;
   // Arrows walk the segments in order. With none picked, down starts at the first and up at the last.
   const stepSegment = (by: 1 | -1) => {
     const count = line.points.length - 1;
@@ -211,57 +107,61 @@ export function LineInspector({ project, line }: { project: Project; line: LineM
 
   return (
     <>
-      <div className="pf-scroll">
-        <LinkGroup project={project} mark={line} />
-
-        <Group name="line-caption" title="Caption" enabled={line.caption.show} onEnabledChange={(show) => caption({ show })}>
-          <LinkedOrCustom
-            label="Caption"
-            linkedCaption={linked ? shotCaption(project, linked, line.own) : undefined}
-            text={line.caption.text}
-            onChange={(text) =>
-              update((l) => {
-                const next = { ...l, caption: { ...l.caption } };
-                if (text === undefined) delete next.caption.text;
-                else next.caption.text = text;
-                return next;
-              })
-            }
-          />
-          <TextStyleFields style={line.caption} fonts={fonts} onChange={caption} />
-          <OutlineFields
-            label="Caption outline"
-            value={line.caption.outline}
-            onChange={(outline) =>
-              update((l) => {
-                const next = { ...l, caption: { ...l.caption } };
-                if (outline) next.caption.outline = outline;
-                else delete next.caption.outline;
-                return next;
-              })
-            }
-          />
-          {line.caption.offset && (
-            <div className="pf-wide">
-              <FooterButton
-                onClick={() =>
-                  step(
-                    edits.updateMark(line.id, (m) => {
-                      if (m.kind !== "line") return m;
-                      const { offset: _removed, ...rest } = m.caption;
-                      return { ...m, caption: rest };
-                    })
-                  )
+      <div className="pf-scroll pf-drawn">
+        <Group name="line" title="Line">
+          <LinkRow project={project} mark={line} />
+          <label className="pf-check">
+            <input type="checkbox" checked={line.caption.show} onChange={(e) => caption({ show: e.target.checked })} />
+            Show the caption
+          </label>
+          {line.caption.show && (
+            <>
+              <LinkedOrCustom
+                label="Caption"
+                linkedCaption={linked ? shotCaption(project, linked, line.own) : undefined}
+                text={line.caption.text}
+                onChange={(text) =>
+                  update((l) => {
+                    const next = { ...l, caption: { ...l.caption } };
+                    if (text === undefined) delete next.caption.text;
+                    else next.caption.text = text;
+                    return next;
+                  })
                 }
-              >
-                Reset caption position
-              </FooterButton>
-            </div>
+              />
+              <TextStyleFields style={line.caption} onChange={caption} />
+              <OutlineRow
+                value={line.caption.outline}
+                onChange={(outline) =>
+                  update((l) => {
+                    const next = { ...l, caption: { ...l.caption } };
+                    if (outline) next.caption.outline = outline;
+                    else delete next.caption.outline;
+                    return next;
+                  })
+                }
+              />
+              {line.caption.offset && (
+                <FooterButton
+                  onClick={() =>
+                    step(
+                      edits.updateMark(line.id, (m) => {
+                        if (m.kind !== "line") return m;
+                        const { offset: _removed, ...rest } = m.caption;
+                        return { ...m, caption: rest };
+                      })
+                    )
+                  }
+                >
+                  Reset caption position
+                </FooterButton>
+              )}
+            </>
           )}
         </Group>
 
-        <Group name="line-stroke" title={segment === null ? "Stroke" : `Segment ${segment + 1} of ${line.points.length - 1}`}>
-          <Field label="Color">
+        <Group name="look" title="Look" note={segment === null ? undefined : `segment ${segment + 1} of ${line.points.length - 1}`}>
+          <LookRow name="Line">
             <ColorField
               label="Line color"
               color={line.color ?? linked?.shot.color ?? "#FF0000"}
@@ -275,60 +175,23 @@ export function LineInspector({ project, line }: { project: Project; line: LineM
                 })
               }
             />
-          </Field>
-          <Field label="Thickness">
-            {segment === null ? (
-              <NumberInput
-                label="Line thickness"
-                value={line.stroke.widthPt}
-                min={0.25}
-                max={24}
-                step={0.25}
-                unit="len"
-                onChange={(widthPt) => {
-                  if (!widthPt) return;
-                  update((l) => ({ ...l, stroke: { ...l.stroke, widthPt } }));
-                }}
-              />
-            ) : (
-              // Locked: the field is the whole line's thickness. Unlocked: this segment's own.
-              <Lockable
-                locked={line.segments?.[segment]?.widthPt === undefined}
-                what="the whole line"
-                onToggle={() =>
-                  update((l) => {
-                    const own = l.segments?.[segment]?.widthPt;
-                    return setSegmentWidth(l, segment, own === undefined ? l.stroke.widthPt : undefined);
-                  })
-                }
-              >
-                <NumberInput
-                  label={line.segments?.[segment]?.widthPt === undefined ? "Line thickness" : "Segment thickness"}
-                  value={line.segments?.[segment]?.widthPt ?? line.stroke.widthPt}
-                  min={0.25}
-                  max={24}
-                  step={0.25}
-                  unit="len"
-                  onChange={(widthPt) => {
-                    if (!widthPt) return;
-                    update((l) =>
-                      l.segments?.[segment]?.widthPt === undefined
-                        ? { ...l, stroke: { ...l.stroke, widthPt } }
-                        : setSegmentWidth(l, segment, widthPt)
-                    );
-                  }}
-                />
-              </Lockable>
-            )}
-          </Field>
-          <Field label="Pattern" wide>
-            <PatternPicker
-              value={look.pattern}
-              onChange={(pattern) =>
-                update((l) => (segment === null ? { ...l, stroke: { ...l.stroke, pattern } } : setSegmentPattern(l, segment, pattern)))
-              }
+            <Thickness
+              label={ownWidth === undefined ? "Line thickness" : "Segment thickness"}
+              max={24}
+              value={ownWidth ?? line.stroke.widthPt}
+              onChange={(widthPt) => update((l) => (segment === null || ownWidth === undefined ? { ...l, stroke: { ...l.stroke, widthPt } } : setSegmentWidth(l, segment, widthPt)))}
             />
-          </Field>
+          </LookRow>
+          {segment !== null && (
+            <label className="pf-check" title="Off, this segment is as thick as the whole line.">
+              <input type="checkbox" checked={ownWidth !== undefined} onChange={(e) => update((l) => setSegmentWidth(l, segment, e.target.checked ? l.stroke.widthPt : undefined))} />
+              This segment has its own thickness
+            </label>
+          )}
+          <PatternPicker
+            value={look.pattern}
+            onChange={(pattern) => update((l) => (segment === null ? { ...l, stroke: { ...l.stroke, pattern } } : setSegmentPattern(l, segment, pattern)))}
+          />
           {patternFields(look.pattern).map((field) =>
             field === "side" ? (
               <Field key={field} label={tuneLabel(look.pattern, field)}>
@@ -349,32 +212,33 @@ export function LineInspector({ project, line }: { project: Project; line: LineM
                 />
               </Field>
             ) : (
-              <Field key={field} label={tuneLabel(look.pattern, field)}>
-                <NumberInput
-                  label={tuneLabel(look.pattern, field)}
-                  value={tuneNumber(look, field)}
-                  min={25}
-                  step={5}
-                  unit="%"
-                  onChange={(value) =>
-                    update((l) =>
-                      segment === null
-                        ? { ...l, stroke: editStrokeTune(l.stroke, field, value) }
-                        : editSegmentTune(l, segment, field, value)
-                    )
-                  }
-                />
-              </Field>
+              <SizeRow
+                key={field}
+                name={tuneLabel(look.pattern, field)}
+                label={tuneLabel(look.pattern, field)}
+                value={tuneNumber(look, field)}
+                min={25}
+                top={300}
+                step={5}
+                unit="%"
+                onChange={(value) =>
+                  update((l) =>
+                    segment === null
+                      ? { ...l, stroke: editStrokeTune(l.stroke, field, value) }
+                      : editSegmentTune(l, segment, field, value)
+                  )
+                }
+              />
             )
           )}
           {line.points.length > 2 && (
-            <Field label="Bends" wide>
+            <Field label="Bends">
               <Segmented
                 label="Bends"
                 value={line.smooth ? "smooth" : "corners"}
                 options={[
                   { value: "corners", label: "Corners" },
-                  { value: "smooth", label: "Smooth curve" },
+                  { value: "smooth", label: "Smooth" },
                 ]}
                 onChange={(v) =>
                   update((l) => {
@@ -386,7 +250,7 @@ export function LineInspector({ project, line }: { project: Project; line: LineM
               />
             </Field>
           )}
-          <div className="pf-wide pf-link">
+          <div className="pf-link">
             <FooterButton onClick={() => commands.splitSelection()}>Split</FooterButton>
             <FooterButton onClick={() => commands.rejoinSelection()} disabled={line.points.length < 3}>
               Rejoin
@@ -416,6 +280,16 @@ export function LineInspector({ project, line }: { project: Project; line: LineM
               </>
             )}
           </div>
+          <OutlineRow
+            value={line.outline}
+            onChange={(outline) =>
+              update((l) => {
+                if (outline) return { ...l, outline };
+                const { outline: _removed, ...rest } = l;
+                return rest;
+              })
+            }
+          />
         </Group>
 
         <Group name="line-endings" title="Endings">
@@ -437,20 +311,6 @@ export function LineInspector({ project, line }: { project: Project; line: LineM
           )}
         </Group>
 
-        <Group name="line-outline" title="Outline">
-          <OutlineFields
-            label="Line outline"
-            value={line.outline}
-            onChange={(outline) =>
-              update((l) => {
-                if (outline) return { ...l, outline };
-                const { outline: _removed, ...rest } = l;
-                return rest;
-              })
-            }
-          />
-        </Group>
-
         <p className="pf-summary">This line: {describeLength(lineLength(project, line)).replace(/^1 line · /, "")}</p>
       </div>
       <MarkFooter onUseAsDefault={onFrame ? undefined : useAsDefault} />
@@ -461,7 +321,6 @@ export function LineInspector({ project, line }: { project: Project; line: LineM
 /* ---------- text note ---------- */
 
 export function TextInspector({ project, note }: { project: Project; note: TextMark }) {
-  const fonts = useFonts();
   const linked = edits.findShot(project, note.shotId);
   const update = (recipe: (note: TextMark) => TextMark) =>
     apply(edits.updateMark(note.id, (m) => (m.kind === "text" ? recipe(m) : m)));
@@ -470,35 +329,34 @@ export function TextInspector({ project, note }: { project: Project; note: TextM
 
   return (
     <>
-      <div className="pf-scroll">
-        <LinkGroup project={project} mark={note} />
-        <Group name="note-text" title="Text" enabled={note.show} onEnabledChange={(show) => update((n) => ({ ...n, show }))}>
-          <LinkedOrCustom
-            label="Text"
-            linkedCaption={linked ? shotCaption(project, linked, note.own) : undefined}
-            text={note.text}
-            onChange={(text) =>
-              update((n) => {
-                const next = { ...n };
-                if (text === undefined) delete next.text;
-                else next.text = text;
-                return next;
-              })
-            }
-          />
-          <TextStyleFields style={note.style} fonts={fonts} onChange={(patch) => update((n) => ({ ...n, style: { ...n.style, ...patch } }))} />
-          <OutlineFields
-            label="Text outline"
-            value={note.outline}
-            onChange={(outline) =>
-              update((n) => {
-                if (outline) return { ...n, outline };
-                const { outline: _removed, ...rest } = n;
-                return rest;
-              })
-            }
-          />
-          <Field label="Color" wide>
+      <div className="pf-scroll pf-drawn">
+        <Group name="note-text" title="Text">
+          <LinkRow project={project} mark={note} />
+          <label className="pf-check">
+            <input type="checkbox" checked={note.show} onChange={(e) => update((n) => ({ ...n, show: e.target.checked }))} />
+            Show the text
+          </label>
+          {note.show && (
+            <>
+              <LinkedOrCustom
+                label="Text"
+                linkedCaption={linked ? shotCaption(project, linked, note.own) : undefined}
+                text={note.text}
+                onChange={(text) =>
+                  update((n) => {
+                    const next = { ...n };
+                    if (text === undefined) delete next.text;
+                    else next.text = text;
+                    return next;
+                  })
+                }
+              />
+              <TextStyleFields style={note.style} onChange={(patch) => update((n) => ({ ...n, style: { ...n.style, ...patch } }))} />
+            </>
+          )}
+        </Group>
+        <Group name="look" title="Look">
+          <LookRow name="Text">
             <ColorField
               label="Text color"
               color={note.color ?? linked?.shot.color ?? "#111111"}
@@ -512,7 +370,17 @@ export function TextInspector({ project, note }: { project: Project; note: TextM
                 })
               }
             />
-          </Field>
+          </LookRow>
+          <OutlineRow
+            value={note.outline}
+            onChange={(outline) =>
+              update((n) => {
+                if (outline) return { ...n, outline };
+                const { outline: _removed, ...rest } = n;
+                return rest;
+              })
+            }
+          />
         </Group>
       </div>
       <MarkFooter onUseAsDefault={useAsDefault} />

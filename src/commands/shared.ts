@@ -40,6 +40,23 @@ export function confirm(message: string, confirmLabel: string, danger = false): 
   });
 }
 
+/** Asks between two actions. Resolves null when neither was picked. */
+export function choose(message: string, yesLabel: string, otherLabel: string): Promise<"yes" | "other" | null> {
+  return new Promise((resolve) => {
+    const unsubscribe = useSessionStore.subscribe((s) => {
+      if (s.confirm === null) {
+        unsubscribe();
+        resolve(null);
+      }
+    });
+    const pick = (answer: "yes" | "other") => () => {
+      unsubscribe();
+      resolve(answer);
+    };
+    session().setConfirm({ message, confirmLabel: yesLabel, onYes: pick("yes"), other: { label: otherLabel, onPick: pick("other") } });
+  });
+}
+
 /** Like confirm, with a checkbox under the message. Resolves null when declined. */
 export function confirmWithOption(message: string, confirmLabel: string, option: { label: string; checked: boolean }): Promise<boolean | null> {
   return new Promise((resolve) => {

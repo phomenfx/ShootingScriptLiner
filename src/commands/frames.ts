@@ -31,7 +31,7 @@ import {
 import { sceneNumber } from "../model/numbering";
 import { shotsOf } from "../model/setups";
 import { addBoard, boardSheet, createBoard, findSheet, sheetView } from "../model/sheets";
-import type { Asset, Frame, Mark, Project, Scene } from "../model/types";
+import type { Asset, Frame, ImageMark, Mark, Project, Scene } from "../model/types";
 import { applyDrawing, openBoardId, openFrameId, shownTab } from "../stores/drawing";
 import { breakUndoGroup, useProjectStore } from "../stores/projectStore";
 import { usePrefsStore } from "../stores/prefsStore";
@@ -242,28 +242,27 @@ export function showSetup(setupId: string): void {
 export const setStoryboardShape = (id: string): void => step(setFrameShape(id));
 export const setStoryboardField = (id: string): void => step(toggleFrameField(id));
 
-/** Picks what to draw with, and gives it to the marks that are selected. */
+/** Picks what to draw with. A new width also goes to the marks that are selected. */
 export function drawWith(ink: Ink, dragging = false): void {
   const before = session().ink;
   session().setInk(ink);
+  if (ink.shade || ink.widthPt === before.widthPt) return;
+  changeDrawn((mark) => (mark.kind === "text" || !mark.stroke ? mark : ({ ...mark, stroke: { ...mark.stroke, widthPt: ink.widthPt } } as Mark)), dragging);
+}
+
+/** Recolors what is selected on the frame. False when nothing there has a color. */
+export function recolorDrawn(color: string, dragging = false): boolean {
+  return changeDrawn((mark) => ({ ...mark, color: mark.kind === "shape" && mark.level === -1 && !isMoveBox(mark) ? shadeColor(color) : color }), dragging);
+}
+
+function changeDrawn(change: (mark: Exclude<Mark, ImageMark>) => Mark, dragging: boolean): boolean {
   const picked = selectedMarks().filter((mark) => mark.kind !== "image");
-  if (!drawnFrameId() || picked.length === 0) return;
+  if (!drawnFrameId() || picked.length === 0) return false;
   // While dragging in a color picker, the changes make one undo step.
   if (!dragging) breakUndoGroup();
-  applyDrawing((p) =>
-    picked.reduce(
-      (next, { id }) =>
-        updateMark(id, (mark): Mark => {
-          if (mark.kind === "image") return mark;
-          const shaded = mark.kind === "shape" && mark.level === -1 && !isMoveBox(mark);
-          const recolored: Mark = ink.color === before.color ? mark : { ...mark, color: shaded ? shadeColor(ink.color) : ink.color };
-          if (recolored.kind === "text" || ink.shade || ink.widthPt === before.widthPt || !recolored.stroke) return recolored;
-          return { ...recolored, stroke: { ...recolored.stroke, widthPt: ink.widthPt } } as Mark;
-        })(next),
-      p
-    )
-  );
+  applyDrawing((p) => picked.reduce((next, { id }) => updateMark(id, (mark): Mark => (mark.kind === "image" ? mark : change(mark)))(next), p));
   if (!dragging) breakUndoGroup();
+  return true;
 }
 
 /* ---------- pictures ---------- */

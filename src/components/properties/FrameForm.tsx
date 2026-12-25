@@ -53,15 +53,13 @@ export function FrameInspector({ project, found, open }: { project: Project; fou
               ))}
             </select>
           </Field>
-          <div className="pf-wide pf-buttons">
-            {shot ? (
-              <FooterButton onClick={() => commands.selectShot(shot.id)}>Open the shot</FooterButton>
-            ) : (
+          {!shot && (
+            <div className="pf-wide pf-buttons">
               <FooterButton title="Adds a shot to the shot list and links this frame to it" onClick={() => commands.makeShotForFrame(frame.id)}>
                 <Plus size={12} strokeWidth={2} /> Make a new shot
               </FooterButton>
-            )}
-          </div>
+            </div>
+          )}
           <Field label="Caption" wide hint={shot ? "Left blank, it says what the shot's notes say." : undefined}>
             <TextInput label="Caption" multiline value={frame.caption ?? ""} placeholder={says || "What happens…"} onChange={(text) => apply(setFrameCaption(frame.id, text === "" ? undefined : text))} />
           </Field>
@@ -100,13 +98,16 @@ export function FrameInspector({ project, found, open }: { project: Project; fou
           </div>
         </Group>
       </div>
-      <Footer>
-        <FooterButton onClick={() => (open ? commands.closeFrame() : commands.openFrame(frame.id))}>{open ? "All frames" : "Draw on it"}</FooterButton>
-        <FooterButton onClick={() => commands.copyFrame(frame.id)}>Duplicate</FooterButton>
-        <FooterButton danger onClick={() => void commands.removeFrame(frame.id)}>
-          Delete frame
-        </FooterButton>
-      </Footer>
+      {/* While drawing on it, these are around the drawing. */}
+      {!open && (
+        <Footer>
+          <FooterButton onClick={() => commands.openFrame(frame.id)}>Draw on it</FooterButton>
+          <FooterButton onClick={() => commands.copyFrame(frame.id)}>Duplicate</FooterButton>
+          <FooterButton danger onClick={() => void commands.removeFrame(frame.id)}>
+            Delete frame
+          </FooterButton>
+        </Footer>
+      )}
     </>
   );
 }

@@ -1,8 +1,9 @@
 import { shellMode } from "../../lib/panelLayout";
-import { Copy, CornerUpRight, GripVertical, Lock, LockOpen, Menu as MenuIcon, Merge, Scissors, SlidersHorizontal, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Copy, CornerUpRight, GripVertical, Menu as MenuIcon, Merge, Pin, Scissors, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ColorInput } from "../ColorInput";
 import * as commands from "../../commands";
-import { shiftActionBar } from "../../lib/actionBarLayout";
+import { actionBarPosition, shiftActionBar, type Bounds } from "../../lib/actionBarLayout";
 import { shotName } from "../../model/captions";
 import { findShot } from "../../model/edits";
 import { applyColor, SWATCHES } from "../properties/ColorBar";
@@ -20,15 +21,27 @@ type Props = {
   markIds: string[];
   shotId?: string;
   isLine: boolean;
-  /** Automatic spot, before the user's drag. */
-  anchorLeft: number;
-  anchorTop: number;
+  /** Around the selected marks. It sits beside them until dragged. */
+  bounds: Bounds;
   pageWidth: number;
   pageHeight: number;
 };
 
 /** Color, a menu with copy, paste and link to shot, then duplicate, rejoin, split, lock and delete beside the selected mark. */
-export function ScriptActionBar({ markIds, shotId, isLine, anchorLeft, anchorTop, pageWidth, pageHeight }: Props) {
+export function ScriptActionBar({ markIds, shotId, isLine, bounds, pageWidth, pageHeight }: Props) {
+  // How wide it is depends on what is selected, so it is measured, and sits as near as it can.
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barWidth, setBarWidth] = useState<number>();
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const measure = () => setBarWidth(bar.offsetWidth);
+    measure();
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(bar);
+    return () => sizes.disconnect();
+  }, []);
+  const { left: anchorLeft, top: anchorTop } = actionBarPosition(bounds, pageWidth, pageHeight, barWidth);
   useShortcutKeys(); // redraw when a key changes
   const project = useDrawing();
   const onScript = useSheetRef() === null;
@@ -70,7 +83,8 @@ export function ScriptActionBar({ markIds, shotId, isLine, anchorLeft, anchorTop
     { left: anchorLeft, top: anchorTop },
     offset,
     pageWidth,
-    pageHeight
+    pageHeight,
+    barWidth
   );
 
   const shots = listScenes(project).flatMap((listed) =>
@@ -116,7 +130,8 @@ export function ScriptActionBar({ markIds, shotId, isLine, anchorLeft, anchorTop
       { left: start.left + (e.clientX - start.x), top: start.top + (e.clientY - start.y) },
       { x: 0, y: 0 },
       pageWidth,
-      pageHeight
+      pageHeight,
+      barWidth
     );
     setOffset({ x: next.left - anchorLeft, y: next.top - anchorTop });
   };
@@ -128,6 +143,7 @@ export function ScriptActionBar({ markIds, shotId, isLine, anchorLeft, anchorTop
 
   return (
     <div
+      ref={barRef}
       className="script-actionbar"
       style={{ left: place.left, top: place.top }}
       role="toolbar"
@@ -153,7 +169,7 @@ export function ScriptActionBar({ markIds, shotId, isLine, anchorLeft, anchorTop
             onClick={() => setSwatchesOpen(true)}
           >
             <span className="color-bar-chip" style={{ background: color }} />
-            <input type="color" aria-label="Pick any color" value={color} onChange={(e) => applyColor(e.target.value.toUpperCase(), true)} />
+            <ColorInput aria-label="Pick any color" value={color} onChange={(color) => applyColor(color.toUpperCase(), true)} />
           </label>
           {swatchesOpen && (
             <div className={`script-swatches${swatchesBelow ? " is-below" : ""}`} role="toolbar" aria-label="Colors">
@@ -213,7 +229,7 @@ export function ScriptActionBar({ markIds, shotId, isLine, anchorLeft, anchorTop
         aria-pressed={allLocked}
         onClick={() => commands.toggleLockSelection()}
       >
-        {allLocked ? <Lock size={14} strokeWidth={1.75} /> : <LockOpen size={14} strokeWidth={1.75} />}
+        <Pin size={14} strokeWidth={1.75} fill={allLocked ? "currentColor" : "none"} />
       </button>
       <button type="button" className="script-iconbtn" title="Delete" onClick={() => commands.deleteSelection()}>
         <Trash2 size={14} strokeWidth={1.75} />

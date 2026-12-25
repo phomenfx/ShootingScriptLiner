@@ -9,7 +9,7 @@ import { useSessionStore } from "../../stores/sessionStore";
 import type { Section } from "./fields";
 import { columnsSection, generalSection, shotsSection, suggestionsSection, scriptDrawingSection } from "./projectSections";
 import { captionsSection, markDefaultsSection } from "./markSections";
-import { appearanceSection, interactionSection, performanceSection, shortcutsSection, settingsFileSection, aboutSection } from "./preferenceSections";
+import { appearanceSection, autosaveSection, interactionSection, performanceSection, shortcutsSection, settingsFileSection, aboutSection } from "./preferenceSections";
 import { useSettingsParts } from "./useSettingsParts";
 
 export function SettingsDialog() {
@@ -35,6 +35,7 @@ export function SettingsDialog() {
     markDefaultsSection(parts),
     scriptDrawingSection(parts),
     appearanceSection(parts),
+    autosaveSection(parts),
     interactionSection(parts),
     performanceSection(parts),
     shortcutsSection(),

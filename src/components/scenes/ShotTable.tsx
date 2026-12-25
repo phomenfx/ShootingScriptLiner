@@ -194,6 +194,8 @@ export function ShotTable() {
       ...boardLinks(project, shot.id),
       { label: "Hide shot on the script", shortcut: keysFor("hideShot"), onSelect: commands.hideSelectedShot },
       { label: "Duplicate shot", shortcut: keysFor("duplicate"), onSelect: () => commands.duplicateSelection() },
+      "separator",
+      commands.deleteLinesEntry(shot.id),
       { label: "Delete shot", danger: true, onSelect: () => commands.deleteSelection() },
     ]);
   };
@@ -433,12 +435,6 @@ export function ShotTable() {
         </Dropdown.Root>
         <button type="button" className="tool-btn" onClick={() => session().setImportOpen(true)}>
           Import…
-        </button>
-        <button type="button" className="tool-btn" onClick={() => void commands.exportShotListCsv()}>
-          Export CSV
-        </button>
-        <button type="button" className="tool-btn" onClick={commands.requestExportShotListPdf}>
-          Export PDF…
         </button>
         <button type="button" className="tool-btn" onClick={addScene}>
           <Plus size={13} strokeWidth={2} /> Scene

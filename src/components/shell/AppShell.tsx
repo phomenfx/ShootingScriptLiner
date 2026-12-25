@@ -38,6 +38,7 @@ export function AppShell({ topBar, notices, properties, script, scenes, scenesAc
   const panels = usePrefsStore((s) => s.panels);
   // In table mode the Scenes panel widens over the script, which stays mounted underneath.
   const table = useSessionStore((s) => s.scenesView === "table");
+  const tableOf = useSessionStore((s) => s.tableOf);
   const stageTab = useSessionStore((s) => s.tab);
   const setups = useProjectStore((s) => shownTab(s.project, stageTab) === "setups");
   const setPanelWidth = usePrefsStore((s) => s.setPanelWidth);
@@ -82,7 +83,7 @@ export function AppShell({ topBar, notices, properties, script, scenes, scenesAc
         style={slides ? ({ "--overlay-width": `${openWidth(panel)}px` } as React.CSSProperties) : undefined}
       >
         <Panel
-          title={panel !== "scenes" ? TITLES[panel] : table ? "Shot list" : setups ? "Setups" : TITLES[panel]}
+          title={panel !== "scenes" ? TITLES[panel] : table ? (tableOf === "setups" ? "Setup list" : "Shot list") : setups ? "Setups" : TITLES[panel]}
           side={side}
           actions={panel === "scenes" ? scenesActions : undefined}
           collapsed={collapsed}

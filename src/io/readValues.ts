@@ -6,6 +6,7 @@ import type {
   Outline,
   PatternTune,
   PathPoint,
+  PlanTextStyle,
   Point,
   Project,
   Stroke,
@@ -133,6 +134,24 @@ export function readTextStyle(raw: unknown, fallback: TextStyle): TextStyle {
     underline: bool(r.underline, fallback.underline),
     align: align(r.align) ?? fallback.align,
   };
+}
+
+/** The text style of a floor plan item: only what isn't as usual. */
+export function readPlanTextStyle(raw: unknown): PlanTextStyle | undefined {
+  if (!isRecord(raw)) return undefined;
+  const style: PlanTextStyle = {};
+  const [font, sizePt, outline] = [nonEmpty(raw.font), num(raw.sizePt), readOutline(raw.outline)];
+  if (font) style.font = font;
+  if (sizePt !== undefined && sizePt > 0) style.sizePt = sizePt;
+  for (const key of ["bold", "italic", "underline"] as const) if (typeof raw[key] === "boolean") style[key] = raw[key];
+  if (outline) style.outline = outline;
+  return Object.keys(style).length > 0 ? style : undefined;
+}
+
+export function readFill(raw: unknown): { color?: string; opacityPct: number } | undefined {
+  if (!isRecord(raw)) return undefined;
+  const color = nonEmpty(raw.color);
+  return { opacityPct: num(raw.opacityPct) ?? 100, ...(color ? { color } : {}) };
 }
 
 export function readMarkOwn(value: unknown): MarkOwn | undefined {

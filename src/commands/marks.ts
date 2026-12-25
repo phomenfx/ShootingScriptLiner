@@ -5,9 +5,9 @@ import { putAsset } from "../lib/assetStore";
 import { fitPicture } from "../lib/fitPicture";
 import { newId } from "../lib/ids";
 import { removeGuides, shiftMarks, } from "../model/edits";
-import { relettered } from "../lib/planItems";
+import { isPlanKind, PLAN_NAMES, relettered } from "../lib/planItems";
 import { carrying, isJoined, isWall, pushWall, replaceWalls, resizeWall, withOpenings } from "../lib/planWalls";
-import { CLONE_NUDGE_PT, addMarks, cloneMark, findShot, unlinkMark, updateMark, updateSettings } from "../model/edits";
+import { CLONE_NUDGE_PT, addMarks, cloneMark, findShot, tiedAsBefore, unlinkMark, updateMark, updateSettings } from "../model/edits";
 import { outlineClipOf, } from "../model/outlineClipboard";
 import { markAsDefaults } from "../model/markDefaults";
 import type { Asset, Mark, } from "../model/types";
@@ -93,7 +93,7 @@ export function setSelectionAsDefault(): void {
   breakUndoGroup();
   applyDrawing(updateSettings((s) => markAsDefaults(s, mark)));
   breakUndoGroup();
-  const what = mark.kind === "line" ? "lines" : mark.kind === "text" ? "notes" : mark.kind === "shape" && mark.shape === "highlight" ? "highlights" : "shapes";
+  const what = mark.kind === "shape" && isPlanKind(mark.shape) ? `${PLAN_NAMES[mark.shape].toLowerCase()} items` : mark.kind === "line" ? "lines" : mark.kind === "text" ? "notes" : mark.kind === "shape" && mark.shape === "highlight" ? "highlights" : "shapes";
   session().flashNotice(`New ${what} will start with this style (Settings > Mark defaults).`);
 }
 
@@ -216,7 +216,8 @@ export function duplicateSelection(): void {
     if (clip) pasteOutline(clip, { kind: outline.kind, id: outline.ids[outline.ids.length - 1]! });
     return;
   }
-  addAndSelect(selectedMarks(true).map((mark) => cloneMark(mark, { nudgePt: CLONE_NUDGE_PT })));
+  const marks = selectedMarks(true);
+  addAndSelect(tiedAsBefore(marks.map((mark) => cloneMark(mark, { nudgePt: CLONE_NUDGE_PT })), marks));
 }
 
 /** Adds a vertex on the longest segment, or on the segment under a double-click. */

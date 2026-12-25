@@ -13,27 +13,25 @@ export function SharingBar({ marks }: { marks: Mark[] }) {
   const at = commands.sharingOf(project, setup, marks);
   if (!at) return null;
   const all = at.shared.length + at.own.length + at.versions.length;
-  const text =
+  const setups = at.count === 1 ? "1 setup" : `${at.count} setups`;
+  const [text, whole] =
     at.shared.length === all
-      ? `Shared in ${at.room} (${at.count === 1 ? "1 setup" : `${at.count} setups`})`
+      ? [`In ${setups}`, `Shared in ${at.room} (${setups})`]
       : at.versions.length === all
-        ? `${at.setup.name} has its own version`
+        ? ["Own version", `${at.setup.name} has its own version`]
         : at.shared.length === 0
-          ? `Only in ${at.setup.name}`
-          : `${at.shared.length} of ${all} shared in ${at.room}`;
+          ? [`Only in ${at.setup.name}`]
+          : [`${at.shared.length} of ${all} shared`, `${at.shared.length} of ${all} shared in ${at.room}`];
   const Icon = at.shared.length > 0 ? Link2 : Unlink2;
   return (
     <div className="pf-sharing">
-      <p>
-        <Icon size={13} strokeWidth={1.75} aria-hidden="true" /> {text}
-      </p>
-      <div>
-        {commands.sharingActions(at).map(({ label, hint, run }) => (
-          <button key={label} type="button" className="pf-btn" title={hint} onClick={run}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <Icon size={13} strokeWidth={1.75} aria-hidden="true" />
+      <span title={whole}>{text}</span>
+      {commands.sharingActions(at).map(({ label, short, hint, run }) => (
+        <button key={label} type="button" className="pf-btn pf-btn-small" title={`${label}. ${hint}`} onClick={run}>
+          {short}
+        </button>
+      ))}
     </div>
   );
 }

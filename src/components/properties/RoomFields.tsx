@@ -3,11 +3,12 @@ import * as commands from "../../commands";
 import { formatSize, PLAN_SCALES, scaleSlider } from "../../lib/planSizes";
 import { emptyRooms, hiddenItems, roomOf, setupsInRoom } from "../../model/rooms";
 import { setupsInScript } from "../../model/setups";
-import { findSheet, setupSheet } from "../../model/sheets";
+import { findSheet, pageShape, PAGE_SIZES, setupSheet } from "../../model/sheets";
 import type { PlanScale, Project, Setup } from "../../model/types";
 import { useSheetRef } from "../../stores/drawing";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { breakUndoGroup } from "../../stores/projectStore";
+import { useSessionStore } from "../../stores/sessionStore";
 import { CommitInput, Field, FooterButton, Group, NumberInput, Select } from "./parts";
 
 /** How long one foot or meter is on the page: a slider, and a field for any other length. */
@@ -16,13 +17,13 @@ function ScaleLength({ scale, page }: { scale: PlanScale; page: { widthPt: numbe
     scale.unit,
     usePrefsStore((s) => s.lengthUnit)
   );
-  const name = scale.unit === "ft" ? "1 foot is" : "1 meter is";
+  const name = scale.unit === "ft" ? "1 foot on paper is" : "1 meter on paper is";
   return (
     <Field label={name} hint="How long it is on the page. What is drawn stays put, and its sizes change." wide>
       <div className="pf-slider">
         <input
           type="range"
-          aria-label={`${name}, on the page`}
+          aria-label={name}
           min={min}
           max={max}
           step={step}
@@ -39,6 +40,38 @@ function ScaleLength({ scale, page }: { scale: PlanScale; page: { widthPt: numbe
   );
 }
 
+/** The plan's page size and which way it lies. */
+function PageFields({ page }: { page: { widthPt: number; heightPt: number } }) {
+  const { short, long, wide, size } = pageShape(page);
+  const set = (a: number, b: number, across: boolean) => commands.setSheetSize(across ? b : a, across ? a : b);
+  return (
+    <>
+      <Field label="Page">
+        <Select
+          label="Page size"
+          value={size?.id ?? "Custom"}
+          options={PAGE_SIZES.map(({ id, label }) => ({ value: id, label }))}
+          onChange={(id) => {
+            const next = PAGE_SIZES.find((one) => one.id === id);
+            if (next) set(next.widthPt, next.heightPt, wide);
+          }}
+        />
+      </Field>
+      <Field label="Direction">
+        <Select
+          label="Page direction"
+          value={wide ? "wide" : "tall"}
+          options={[
+            { value: "tall", label: "Upright" },
+            { value: "wide", label: "On its side" },
+          ]}
+          onChange={(way) => set(short, long, way === "wide")}
+        />
+      </Field>
+    </>
+  );
+}
+
 export function RoomFields({ project, setup }: { project: Project; setup: Setup }) {
   const open = useSheetRef() === setupSheet(setup.id);
   const room = roomOf(project, setup);
@@ -47,6 +80,7 @@ export function RoomFields({ project, setup }: { project: Project; setup: Setup 
   const unused = emptyRooms(project).length;
   const sheet = findSheet(project, setupSheet(setup.id));
   const scale = sheet?.scale;
+  const showSizes = useSessionStore((s) => s.showSizes);
   const others = setupsInScript(project).filter((found) => found.setup !== setup && !roomOf(project, found.setup) && !!found.setup.plan?.marks.length);
   const options = [
     { value: "", label: "Its own plan" },
@@ -64,6 +98,7 @@ export function RoomFields({ project, setup }: { project: Project; setup: Setup 
           <CommitInput label="Room name" value={room.name} onCommit={(name) => commands.nameRoom(room.id, name)} />
         </Field>
       )}
+      {open && sheet && <PageFields page={sheet} />}
       {open && (
         <Field label="Scale" hint="Sizes of items and the rulers then show feet or meters.">
           <Select
@@ -79,6 +114,12 @@ export function RoomFields({ project, setup }: { project: Project; setup: Setup 
         </Field>
       )}
       {open && scale && <ScaleLength scale={scale} page={sheet} />}
+      {open && (
+        <label className="pf-check pf-wide" title={scale ? "Writes the length of every wall" : "Writes the length of every wall. This plan has no scale yet, so it asks for one."}>
+          <input type="checkbox" checked={showSizes && !!scale} onChange={commands.toggleSizes} />
+          Wall lengths
+        </label>
+      )}
       {(inRoom > 1 || (open && hidden.length > 0) || unused > 0) && (
         <div className="pf-wide pf-row-buttons pf-wraps">
           {inRoom > 1 && (

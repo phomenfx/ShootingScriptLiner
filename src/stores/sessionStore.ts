@@ -21,6 +21,7 @@ import { usePrefsStore } from "./prefsStore";
 type Selection = { kind: "scene" | "shot" | "setup" | "frame" | "mark"; ids: string[] } | null;
 
 /** The tabs above the page. */
+export type SetupTab = "setup" | "plan" | "values";
 export type StageTab = "script" | "setups" | "storyboards";
 
 /** What frames are drawn with: a shade is wide, light, and lies behind the lines. */
@@ -48,6 +49,8 @@ export type ConfirmRequest = {
   confirmLabel?: string;
   /** The action destroys something. */
   danger?: boolean;
+  /** A second answer, when declining is not the same as closing the question. */
+  other?: { label: string; onPick: () => void };
 };
 
 type SessionState = {
@@ -64,6 +67,9 @@ type SessionState = {
   setSheetZoom: (tab: "setups" | "storyboards", percent: number) => void;
   /** Which tab a linked mark shows in Properties: its own form or its shot's. */
   markTab: "own" | "shot";
+  /** Which part of a setup Properties shows. It stays while going from setup to setup. */
+  setupTab: SetupTab;
+  setSetupTab: (tab: SetupTab) => void;
   /** The Storyboards tab: frames in order, or the pages for free drawing. */
   boardView: "frames" | "pages";
   setBoardView: (view: "frames" | "pages") => void;
@@ -110,7 +116,14 @@ type SessionState = {
   activeTool: ActiveTool;
   /** What the plan tool places. */
   planKind: PlanTool;
-  setPlanKind: (kind: PlanTool) => void;
+  /** The plan tool stays on after it places something. */
+  placeSeveral: boolean;
+  /** Who the next actor placed is, when picked from the cast. */
+  nextActor: string | null;
+  setPlanKind: (kind: PlanTool, how?: { several?: boolean; actor?: string | null }) => void;
+  /** Scenes whose frames are folded away on the storyboard. */
+  foldedFrames: string[];
+  setFoldedFrames: (sceneIds: string[]) => void;
   /** Which shape the Room tool puts down. */
   roomShape: RoomShape;
   setRoomShape: (shape: RoomShape) => void;
@@ -254,6 +267,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   sheetZoom: { setups: 100, storyboards: 100 },
   setSheetZoom: (tab, percent) => set((s) => ({ sheetZoom: { ...s.sheetZoom, [tab]: clampViewerZoomPercent(percent) } })),
   markTab: "own",
+  setupTab: "setup",
   boardView: "frames",
   setBoardView: (boardView) =>
     set((s) => (s.boardView === boardView ? s : { boardView, frameId: null, ...withoutMarks(s), ...(s.selection?.kind === "frame" ? { selection: null } : {}), activeTool: "select" as const })),
@@ -280,7 +294,11 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   collapsedSceneIds: {},
   activeTool: "select",
   planKind: "camera",
-  setPlanKind: (planKind) => set({ planKind, activeTool: "plan" }),
+  placeSeveral: false,
+  nextActor: null,
+  foldedFrames: [],
+  setFoldedFrames: (foldedFrames) => set({ foldedFrames }),
+  setPlanKind: (planKind, { several = false, actor = null } = {}) => set({ planKind, activeTool: "plan", placeSeveral: several, nextActor: actor }),
   roomShape: "square",
   setRoomShape: (roomShape) => set({ roomShape }),
   showSizes: false,
@@ -351,6 +369,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setLineSegment: (lineId, index) => set({ lineSegment: { lineId, index } }),
   clearLineSegment: () => set({ lineSegment: null }),
   setMarkTab: (markTab) => set({ markTab }),
+  setSetupTab: (setupTab) => set({ setupTab }),
   setSceneCollapsed: (sceneId, collapsed) =>
     set((s) => {
       if (!!s.collapsedSceneIds[sceneId] === collapsed) return s;
@@ -361,7 +380,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     }),
   setCollapsedScenes: (sceneIds) =>
     set({ collapsedSceneIds: Object.fromEntries(sceneIds.map((id) => [id, true as const])) }),
-  setActiveTool: (activeTool) => set({ activeTool }),
+  setActiveTool: (activeTool) => set({ activeTool, placeSeveral: false, nextActor: null }),
   setShapeKind: (shapeKind) => set({ shapeKind, activeTool: "shape" }),
   setScenesView: (scenesView) => set({ scenesView }),
   setImportOpen: (importOpen) => set({ importOpen }),
@@ -427,6 +446,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       activeTool: "select",
       showOthers: false,
       showSizes: false,
+      foldedFrames: [],
       scaleQuestion: null,
       sketches: [],
       snapEnabled: true,

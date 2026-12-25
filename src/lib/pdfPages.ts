@@ -62,6 +62,9 @@ export async function pageWriter(doc: PDFDocument, family: string, paint: MarkPa
       const a = (turn * Math.PI) / 180;
       // From the middle to where the text starts: half its width back along the line, and a little down.
       const at = { x: mid.x - (Math.cos(a) * width) / 2 - Math.sin(a) * 3.5, y: mid.y - (Math.sin(a) * width) / 2 + Math.cos(a) * 3.5 };
+      // On a white plate, as on screen, to be read over a dark picture.
+      const plate = { x: mid.x - Math.cos(a) * (width / 2 + 3) - Math.sin(a) * 6.5, y: mid.y - Math.sin(a) * (width / 2 + 3) + Math.cos(a) * 6.5 };
+      page.drawRectangle({ x: plate.x, y: sheetH - plate.y, width: width + 6, height: 13, color: grayscale(1), rotate: degrees(-turn) });
       page.drawText(text, { x: at.x, y: sheetH - at.y, size: 10, font, color: grayscale(0.27), rotate: degrees(-turn) });
     }
   };

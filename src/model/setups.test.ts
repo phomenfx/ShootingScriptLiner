@@ -23,6 +23,7 @@ import {
   pickCamera,
   sceneMinutes,
   setDayStart,
+  setCameraLenses,
   setFollowedCameras,
   setSetupValue,
   setupOf,
@@ -124,6 +125,29 @@ describe("several cameras in one setup", () => {
   it("changes only the picked camera from a shot that follows it", () => {
     const project = run(sample(), pickCamera("b", 1), setFollowedCameras("b", [{ name: "B", lenses: ["75mm"] }]));
     expect(findSetup(project, "s2")!.setup.defaults.cameras).toEqual([{ name: "A", lenses: ["85mm"] }, { name: "B", lenses: ["75mm"] }]);
+  });
+});
+
+describe("the lens of a camera on a plan", () => {
+  const cameras = (project: Project, id: string) => findSetup(project, id)!.setup.defaults.cameras;
+
+  it("is that camera's in the setup, and leaves the others alone", () => {
+    expect(cameras(run(sample(), setCameraLenses("s2", " b ", false, ["100mm"])), "s2")).toEqual([{ name: "A", lenses: ["85mm"] }, { name: "B", lenses: ["100mm"] }]);
+  });
+
+  it("adds a camera the setup doesn't list yet, once", () => {
+    expect(cameras(run(sample(), setCameraLenses("s2", "C", false, ["24mm"]), setCameraLenses("s2", "C", false, ["24mm", "28mm"])), "s2")).toHaveLength(3);
+    expect(cameras(run(sample(), setCameraLenses("s2", "", false, ["24mm"]), setCameraLenses("s2", "", false, ["28mm"])), "s2")).toHaveLength(3);
+  });
+
+  it("keeps the scene's other cameras when the setup had none of its own", () => {
+    expect(cameras(run(sample(), setCameraLenses("s1", "B", false, ["24mm"])), "s1")).toEqual([{ name: "A", lenses: ["35mm"] }, { name: "B", lenses: ["24mm"] }]);
+  });
+
+  it("belongs to the only camera there is, named or not", () => {
+    const unnamed = run(sample(), setSetupValue("s1", "cameras", [{ name: "", lenses: ["35mm"] }]));
+    expect(cameras(run(unnamed, setCameraLenses("s1", "A", true, ["50mm"])), "s1")).toEqual([{ name: "", lenses: ["50mm"] }]);
+    expect(cameras(run(unnamed, setCameraLenses("s1", "A", false, ["50mm"])), "s1")).toHaveLength(2);
   });
 });
 

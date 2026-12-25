@@ -42,9 +42,9 @@ import {
   viewerScalePxPerPt,
 } from "../../lib/labelLayout";
 import { smoothSpan, } from "../../lib/strokeGeometry";
-import { actionBarPosition } from "../../lib/actionBarLayout";
+import { planHandles } from "../../lib/planItems";
 import { labelDragPatch } from "../../gestures/labelDrag";
-import { useShapeGestures } from "./useShapeGestures";
+import { ROTATE_GAP_PX, useShapeGestures } from "./useShapeGestures";
 import * as edits from "../../model/edits";
 import type { GuideLine, Mark } from "../../model/types";
 import { openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
@@ -797,7 +797,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       { label: "Duplicate", shortcut: keysFor("duplicate"), onSelect: commands.duplicateSelection },
       { label: mark?.locked ? "Unlock position" : "Lock in place", shortcut: keysFor("lock"), onSelect: commands.toggleLockSelection },
       ...arrangeItems(1),
-      ...(mark && mark.kind !== "image" && !(mark.kind === "shape" && mark.plan) && (!onFrame || mark.kind === "text") ? [{ label: "Set as default", onSelect: commands.setSelectionAsDefault }] : []),
+      ...(mark && mark.kind !== "image" && (!onFrame || mark.kind === "text") ? [{ label: "Set as default", onSelect: commands.setSelectionAsDefault }] : []),
       ...(isLine
         ? [
             "separator" as const,
@@ -1003,9 +1003,13 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       return [markBounds(v2Project, mark, project)];
     });
     const box = unionBox(boxes);
-    return box && { left: box.left / ptPerPx, top: box.top / ptPerPx, right: box.right / ptPerPx, bottom: box.bottom / ptPerPx };
+    if (!box) return null;
+    // Clear of the handle that turns a floor plan item, whichever side it is on.
+    const only = selectedIds.length === 1 ? markById.get(selectedIds[0]!) : undefined;
+    const turn = only?.kind === "shape" && only.plan && only.shape !== "furniture" ? planHandles(only, ROTATE_GAP_PX * ptPerPx).find(({ handle }) => handle.kind === "turn")?.at.x : undefined;
+    const [left, right] = turn === undefined ? [box.left, box.right] : [Math.min(box.left, turn - 8 * ptPerPx), Math.max(box.right, turn + 8 * ptPerPx)];
+    return { left: left / ptPerPx, top: box.top / ptPerPx, right: right / ptPerPx, bottom: box.bottom / ptPerPx };
   })();
-  const barPos = barBounds && showActionBar ? actionBarPosition(barBounds, width, height) : null;
 
   return (
     <>
@@ -1023,6 +1027,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
+      onPointerLeave={shapeGestures.leave}
       onDoubleClick={handleDoubleClick}
       onContextMenu={handleContextMenu}
       // A JPG or PNG dropped on the page is placed where it lands.
@@ -1149,13 +1154,12 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     </svg>
     {shapeGestures.sizeInput}
     {/* Not over a plan while more is being put on it: walls come one after another. */}
-    {barPos && activeTool !== "plan" && (
+    {barBounds && showActionBar && !shapeGestures.naming && activeTool !== "plan" && (
       <ScriptActionBar
         markIds={selectedIds}
         shotId={barLine?.shotId ?? barNote?.text.shotId ?? (firstSelected && firstSelected.kind !== "image" ? firstSelected.shotId : undefined)}
         isLine={Boolean(barLine) && selectedIds.length === 1}
-        anchorLeft={barPos.left}
-        anchorTop={barPos.top}
+        bounds={barBounds}
         pageWidth={width}
         pageHeight={height}
       />

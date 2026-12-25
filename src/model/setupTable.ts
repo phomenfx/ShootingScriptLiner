@@ -88,7 +88,7 @@ const COLUMNS: SetupColumn[] = [
   },
   {
     id: "minutes",
-    label: "Time",
+    label: "Est. time",
     width: 5,
     // Without a time of its own, its shots' estimates added up.
     read: (_p, scene, setup) => ({ text: formatMinutes(setupMinutes(scene, setup)), inherited: setup.minutes === undefined, from: "its shots' estimates" }),

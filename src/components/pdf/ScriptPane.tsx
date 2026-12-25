@@ -10,15 +10,14 @@ import { useCoverageText } from "./OpenPassages";
 import { PdfViewer } from "./PdfViewer";
 
 export function ScriptPane() {
-  const project = useProjectStore((s) => s.project);
+  const projectName = useProjectStore((s) => s.project.name);
+  const fileName = useProjectStore((s) => s.project.script?.fileName ?? "");
+  const fontKey = useProjectStore((s) => collectMarkFontFamilies(s.project).join("\0"));
   const scriptPdfFile = useSessionStore((s) => s.scriptPdfFile);
   const setScriptPdfFile = useSessionStore((s) => s.setScriptPdfFile);
-  const fileName = project.script?.fileName ?? "";
 
   const cacheHint =
     fileName && !scriptPdfFile ? `PDF not in browser cache. Import "${fileName}" to view the script.` : null;
-
-  const fontKey = collectMarkFontFamilies(project).join("\0");
 
   useEffect(() => {
     const families = fontKey ? fontKey.split("\0") : [];
@@ -33,7 +32,7 @@ export function ScriptPane() {
     }
     if (scriptPdfFile?.name === fileName) return;
 
-    void loadPdfFromCache(cacheKeyFor(project.name, fileName)).then((file) => {
+    void loadPdfFromCache(cacheKeyFor(projectName, fileName)).then((file) => {
       if (cancelled) return;
       setScriptPdfFile(file);
       if (file && !useProjectStore.getState().project.script?.pages.length) void commands.adoptScript(file);
@@ -42,7 +41,7 @@ export function ScriptPane() {
     return () => {
       cancelled = true;
     };
-  }, [project.name, fileName, scriptPdfFile?.name, setScriptPdfFile]);
+  }, [projectName, fileName, scriptPdfFile?.name, setScriptPdfFile]);
 
   useCoverageText(scriptPdfFile);
 

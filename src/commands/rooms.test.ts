@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newPlanItem, type PlanKind } from "../lib/planItems";
 import { roomOf } from "../model/rooms";
-import { addScene } from "../model/edits";
-import { createScene } from "../model/defaults";
+import { addScene, addShot, updateShot } from "../model/edits";
+import { createScene, createShot } from "../model/defaults";
 import { setupsInScript } from "../model/setups";
 import type { ShapeMark } from "../model/types";
 import { applyDrawing, drawing } from "../stores/drawing";
@@ -99,6 +99,51 @@ describe("copies", () => {
     expect(useProjectStore.getState().project.marks).toHaveLength(0);
     expect(session().notices).toHaveLength(1);
     session().setTab("setups");
+  });
+});
+
+describe("a blank plan", () => {
+  /** A scene with one setup, whose plan has something on it at a scale. */
+  function sceneWith(unit: "ft" | "m") {
+    const scene = createScene();
+    useProjectStore.getState().apply(addScene(scene));
+    session().select("scene", scene.id);
+    commands.newSetupHere();
+    commands.setPlanScale({ unit, pt: 20 });
+    put("wall", 200, 200);
+  }
+  const scale = () => commands.planSetup()!.plan?.scale;
+
+  it("takes the scale of its own scene before that of the rest of the project", () => {
+    sceneWith("ft");
+    const feet = useProjectStore.getState().project.scenes.at(-1)!.id;
+    sceneWith("m");
+    session().select("scene", feet);
+    commands.newSetupHere();
+    expect(scale()).toBeUndefined();
+    commands.pickPlanTool("camera");
+    expect(scale()).toEqual({ unit: "ft", pt: 20 });
+  });
+});
+
+describe("the cast on the plan", () => {
+  it("offers who is in the setup's shots first, without who is there already", () => {
+    open(0);
+    commands.newShotFromCamera(item("camera").id);
+    const { scenes } = useProjectStore.getState().project;
+    const [mine, other] = [scenes[0]!.shots.at(-1)!.id, createShot(useProjectStore.getState().project)];
+    useProjectStore.getState().apply(addShot(scenes[0]!.id, { ...other, cast: ["Vera", "Milo"] }));
+    useProjectStore.getState().apply(updateShot(mine, (shot) => ({ ...shot, cast: ["Milo", "Ada"] })));
+    commands.nameItem(item("actor").id, " ada ");
+    expect(item("actor").plan!.label).toBe("ada");
+    expect(commands.castForPlan(useProjectStore.getState().project)).toEqual(["Milo", "Vera"]);
+  });
+
+  it("a tool can stay on, and is put down with the Select tool", () => {
+    commands.pickPlanTool("actor", { several: true, actor: "Milo" });
+    expect(session()).toMatchObject({ activeTool: "plan", planKind: "actor", placeSeveral: true, nextActor: "Milo" });
+    session().setActiveTool("select");
+    expect(session()).toMatchObject({ placeSeveral: false, nextActor: null });
   });
 });
 

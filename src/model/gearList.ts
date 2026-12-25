@@ -1,13 +1,15 @@
 /*
  * What to bring on each shoot day: cameras, lenses, support, lights and grip
- * gear, added up from the setups and shots of the day. Gear is used again from
+ * gear, added up from the setups, their floor plans and the shots of the day. Gear is used again from
  * setup to setup, so an amount is the most that is needed at once.
  */
 import { effectiveSetup, effectiveShot, type EffectiveShot } from "./captions";
+import { isGrip, lightType } from "../lib/planLights";
+import { planOf } from "./rooms";
 import { fieldOn } from "./shotFields";
 import { setupOf, setupsInShooting, shotsOf } from "./setups";
 import { shotIdLabel } from "./shotList";
-import type { Project } from "./types";
+import type { Project, Setup } from "./types";
 
 export type GearItem = { kind: string; name: string; amount: number; usedIn: string[] };
 export type GearDay = { date: string; items: GearItem[]; setups: number; shots: number };
@@ -29,8 +31,23 @@ export function readAmount(text: string): { name: string; amount: number } {
   return Number(count) > 0 ? { name: rest.trim(), amount: Number(count) } : { name, amount: 1 };
 }
 
+/** The models of the lights on a setup's floor plan, two of the same as an amount of 2. */
+function planGear(project: Project, setup: Setup): { kind: string; name: string; amount: number }[] {
+  const found = new Map<string, { kind: string; name: string; amount: number }>();
+  for (const mark of planOf(project, setup).marks) {
+    if (mark.kind !== "shape" || mark.shape !== "light" || lightType(mark.plan) === "Sunlight") continue;
+    for (const model of mark.plan?.models ?? []) {
+      const { name, amount } = readAmount(model);
+      const kind = isGrip(mark.plan) ? "Grip" : "Light";
+      const key = `${kind}\n${name.toLowerCase()}`;
+      found.set(key, { kind, name: found.get(key)?.name ?? name, amount: (found.get(key)?.amount ?? 0) + amount });
+    }
+  }
+  return [...found.values()];
+}
+
 /** One place gear is used: a setup with its shots on one day, or a shot with no setup. */
-type Place = { date: string; label: string; values: EffectiveShot[]; isSetup: boolean; shots: number };
+type Place = { date: string; label: string; values: EffectiveShot[]; plan?: ReturnType<typeof planGear>; isSetup: boolean; shots: number };
 
 function places(project: Project, sceneIds: string[] | null): Place[] {
   const wanted = (id: string) => !sceneIds || sceneIds.includes(id);
@@ -39,9 +56,10 @@ function places(project: Project, sceneIds: string[] | null): Place[] {
   for (const { scene, sceneIndex, setup } of setupsInShooting(project)) {
     if (!wanted(scene.id)) continue;
     const shots = shotsOf(scene, setup.id);
+    const plan = planGear(project, setup);
     if (shots.length === 0) {
       const values = effectiveSetup(scene, setup.defaults);
-      out.push({ date: values.date ?? "", label: setup.name, values: [values], isSetup: true, shots: 0 });
+      out.push({ date: values.date ?? "", label: setup.name, values: [values], plan, isSetup: true, shots: 0 });
       continue;
     }
     const days = new Map<string, Place>();
@@ -50,7 +68,7 @@ function places(project: Project, sceneIds: string[] | null): Place[] {
       const values = effectiveShot(scene, shot);
       const date = values.date ?? "";
       let place = days.get(date);
-      if (!place) days.set(date, (place = { date, label: "", values: [], isSetup: true, shots: 0 }));
+      if (!place) days.set(date, (place = { date, label: "", values: [], plan, isSetup: true, shots: 0 }));
       place.values.push(values);
       place.shots += 1;
       place.label += `${place.label ? ", " : ""}${idOf(sceneIndex, scene.shots.indexOf(shot))}`;
@@ -78,8 +96,8 @@ export function gearList(project: Project, sceneIds: string[] | null = null): Ge
     entry.day.setups += place.isSetup ? 1 : 0;
     entry.day.shots += place.shots;
     for (const { kind, read } of kinds) {
-      for (const text of new Set(place.values.flatMap(read).map((one) => one.trim()).filter(Boolean))) {
-        const { name, amount } = readAmount(text);
+      const typed = [...new Set(place.values.flatMap(read).map((one) => one.trim()).filter(Boolean))].map(readAmount);
+      for (const { name, amount } of [...typed, ...(place.plan ?? []).filter((one) => one.kind === kind)]) {
         const key = `${kind}\n${name.toLowerCase()}`;
         const item = entry.items.get(key);
         if (!item) entry.items.set(key, { kind, name, amount, usedIn: [place.label] });

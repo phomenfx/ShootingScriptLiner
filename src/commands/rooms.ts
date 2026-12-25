@@ -1,11 +1,12 @@
 /** Rooms, the items setups share through them, and new setups in the same place. */
-import { type PlanTool, facingCamera, followActors, itemName, lineActors, newPlanItem, withNextStop, withoutLastStop } from "../lib/planItems";
+import { type PlanTool, facingCamera, followItems, itemName, lineActors, newPlanItem } from "../lib/planItems";
 import { newId } from "../lib/ids";
 import { PLAN_SCALES } from "../lib/planSizes";
 import { closedWalls, cornerNear, isWall, removeCorner, splitWall, withOpenings } from "../lib/planWalls";
 import type { Point } from "../lib/geometry";
 import { endsOf } from "../lib/planItems";
 import { deleteMarks, updateMark, type Edit } from "../model/edits";
+import { inUsualStyle } from "../model/markDefaults";
 import {
   backToRoom,
   canShare,
@@ -22,6 +23,7 @@ import {
   makeRoom,
   newIds,
   onlyHere,
+  planOf,
   planCopyOfRoom,
   planInSameRoom,
   renameRoom,
@@ -33,9 +35,9 @@ import {
   showHiddenItems,
   whereIs,
 } from "../model/rooms";
-import { addSetup, createSetup, findSetup, nextSetupName } from "../model/setups";
+import { addSetup, createSetup, findSetup, nextSetupName, shotsOf } from "../model/setups";
 import { findSheet, onSheet, updateSheet } from "../model/sheets";
-import type { Mark, PlanScale, Project, Setup, ShapeMark } from "../model/types";
+import type { Mark, PlanScale, Project, Scene, Setup, ShapeMark, Sheet } from "../model/types";
 import { applyDrawing, currentSheet, drawing, openSetupId, watchDrawing } from "../stores/drawing";
 import { applyIntoLastStep, breakUndoGroup, pointerHeld, useProjectStore } from "../stores/projectStore";
 import type { Notice } from "../stores/sessionStore";
@@ -220,13 +222,14 @@ export function showHiddenHere(): void {
 }
 
 /** What can be done about sharing what is picked, for menus and buttons. */
-export function sharingActions(at: Sharing): { label: string; hint: string; run: () => void }[] {
+/** What can be done about it. `short` is the name on a button beside the words. */
+export function sharingActions(at: Sharing): { label: string; short: string; hint: string; run: () => void }[] {
   return [
-    ...(at.shared.length ? [{ label: "Only in this setup", hint: `${at.setup.name} gets its own. The other setups keep theirs.`, run: keepHere }] : []),
-    ...(at.shared.length ? [{ label: "Hide in this setup", hint: "It stays in the other setups.", run: hideHere }] : []),
-    ...(at.versions.length ? [{ label: "Go back to the room's version", hint: "Share it again, as it is in the other setups.", run: followRoom }] : []),
-    ...(at.versions.length ? [{ label: "Use this version in every setup", hint: "Share it again, as it is here.", run: shareWithRoom }] : []),
-    ...(at.own.length && !at.versions.length ? [{ label: "Share with the room", hint: "It shows in every setup in the room.", run: shareWithRoom }] : []),
+    ...(at.shared.length ? [{ label: "Only in this setup", short: "Only here", hint: `${at.setup.name} gets its own. The other setups keep theirs.`, run: keepHere }] : []),
+    ...(at.shared.length ? [{ label: "Hide in this setup", short: "Hide here", hint: "It stays in the other setups.", run: hideHere }] : []),
+    ...(at.versions.length ? [{ label: "Go back to the room's version", short: "Use the room's", hint: "Share it again, as it is in the other setups.", run: followRoom }] : []),
+    ...(at.versions.length ? [{ label: "Use this version in every setup", short: "Use in all", hint: "Share it again, as it is here.", run: shareWithRoom }] : []),
+    ...(at.own.length && !at.versions.length ? [{ label: "Share with the room", short: "Share with room", hint: "It shows in every setup in the room.", run: shareWithRoom }] : []),
   ];
 }
 
@@ -277,16 +280,17 @@ export const setScaleLength = (pt: number): void =>
   useProjectStore.getState().apply(updateSheet(currentSheet(), (sheet) => (sheet.scale && sheet.scale.pt !== pt ? { ...sheet, scale: { ...sheet.scale, pt } } : sheet)));
 
 /**
- * Before something is put on a blank plan: gives it the scale the project's
- * other plans have. When there are none yet, asks for one first.
+ * Before something is put on a blank plan: gives it the scale other plans of
+ * its scene have, or else the project's. When there are none, asks for one first.
  */
 function withScale(then: () => void): void {
   const p = project();
   const setup = planSetup(p);
   const sheet = findSheet(p, currentSheet());
   if (!setup || !sheet || sheet.scale || sheet.marks.length > 0 || session().sketches.includes(setup.id)) return then();
-  const used = [...(p.rooms ?? []).map((room) => room.sheet), ...p.scenes.flatMap((scene) => (scene.setups ?? []).flatMap((one) => (one.plan && !one.roomId ? [one.plan] : [])))].filter((plan) => plan.scale || plan.marks.length > 0);
-  const last = used[used.length - 1];
+  const started = (plans: (Sheet | undefined)[]) => plans.filter((plan): plan is Sheet => !!plan && (!!plan.scale || plan.marks.length > 0));
+  const plansOf = (scene: Scene) => started((scene.setups ?? []).map((one) => roomOf(p, one)?.sheet ?? one.plan));
+  const last = plansOf(findSetup(p, setup.id)!.scene).at(-1) ?? started([...(p.rooms ?? []).map((room) => room.sheet), ...p.scenes.flatMap(plansOf)]).at(-1);
   if (last) {
     if (last.scale) setPlanScale({ ...last.scale });
     return then();
@@ -298,10 +302,22 @@ function withScale(then: () => void): void {
   });
 }
 
-/** Picks what the plan tool puts down next. */
-export function pickPlanTool(kind: PlanTool): void {
+/** Picks what the plan tool puts down next: one, or with `several` one after another. An actor can come with a name. */
+export function pickPlanTool(kind: PlanTool, { several = false, actor = null }: { several?: boolean; actor?: string | null } = {}): void {
   if (kind === "axis") return addAxis();
-  withScale(() => session().setPlanKind(kind));
+  withScale(() => session().setPlanKind(kind, { several, actor }));
+}
+
+/** The cast to put on the plan: who is in the setup's shots first, then everyone else, without those who are there. */
+export function castForPlan(p: Project): string[] {
+  const setup = planSetup(p);
+  if (!setup) return [];
+  const { scene } = findSetup(p, setup.id)!;
+  const inShots = shotsOf(scene, setup.id).flatMap((shot) => shot.cast ?? []);
+  const inScene = scene.shots.flatMap((shot) => shot.cast ?? []);
+  const all = p.scenes.flatMap((scene) => scene.shots.flatMap((shot) => shot.cast ?? []));
+  const there = new Set(planOf(p, setup).marks.flatMap((mark) => (mark.kind === "shape" && mark.shape === "actor" && mark.plan?.label ? [mark.plan.label.trim().toLowerCase()] : [])));
+  return [...new Set([...inShots, ...inScene, ...(p.settings.suggestions?.cast ?? []), ...all])].filter((name) => name.trim() && !there.has(name.trim().toLowerCase()));
 }
 
 /** Writes the length of every wall. On a plan without a scale, asks for one first. */
@@ -364,9 +380,9 @@ export function addAxis(): void {
     return;
   }
   const page = drawing().script!.pages[0]!;
-  const axis = newPlanItem("axis", 1, { x: page.widthPt / 2, y: page.heightPt / 2 }, marks);
+  const axis = inUsualStyle(drawing().settings, newPlanItem("axis", 1, { x: page.widthPt / 2, y: page.heightPt / 2 }, marks));
   // Placed on its actors at once: that is where it stays in setups that don't have them.
-  const placed = followActors([...marks, { ...axis, plan: { between: [names[0]!, names[1]!] } }], page).at(-1) as ShapeMark;
+  const placed = followItems([...marks, { ...axis, plan: { between: [names[0]!, names[1]!] } }], page).at(-1) as ShapeMark;
   session().setActiveTool("select");
   addAndSelect([facingCamera(placed, marks)]);
 }
@@ -425,12 +441,12 @@ export function editPlanItem(id: string, edit: (shape: ShapeMark) => ShapeMark):
   breakUndoGroup();
 }
 
-export function addStop(id: string): void {
-  const page = drawing().script?.pages[0];
-  if (page) editPlanItem(id, (shape) => withNextStop(shape, page));
-}
-
-export const removeStop = (id: string): void => editPlanItem(id, withoutLastStop);
+/** Names an item on the plan. A blank name takes its name away. */
+export const nameItem = (id: string, name: string): void =>
+  editPlanItem(id, (shape) => {
+    const { label: _before, ...plan } = shape.plan ?? {};
+    return { ...shape, plan: name.trim() ? { ...plan, label: name.trim() } : plan };
+  });
 
 export const flipItem = (id: string): void => editPlanItem(id, (shape) => ({ ...shape, plan: { ...shape.plan, flip: !shape.plan?.flip } }));
 

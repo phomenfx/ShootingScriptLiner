@@ -11,11 +11,13 @@ import type {
   GuideLine,
   LineMark,
   Mark,
+  PlanStyle,
   Project,
   ProjectSettings,
   Scene,
   ScriptInfo,
   Sheet,
+  ShapeMark,
   Shot,
   ShotOwn,
 } from "./types";
@@ -217,8 +219,23 @@ function unlinkShots(whole: Project, shots: Shot[]): Project {
 
 /* ---------- marks ---------- */
 
+/** Marks with the arrows among them tied to other ids. An end with no new id is let go. */
+export const retied = (marks: Mark[], idFor: (id: string) => string | undefined): Mark[] =>
+  marks.map((mark) => {
+    if (mark.kind !== "shape" || !mark.plan?.ties) return mark;
+    const { ties, ...plan } = mark.plan;
+    const [from, to] = [ties.from && idFor(ties.from), ties.to && idFor(ties.to)];
+    return { ...mark, plan: from || to ? { ...plan, ties: { ...(from ? { from } : {}), ...(to ? { to } : {}) } } : plan };
+  });
+
+/** Copies, in the order of what they were made from, with the arrows between them tied to each other. */
+export function tiedAsBefore(copies: Mark[], from: Mark[]): Mark[] {
+  const ids = new Map(from.map((mark, i) => [mark.id, copies[i]!.id]));
+  return retied(copies, (id) => ids.get(id));
+}
+
 /** Copies of marks as they are, but for their ids. */
-export const copyMarks = (marks: Mark[]): Mark[] => structuredClone(marks).map((mark) => ({ ...mark, id: newId() }));
+export const copyMarks = (marks: Mark[]): Mark[] => tiedAsBefore(structuredClone(marks).map((mark) => ({ ...mark, id: newId() })), marks);
 
 /** A copy of a sheet whose marks are its own. */
 export const copySheet = (sheet: Sheet): Sheet => ({ ...structuredClone(sheet), marks: copyMarks(sheet.marks) });
@@ -227,6 +244,18 @@ export const addMarks =
   (marks: Mark[]): Edit =>
   (project) =>
     marks.length === 0 ? project : { ...project, marks: [...project.marks, ...onTop(marks, project.marks)] };
+
+const PLAN_STYLE = ["textColor", "textStyle", "coneOpacityPct"] as const;
+
+const set = <T extends object>(on: T, patch: object): T => Object.fromEntries(Object.entries({ ...on, ...patch }).filter(([, value]) => value !== undefined)) as T;
+
+/** Changes how a shape or floor plan item looks. A key given as undefined goes back to the usual. */
+export function withLook(shape: ShapeMark, look: PlanStyle): ShapeMark {
+  const isPlan = ([key]: [string, unknown]) => (PLAN_STYLE as readonly string[]).includes(key);
+  const own = Object.fromEntries(Object.entries(look).filter((one) => !isPlan(one)));
+  const plan = Object.fromEntries(Object.entries(look).filter(isPlan));
+  return { ...set(shape, own), ...(shape.plan ? { plan: set(shape.plan, plan) } : {}) };
+}
 
 export const updateMark =
   (markId: string, recipe: (mark: Mark) => Mark): Edit =>
@@ -265,8 +294,8 @@ export const CLONE_NUDGE_PT = 12;
 function movedBy(mark: Mark, dx: number, dy: number): Mark {
   if (mark.kind === "line") return { ...mark, points: mark.points.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })) };
   const moved = { ...mark, x: mark.x + dx, y: mark.y + dy };
-  // An actor's other positions go along.
-  if (moved.kind === "shape" && moved.plan?.stops) moved.plan = { ...moved.plan, stops: moved.plan.stops.map((p) => ({ x: p.x + dx, y: p.y + dy })) };
+  // Its other positions go along.
+  if (moved.kind === "shape" && moved.plan?.stops) moved.plan = { ...moved.plan, stops: moved.plan.stops.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })) };
   return moved;
 }
 
