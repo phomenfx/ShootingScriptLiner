@@ -13,7 +13,7 @@ export type MenuEntry =
       hint?: string;
       onSelect: () => void;
     }
-  | { kind: "check"; label: string; checked: boolean; shortcut?: string; disabled?: boolean; onChange: (checked: boolean) => void }
+  | { kind: "check"; label: string; checked: boolean; shortcut?: string; disabled?: boolean; hint?: string; onChange: (checked: boolean) => void }
   | { kind: "radio"; label: string; checked: boolean; shortcut?: string; onSelect: () => void }
   /** A row that opens its own list to the side. */
   | { kind: "sub"; label: string; disabled?: boolean; entries: MenuEntry[] };
@@ -68,6 +68,7 @@ function MenuEntries({ entries }: { entries: MenuEntry[] }) {
               key={index}
               checked={entry.checked}
               disabled={entry.disabled}
+              title={entry.hint}
               onCheckedChange={(checked) => entry.onChange(checked === true)}
             >
               <span className="menu-mark">{entry.checked ? "✓" : ""}</span>

@@ -34,11 +34,10 @@ const SCRIPT_TEXT = /:$|\(cont[’']?d\)$|^(\d+[a-z]?\.?\s+)?(int|ext|est|i\/e)\
 const headerForm = (line: string) => line.replace(/\s+/g, " ").trim().toLowerCase().replace(/\d+[a-z]?\b/g, "#");
 
 /**
- * The pages without their page numbers and running headers or footers: lines
- * that repeat at the edge of several pages. A draft's name or date up there
- * changes on every page, which would hide the real edits.
+ * Says which lines are page numbers and running headers or footers: lines that
+ * repeat at the edge of several pages.
  */
-export function withoutHeaders(pages: string[][]): string[][] {
+export function isPageHeader(pages: string[][]): (page: number, line: number) => boolean {
   const atEdge = (lines: string[], i: number) => i < EDGE_LINES || i >= lines.length - EDGE_LINES;
   const seen = new Map<string, number>();
   for (const lines of pages) {
@@ -47,7 +46,13 @@ export function withoutHeaders(pages: string[][]): string[][] {
   }
   const enough = Math.max(2, Math.min(3, pages.length));
   const isHeader = (line: string) => PAGE_NUMBER.test(line.trim()) || (!SCRIPT_TEXT.test(line.trim()) && (seen.get(headerForm(line)) ?? 0) >= enough);
-  return pages.map((lines) => lines.filter((line, i) => !(atEdge(lines, i) && isHeader(line))));
+  return (page, i) => atEdge(pages[page]!, i) && isHeader(pages[page]![i]!);
+}
+
+/** The pages without them. A draft's name or date up there changes on every page, which would hide the real edits. */
+export function withoutHeaders(pages: string[][]): string[][] {
+  const header = isPageHeader(pages);
+  return pages.map((lines, p) => lines.filter((_, i) => !header(p, i)));
 }
 
 export type ScriptComparison = {

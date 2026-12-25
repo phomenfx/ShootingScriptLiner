@@ -43,6 +43,7 @@ export function TopBar() {
   const firstPageAlone = useProjectStore((s) => s.project.settings.drawing.firstPageAlone);
 
   const hasScript = useProjectStore((s) => !!s.project.script);
+  const coverageOn = useSessionStore((s) => s.coverage.on);
   const hasBoards = useProjectStore((s) => hasSheets(s.project, "storyboard"));
   const hasSetups = useProjectStore((s) => hasSheets(s.project, "setups"));
   const sheetExports: MenuEntry[] = [
@@ -151,6 +152,14 @@ export function TopBar() {
     },
     { kind: "check", label: "Alignment guides", checked: prefs.alignmentGuides, shortcut: keysFor("guides"), onChange: prefs.setAlignmentGuides },
     { kind: "check", label: "Rulers and guide lines", checked: prefs.rulers, shortcut: keysFor("rulers"), onChange: prefs.setRulers },
+    {
+      kind: "check",
+      label: "Coverage check",
+      hint: "Marks text in scenes that no line covers. It never prints.",
+      checked: coverageOn,
+      disabled: !hasScript,
+      onChange: commands.setCoverageCheck,
+    },
     { label: "Clear guide lines", disabled: !hasGuides, onSelect: commands.clearGuides },
     { kind: "check", label: "Swap side panels", checked: prefs.panels.swapSides, onChange: prefs.setSwapSides },
     SEPARATOR,

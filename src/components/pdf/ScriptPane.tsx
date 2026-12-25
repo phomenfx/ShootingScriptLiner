@@ -6,6 +6,7 @@ import { collectMarkFontFamilies } from "../../lib/projectFonts";
 import * as commands from "../../commands";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
+import { useCoverageText } from "./OpenPassages";
 import { PdfViewer } from "./PdfViewer";
 
 export function ScriptPane() {
@@ -42,6 +43,8 @@ export function ScriptPane() {
       cancelled = true;
     };
   }, [project.name, fileName, scriptPdfFile?.name, setScriptPdfFile]);
+
+  useCoverageText(scriptPdfFile);
 
   return (
     <div className="script-pane">

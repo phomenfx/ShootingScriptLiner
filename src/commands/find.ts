@@ -5,6 +5,16 @@ import { errorText, notify, project, session } from "./shared";
 
 const layoutCache = new WeakMap<File, Promise<PageText[]>>();
 
+/** The script's text with where it sits. Read once for each file. */
+export function scriptLayout(file: File): Promise<PageText[]> {
+  let layout = layoutCache.get(file);
+  if (!layout) {
+    layout = import("../io/scriptText").then(({ readScriptLayout }) => readScriptLayout(file));
+    layoutCache.set(file, layout);
+  }
+  return layout;
+}
+
 /** Opens the find bar (Ctrl+F). */
 export function openFind(): void {
   if (!project().script) {
@@ -26,15 +36,9 @@ export async function setFindQuery(query: string): Promise<void> {
   if (!query.trim()) return session().setFind({ matches: [], index: 0, busy: false });
   const file = await scriptFileForExport();
   if (!file) return;
-  let layout = layoutCache.get(file);
-  if (!layout) {
-    session().setFind({ busy: true });
-    const { readScriptLayout } = await import("../io/scriptText");
-    layout = readScriptLayout(file);
-    layoutCache.set(file, layout);
-  }
+  if (!layoutCache.has(file)) session().setFind({ busy: true });
   try {
-    const pages = await layout;
+    const pages = await scriptLayout(file);
     if (session().find.query !== query) return; // typed on since
     const matches = findMatches(pages, query);
     const fromPage = session().viewerPage;

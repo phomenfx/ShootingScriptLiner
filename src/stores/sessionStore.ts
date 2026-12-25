@@ -5,7 +5,7 @@ import type { ProjectSettings } from "../model/types";
  * What is going on in this window right now: selection, tool, page, open
  * dialogs, clipboard, the loaded script PDF. None of it is saved.
  */
-import type { FindMatch } from "../model/findText";
+import type { FindMatch, TextLine } from "../model/findText";
 import type { OutlineClip } from "../model/outlineClipboard";
 import { DEFAULT_PDF_OPTIONS, type PdfExportOptions } from "../model/pdfOptions";
 import { create } from "zustand";
@@ -151,6 +151,9 @@ type SessionState = {
   /** Find on script (Ctrl+F). */
   find: { open: boolean; query: string; matches: FindMatch[]; index: number; busy: boolean };
   setFind: (patch: Partial<SessionState["find"]>) => void;
+  /** Coverage check: marks script text no line covers. `text` is what to check on each page, once it is read. */
+  coverage: { on: boolean; text: TextLine[][] | null };
+  setCoverage: (patch: Partial<SessionState["coverage"]>) => void;
   /** On a narrow window, the one side panel that is open (null: none). */
   compactPanel: "properties" | "scenes" | null;
   setCompactPanel: (panel: "properties" | "scenes" | null) => void;
@@ -299,6 +302,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   outlineClipboard: null,
   find: { open: false, query: "", matches: [], index: 0, busy: false },
   setFind: (patch) => set((s) => ({ find: { ...s.find, ...patch } })),
+  coverage: { on: false, text: null },
+  setCoverage: (patch) => set((s) => ({ coverage: { ...s.coverage, ...patch } })),
   compactPanel: "properties",
   setCompactPanel: (compactPanel) => set({ compactPanel }),
   stylusSeen: false,
