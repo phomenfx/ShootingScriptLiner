@@ -1,4 +1,4 @@
-import type { TableFilter } from "../model/shotTable";
+import type { TableFilter, TableSort } from "../model/shotTable";
 import type { ProjectSettings } from "../model/types";
 /**
  * What is going on in this window right now: selection, tool, page, open
@@ -43,6 +43,9 @@ type SessionState = {
   setTableSearch: (search: string) => void;
   tableFilters: TableFilter[];
   setTableFilters: (filters: TableFilter[]) => void;
+  /** The column the table is sorted by. */
+  tableSort: TableSort | null;
+  setTableSort: (sort: TableSort | null) => void;
   setPathPoint: (point: { markId: string; index: number } | null) => void;
   /** Scenes folded in the Scenes list. */
   collapsedSceneIds: Record<string, true>;
@@ -151,6 +154,7 @@ export const useSessionStore = create<SessionState>((set) => ({
   lineSegment: null, pathPoint: null, pathDrawing: 0,
   tableSearch: "",
   tableFilters: [],
+  tableSort: null,
   collapsedSceneIds: {},
   activeTool: "select",
   shapeKind: "rectangle",
@@ -200,6 +204,7 @@ export const useSessionStore = create<SessionState>((set) => ({
   setPathDrawing: (pathDrawing) => set({ pathDrawing }),
   setTableSearch: (tableSearch) => set({ tableSearch }),
   setTableFilters: (tableFilters) => set({ tableFilters }),
+  setTableSort: (tableSort) => set({ tableSort }),
   setLineSegment: (lineId, index) => set({ lineSegment: { lineId, index } }),
   clearLineSegment: () => set({ lineSegment: null }),
   setMarkTab: (markTab) => set({ markTab }),
@@ -262,6 +267,7 @@ export const useSessionStore = create<SessionState>((set) => ({
       pathDrawing: 0,
       tableSearch: "",
       tableFilters: [],
+      tableSort: null,
       collapsedSceneIds: {},
       activeTool: "select",
       snapEnabled: true,

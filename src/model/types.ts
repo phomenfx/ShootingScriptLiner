@@ -129,6 +129,8 @@ export type Shot = {
   /** Per-shot print checkboxes that differ from the project caption settings. */
   print?: Record<string, boolean>;
   own?: ShotOwn;
+  /** Values of the project's own columns, by column id. */
+  custom?: Record<string, string>;
 } & ShotExtras;
 
 export type Scene = {
@@ -396,6 +398,18 @@ export type TextDefaults = {
   outline?: Outline;
 };
 
+/** What a project's own column holds. */
+export type CustomFieldKind = "text" | "number" | "checkbox" | "choice";
+
+/** A column the project adds itself. Its id starts with "custom:". */
+export type CustomField = {
+  id: string;
+  label: string;
+  kind: CustomFieldKind;
+  /** The list to pick from, for a column of choices. */
+  choices?: string[];
+};
+
 export type ProjectSettings = {
   general: {
     shotIdStyle: "letter" | "decimal";
@@ -436,6 +450,8 @@ export type ProjectSettings = {
   suggestions?: Partial<Record<string, string[]>>;
   /** Fields turned off for this project (Settings > Columns), by table column. */
   fieldsOff?: string[];
+  /** Columns added to this project (Settings > Columns). */
+  customFields?: CustomField[];
   /** Export choices saved with the project (lined PDF and shot list PDF dialogs). */
   exportChoices?: { linedPdf?: PdfExportOptions; shotListPdf?: ShotListPdfOptions };
 };

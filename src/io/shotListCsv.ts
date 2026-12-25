@@ -7,6 +7,7 @@
  * " + ", and cameras are separated by "; ".
  */
 import { EXTRA_FIELDS, fieldOn } from "../model/shotFields";
+import { customFields, customText } from "../model/customFields";
 import { cameraNames, effectiveShot } from "../model/captions";
 import { formatEighths, formatPageRange, shotLength } from "../model/pageLength";
 import { choiceLabel } from "../model/registry";
@@ -67,6 +68,7 @@ function emptyRow(): ShotListRow {
 
 export function buildShotListRows(project: Project): ShotListRow[] {
   const lists = project.settings.lists;
+  const custom = customFields(project);
   const rows: ShotListRow[] = [];
   for (const { scene, sceneIndex, shots } of listScenes(project)) {
     const sceneNumber = sceneNumberOf(project, sceneIndex);
@@ -127,6 +129,7 @@ export function buildShotListRows(project: Project): ShotListRow[] {
         Eighths: length.lineCount > 0 ? formatEighths(length.eighths) : "",
         Lines: String(length.lineCount),
         Color: shot.color,
+        ...Object.fromEntries(custom.map((f) => [f.label, customText(f, shot)])),
       });
     }
   }
@@ -137,9 +140,10 @@ function csvCell(value: string): string {
   return /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
-/** CSV text with a byte-order mark so spreadsheet apps read accents correctly. With a project, columns it has turned off are left out. */
+/** CSV text with a byte-order mark so spreadsheet apps read accents correctly. With a project, its own columns are added and those it has turned off are left out. */
 export function rowsToCsv(rows: ShotListRow[], project?: Project): string {
-  const heads = COLUMNS.filter((c) => !project || !c.field || fieldOn(project, c.field)).map((c) => c.head);
+  const own = project ? customFields(project).map((f) => ({ head: f.label, field: f.id })) : [];
+  const heads = [...COLUMNS, ...own].filter((c) => !project || !c.field || fieldOn(project, c.field)).map((c) => c.head);
   const lines = [heads.map(csvCell).join(","), ...rows.map((row) => heads.map((head) => csvCell(row[head] ?? "")).join(","))];
   return `﻿${lines.join("\r\n")}`;
 }

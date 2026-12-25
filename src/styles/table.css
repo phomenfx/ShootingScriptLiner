@@ -257,3 +257,30 @@
   font: inherit;
   cursor: pointer;
 }
+
+/* Sorting, filtering and checkbox columns */
+.th-sort {
+  margin-left: 0.25rem;
+  vertical-align: -1px;
+  color: var(--color-accent);
+}
+
+.shot-table thead th {
+  cursor: pointer;
+}
+
+.table-chip-text {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table-check {
+  display: block;
+  color: var(--color-text-dim);
+}
+
+.table-check.is-on {
+  color: var(--color-accent);
+}

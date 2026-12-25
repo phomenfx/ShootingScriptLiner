@@ -11,6 +11,8 @@ export type ContextMenuItem =
   | { label: string; shortcut?: string; disabled?: boolean; danger?: boolean; onSelect: () => void }
   /** A row that opens its own list to the side. */
   | { label: string; sub: ContextMenuItem[] }
+  /** A small title over the rows below it. */
+  | { heading: string }
   | "separator";
 
 type MenuState = { at: { x: number; y: number } | null; items: ContextMenuItem[] };
@@ -24,10 +26,15 @@ export function openContextMenu(e: ReactMouseEvent | MouseEvent, items: ContextM
   useMenu.setState({ at: { x: e.clientX, y: e.clientY }, items });
 }
 
-function Rows({ items }: { items: ContextMenuItem[] }) {
+/** The rows of a menu, for use in any dropdown. */
+export function MenuRows({ items }: { items: ContextMenuItem[] }) {
   return items.map((item, index) =>
     item === "separator" ? (
       <Dropdown.Separator key={index} className="menu-separator" />
+    ) : "heading" in item ? (
+      <Dropdown.Label key={index} className="menu-label">
+        {item.heading}
+      </Dropdown.Label>
     ) : "sub" in item ? (
       <Dropdown.Sub key={index}>
         <Dropdown.SubTrigger className="menu-item">
@@ -36,7 +43,7 @@ function Rows({ items }: { items: ContextMenuItem[] }) {
         </Dropdown.SubTrigger>
         <Dropdown.Portal>
           <Dropdown.SubContent className="menu menu-sub" sideOffset={2} alignOffset={-4}>
-            <Rows items={item.sub} />
+            <MenuRows items={item.sub} />
           </Dropdown.SubContent>
         </Dropdown.Portal>
       </Dropdown.Sub>
@@ -60,7 +67,7 @@ export function ContextMenuHost() {
       </Dropdown.Trigger>
       <Dropdown.Portal>
         <Dropdown.Content className="menu context-menu" align="start" side="bottom" sideOffset={2} collisionPadding={8}>
-          <Rows items={items} />
+          <MenuRows items={items} />
         </Dropdown.Content>
       </Dropdown.Portal>
     </Dropdown.Root>

@@ -13,7 +13,7 @@ const plan = (project: Project, text: string, mode: "update" | "add" = "update")
 
 describe("matching columns", () => {
   it("knows common header names and skips the rest", () => {
-    expect(["Scene #", "Type", "Talent", "Day Scheduled", "Lens", "Whatever"].map(matchHeader)).toEqual(["scene", "type", "cast", "date", "lens", "skip"]);
+    expect(["Scene #", "Type", "Talent", "Day Scheduled", "Lens", "Whatever"].map(matchHeader)).toEqual(["scene", "type", "cast", "date", "lens", "new"]);
   });
 });
 
@@ -165,6 +165,6 @@ describe("shot and scene numbers from the file", () => {
 
   it("sends equipment to System unless the file has a system column", () => {
     expect(guessMapping(["Shot", "Equipment"])).toEqual(["shot", "system"]);
-    expect(guessMapping(["Gear", "Support"])).toEqual(["skip", "system"]);
+    expect(guessMapping(["Gear", "Support"])).toEqual(["new", "system"]);
   });
 });

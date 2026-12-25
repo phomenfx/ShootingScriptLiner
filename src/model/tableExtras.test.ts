@@ -55,7 +55,7 @@ describe("import mapping memory", () => {
   it("remembers only choices that differ from the best match, and reuses them", () => {
     const header = ["Scene", "Shot", "Lens choice"];
     const guessed = guessMapping(header);
-    expect(guessed[2]).toBe("skip");
+    expect(guessed[2]).toBe("new");
     const chosen = [guessed[0]!, guessed[1]!, "lens" as const];
     const saved = rememberMapping({}, header, chosen);
     expect(saved).toEqual({ "lens choice": "lens" });

@@ -165,7 +165,7 @@ const ENTRIES: Entry[] = [
   plain("performance.pagesKeptLoaded", "maxMountedPdfPages", `Pages kept loaded in Continuous scroll, ${MIN_MAX_MOUNTED_PDF_PAGES} to ${MAX_MAX_MOUNTED_PDF_PAGES}. Fewer uses less memory`, range(MIN_MAX_MOUNTED_PDF_PAGES, MAX_MAX_MOUNTED_PDF_PAGES)),
 
   { section: "Shot list table" },
-  plain("table.groupBy", "tableGroupBy", 'Group the table\'s rows by "scene" or by shoot "date"', oneOf(["scene", "date"])),
+  plain("table.groupBy", "tableGroupBy", 'Group the table\'s rows by "scene", by shoot "date", or "none" for one list', oneOf(["scene", "date", "none"])),
   plain("table.zoom", "tableZoom", "Table zoom, 0.5 to 2 (1 is 100%)", (v) => {
     const n = range(0.5, 2, false)(v);
     return n === undefined ? undefined : Math.round((n as number) * 10) / 10;

@@ -18,7 +18,8 @@ export function ImportDialog() {
   const setOpen = useSessionStore((s) => s.setImportOpen);
   const pending = useSessionStore((s) => s.importText);
   const project = useProjectStore((s) => s.project);
-  const off = project.settings.fieldsOff;
+  const { fieldsOff: off, customFields: custom, importMapping: remembered } = project.settings;
+  const choices = importFields(off, custom);
   const [text, setText] = useState("");
   const [mapping, setMapping] = useState<ImportField[]>([]);
   const [mode, setMode] = useState<ImportMode>("update");
@@ -36,15 +37,14 @@ export function ImportDialog() {
     setText(next);
     setSource(name);
     const header = parseTable(next)[0] ?? [];
-    setMapping(guessMapping(header, useProjectStore.getState().project.settings.importMapping, useProjectStore.getState().project.settings.fieldsOff));
+    const s = useProjectStore.getState().project.settings;
+    setMapping(guessMapping(header, s.importMapping, s.fieldsOff, s.customFields));
   }
 
   const rows = useMemo(() => parseTable(text), [text]);
   const header = useMemo(() => rows[0] ?? [], [rows]);
-  const plan = useMemo(
-    () => (rows.length > 1 ? planImport(project, rows, mapping.length === header.length ? mapping : guessMapping(header, project.settings.importMapping, off), mode) : null),
-    [project, rows, mapping, mode, header, off]
-  );
+  const used = useMemo(() => (mapping.length === header.length ? mapping : guessMapping(header, remembered, off, custom)), [mapping, header, remembered, off, custom]);
+  const plan = useMemo(() => (rows.length > 1 ? planImport(project, rows, used, mode) : null), [project, rows, used, mode]);
 
   const close = () => {
     setOpen(false);
@@ -66,19 +66,18 @@ export function ImportDialog() {
 
   const apply = () => {
     if (!plan) return;
-    const used = mapping.length === header.length ? mapping : guessMapping(header, project.settings.importMapping, off);
     breakUndoGroup();
     // The column choices are remembered with the project for the next import.
     useProjectStore.getState().apply((current) => {
       const next = rememberingTags((p) => planImport(p, rows, used, mode).project, usePrefsStore.getState().suggestionDefaults)(current);
-      return { ...next, settings: { ...next.settings, importMapping: rememberMapping(current.settings.importMapping, header, used, current.settings.fieldsOff) } };
+      return { ...next, settings: { ...next.settings, importMapping: rememberMapping(remembered, header, plan.mapping, off, next.settings.customFields) } };
     });
     breakUndoGroup();
     close();
   };
 
   const sample = rows[1] ?? [];
-  const turnedOff = turnedOffHeaders(header, project.settings.importMapping, off);
+  const turnedOff = turnedOffHeaders(header, remembered, off, custom);
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && close()}>
       <Dialog.Portal>
@@ -121,7 +120,7 @@ export function ImportDialog() {
                             value={mapping[i] ?? "skip"}
                             onChange={(e) => setMapping(header.map((_, j) => (j === i ? (e.target.value as ImportField) : (mapping[j] ?? "skip"))))}
                           >
-                            {importFields(off).map((f) => (
+                            {choices.map((f) => (
                               <option key={f.id} value={f.id}>
                                 {f.label}
                               </option>
@@ -151,6 +150,12 @@ export function ImportDialog() {
                       <>
                         {" "}
                         {plural(plan.repeatedRows, "row")} {plan.repeatedRows === 1 ? "repeats" : "repeat"} a shot ID, so the last row with that ID wins.
+                      </>
+                    )}
+                    {plan.newColumns.length > 0 && (
+                      <>
+                        {" "}
+                        Adds {plural(plan.newColumns.length, "column")}: {plan.newColumns.map((c) => c.label).join(", ")}.
                       </>
                     )}
                     {plan.skippedColumns.length > 0 && <> Not imported: {plan.skippedColumns.join(", ")}.</>}

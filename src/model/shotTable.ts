@@ -2,6 +2,7 @@
  * The shot-list table: its columns, how each cell reads and writes, pasting a
  * block of cells, and filters. Columns match the CSV export.
  */
+import { customFields, customNumber, customText, writeCustom } from "./customFields";
 import { EXTRA_FIELDS, fieldOn, type ShotList } from "./shotFields";
 import { revisionLabel } from "./revisions";
 import { cameraNames, effectiveShot } from "./captions";
@@ -10,7 +11,7 @@ import { formatEighths, formatPageRange, shotLength } from "./pageLength";
 import { choiceEntries, choiceLabel, keyForText, keyForTypedText } from "./registry";
 import { sceneNumber } from "./numbering";
 import { shotIdLabel } from "./shotList";
-import type { CameraRow, ListEntry, Project, Scene, Shot, ShotOwn } from "./types";
+import type { CameraRow, CustomField, ListEntry, Project, Scene, Shot, ShotOwn } from "./types";
 
 type CellValue = {
   text: string;
@@ -28,7 +29,11 @@ export type TableColumn = {
   /** Read-only cells cannot be typed in or pasted into. */
   readOnly?: boolean;
   /** Cycles on click instead of opening an editor. */
-  cycles?: "status" | "priority";
+  cycles?: "status" | "priority" | "check";
+  /** What the column sorts by, when that isn't its text. */
+  sortBy?: (project: Project, scene: Scene, shot: Shot) => number | undefined;
+  /** The separate values in a cell's text, for filters. */
+  parts?: (text: string) => string[];
   read: (project: Project, scene: Scene, shot: Shot) => CellValue;
   /** The edit for typed or pasted text. Empty text clears the shot's own value. */
   write?: (project: Project, shot: Shot, text: string) => edits.Edit;
@@ -128,6 +133,10 @@ function choiceEdit(field: "status" | "priority", project: Project, shot: Shot, 
   return hit ? edits.updateShot(shot.id, (s) => ({ ...s, [field]: hit.key })) : (p) => p;
 }
 
+/** A status's or priority's place in its list. */
+const choiceRank = (field: "status" | "priority", project: Project, shot: Shot) =>
+  choiceEntries(field, project.settings.lists).findIndex((e) => e.key === shot[field]);
+
 /** "20", "20m", "1h", "1h 10m" → minutes. */
 export function parseMinutes(text: string): number | undefined {
   const t = text.trim().toLowerCase();
@@ -160,9 +169,23 @@ function camerasFromLenses(text: string, current: CameraRow[] = []): CameraRow[]
   );
 }
 
+/** One of the project's own columns. */
+const customColumn = (field: CustomField): TableColumn => ({
+  id: field.id,
+  label: field.label,
+  width: Math.max(field.kind === "checkbox" ? 4.5 : field.kind === "number" ? 5 : 8, Math.min(12, field.label.length * 0.5 + 1.5)),
+  ...(field.kind === "checkbox" ? { cycles: "check" as const } : {}),
+  ...(field.kind === "number" ? { sortBy: (_p: Project, _s: Scene, shot: Shot) => customNumber(shot.custom?.[field.id]) } : {}),
+  read: (_p, _s, shot) => ({ text: customText(field, shot) }),
+  write: (_p, shot, text) => writeCustom(shot.id, field.id, text),
+});
+
+/** Every column this project can have, whether or not it's turned on: the app's, then its own. */
+export const allColumns = (project: Project): TableColumn[] => [...TABLE_COLUMNS, ...customFields(project).map(customColumn)];
+
 /** The table's columns for this project: those turned on in Settings, and Revision only while revisions are tracked. */
 export const projectColumns = (project: Project) =>
-  TABLE_COLUMNS.filter((c) => (c.id === "revision" ? !!project.settings.revisions?.enabled : fieldOn(project, c.id)));
+  allColumns(project).filter((c) => (c.id === "revision" ? !!project.settings.revisions?.enabled : fieldOn(project, c.id)));
 
 const ALL_COLUMNS: TableColumn[] = [
   {
@@ -170,6 +193,7 @@ const ALL_COLUMNS: TableColumn[] = [
     label: "Shot",
     width: 4.5,
     readOnly: true,
+    sortBy: (project, scene, shot) => project.scenes.indexOf(scene) * 1e5 + scene.shots.indexOf(shot),
     read: (project, scene, shot) => {
       const sceneIndex = project.scenes.indexOf(scene);
       return { text: shotIdLabel(project, sceneIndex, scene.shots.indexOf(shot)) };
@@ -187,6 +211,7 @@ const ALL_COLUMNS: TableColumn[] = [
     label: "Status",
     width: 6.5,
     cycles: "status",
+    sortBy: (p, _s, shot) => choiceRank("status", p, shot),
     read: (p, _s, shot) => ({ text: choiceLabel("status", shot.status, p.settings.lists) }),
     write: (p, shot, text) => choiceEdit("status", p, shot, text),
   },
@@ -195,6 +220,7 @@ const ALL_COLUMNS: TableColumn[] = [
     label: "Priority",
     width: 7.5,
     cycles: "priority",
+    sortBy: (p, _s, shot) => choiceRank("priority", p, shot),
     read: (p, _s, shot) => ({ text: choiceLabel("priority", shot.priority, p.settings.lists) }),
     write: (p, shot, text) => choiceEdit("priority", p, shot, text),
   },
@@ -224,12 +250,13 @@ const ALL_COLUMNS: TableColumn[] = [
     id: "estimatedMinutes",
     label: "Est. time",
     width: 5,
+    sortBy: (_p, _s, shot) => shot.estimatedMinutes,
     read: (_p, _s, shot) => ({ text: formatMinutes(shot.estimatedMinutes) }),
     write: (_p, shot, text) => setField("estimatedMinutes", parseMinutes(text))(shot.id),
   },
   inheritedColumn("movement", "Movement", 7, (v) => joined(v), (t) => splitList(t), true),
   inheritedColumn("system", "System", 7, (v) => joined(v), (t) => splitList(t), true),
-  { ...inheritedColumn("cameras", "Camera", 5, (v) => joined(cameraNames(v ?? [])), (t, _p, cur) => camerasFromNames(t, cur)), id: "camera" },
+  { ...inheritedColumn("cameras", "Camera", 5, (v) => joined(cameraNames(v ?? [])), (t, _p, cur) => camerasFromNames(t, cur)), id: "camera", parts: splitList },
   {
     ...inheritedColumn(
       "cameras",
@@ -239,6 +266,7 @@ const ALL_COLUMNS: TableColumn[] = [
       (t, _p, cur) => camerasFromLenses(t, cur)
     ),
     id: "lens",
+    parts: (text) => splitList(text.replace(/\+/g, ";")),
   },
   inheritedColumn("audio", "Audio", 6, (v) => joined(v), (t) => splitList(t), true),
   inheritedColumn("fps", "FPS", 3.5, (v) => v ?? "", (t) => t.trim()),
@@ -270,6 +298,10 @@ const ALL_COLUMNS: TableColumn[] = [
     label: "Eighths",
     width: 4.5,
     readOnly: true,
+    sortBy: (p, _s, shot) => {
+      const length = shotLength(p, shot.id);
+      return length.lineCount > 0 ? length.eighths : undefined;
+    },
     read: (p, _s, shot) => {
       const length = shotLength(p, shot.id);
       return { text: length.lineCount > 0 ? formatEighths(length.eighths) : "" };
@@ -354,28 +386,102 @@ export function groupByDate(rows: TableScene[]): DateGroup[] {
 
 /* ---------- filters ---------- */
 
-export type TableFilter = { field: "status" | "priority"; not: boolean; value: string };
+/** Shows only (or, with `not`, hides) shots with this value in a column. An empty value means a blank cell. */
+export type TableFilter = { field: string; not: boolean; value: string };
 
-export function filterLabel(project: Project, filter: TableFilter): string {
-  const field = filter.field === "status" ? "Status" : "Priority";
-  return `${field}: ${filter.not ? "not " : ""}${choiceLabel(filter.field, filter.value, project.settings.lists)}`;
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+export const sameFilter = (a: TableFilter, b: TableFilter) => a.field === b.field && a.not === b.not && same(a.value, b.value);
+
+export const filterLabel = (columns: TableColumn[], filter: TableFilter): string =>
+  `${columns.find((c) => c.id === filter.field)?.label ?? filter.field}: ${filter.not ? "not " : ""}${filter.value || "blank"}`;
+
+/** The separate values in a shot's cell: each tag, each lens, or its whole text. */
+export function cellValues(column: TableColumn, project: Project, scene: Scene, shot: Shot): string[] {
+  const { text, chips } = column.read(project, scene, shot);
+  return (chips ?? column.parts?.(text) ?? [text]).map((v) => v.trim()).filter(Boolean);
 }
 
-/** A shot passes when it meets every filter. */
-function passesFilters(shot: Shot, filters: TableFilter[]): boolean {
-  return filters.every((f) => (shot[f.field] === f.value) !== f.not);
+/** Columns worth filtering by: not the shot's ID or what is counted from its lines. */
+export const canFilter = (column: TableColumn) => !["shot", "pages", "eighths", "lines"].includes(column.id);
+
+/** The values a column can be filtered by, in the order it sorts, with "" last when some cells are blank. */
+export function filterValues(project: Project, column: TableColumn): string[] {
+  if (column.cycles === "status" || column.cycles === "priority") return choiceEntries(column.cycles, project.settings.lists).map((e) => e.label);
+  const seen = new Map<string, { text: string; by?: number }>();
+  let blank = false;
+  for (const scene of project.scenes) {
+    for (const shot of scene.shots) {
+      const values = cellValues(column, project, scene, shot);
+      if (values.length === 0) blank = true;
+      for (const text of values) if (!seen.has(text.toLowerCase())) seen.set(text.toLowerCase(), { text, by: column.sortBy?.(project, scene, shot) });
+    }
+  }
+  if (seen.size === 0) return [];
+  const values = [...seen.values()].sort(compareKeys).map((v) => v.text);
+  return blank ? [...values, ""] : values;
+}
+
+/** A shot passes when it has one of the wanted values in each filtered column, and none of the hidden ones. */
+function passesFilters(project: Project, scene: Scene, shot: Shot, filters: TableFilter[], columns: TableColumn[]): boolean {
+  const matches = (f: TableFilter) => {
+    const column = columns.find((c) => c.id === f.field);
+    if (!column) return !f.not;
+    const values = cellValues(column, project, scene, shot);
+    return f.value ? values.some((v) => same(v, f.value)) : values.length === 0;
+  };
+  const wanted = filters.filter((f) => !f.not);
+  return (
+    !filters.some((f) => f.not && matches(f)) &&
+    [...new Set(wanted.map((f) => f.field))].every((field) => wanted.some((f) => f.field === field && matches(f)))
+  );
+}
+
+/* ---------- sorting ---------- */
+
+/** The column rows are sorted by. Only the view changes, never the shot order. */
+export type TableSort = { field: string; down: boolean };
+
+type SortKey = { text: string; by?: number };
+
+/** Text with numbers in it by their value: 35mm, 50mm, 100mm; T1.4, T2.8. */
+function compareText(a: string, b: string): number {
+  const pieces = (text: string) => text.toLowerCase().match(/\d+(?:\.\d+)?|\D+/g) ?? [];
+  const [x, y] = [pieces(a), pieces(b)];
+  for (let i = 0; i < Math.min(x.length, y.length); i += 1) {
+    const [m, n] = [Number(x[i]), Number(y[i])];
+    const order = Number.isNaN(m) || Number.isNaN(n) ? x[i]!.localeCompare(y[i]!) : m - n;
+    if (order !== 0) return order;
+  }
+  return x.length - y.length;
+}
+
+/** Numbers first, in order, then text. */
+function compareKeys(a: SortKey, b: SortKey): number {
+  if (a.by !== undefined && b.by !== undefined) return a.by - b.by;
+  if (a.by !== undefined || b.by !== undefined) return a.by !== undefined ? -1 : 1;
+  return compareText(a.text, b.text);
+}
+
+/** Shots sorted by a column, blank cells last either way. Shots with the same value keep their order. */
+export function sortShots<T extends { scene: Scene; shot: Shot }>(project: Project, items: T[], column: TableColumn | undefined, down = false): T[] {
+  if (!column) return items;
+  const keyed = items.map((item) => ({ item, text: column.read(project, item.scene, item.shot).text, by: column.sortBy?.(project, item.scene, item.shot) }));
+  const blank = (k: SortKey) => k.text === "" && k.by === undefined;
+  return keyed.sort((a, b) => (blank(a) || blank(b) ? Number(blank(a)) - Number(blank(b)) : compareKeys(a, b) * (down ? -1 : 1))).map((k) => k.item);
 }
 
 /* ---------- rows ---------- */
 
 export type TableScene = { scene: Scene; sceneIndex: number; shots: Shot[]; hiddenByFilter: number };
 
-/** Scenes in order with the shots that pass the search and filters. */
+/** Scenes in order with the shots that pass the search (over the given columns) and filters. */
 export function tableRows(project: Project, search: string, filters: TableFilter[], columns: TableColumn[]): TableScene[] {
   const needle = search.trim().toLowerCase();
+  const all = filters.length > 0 ? allColumns(project) : [];
   return project.scenes.map((scene, sceneIndex) => {
     const heading = `${sceneNumber(project, sceneIndex)} ${scene.heading.indicator} ${scene.heading.location} ${scene.heading.time}`.toLowerCase();
-    const filtered = scene.shots.filter((shot) => passesFilters(shot, filters));
+    const filtered = scene.shots.filter((shot) => passesFilters(project, scene, shot, filters, all));
     const shots = needle && !heading.includes(needle)
       ? filtered.filter((shot) => columns.some((c) => c.read(project, scene, shot).text.toLowerCase().includes(needle)))
       : filtered;

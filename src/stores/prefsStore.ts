@@ -75,7 +75,7 @@ export type PrefsValues = {
   /** Shot list table column order, by column id (empty: the built-in order). */
   tableColumnOrder: string[];
   /** Shot list table rows grouped by scene or by shoot date. */
-  tableGroupBy: "scene" | "date";
+  tableGroupBy: "scene" | "date" | "none";
   /** Shot list table column widths the user dragged, in rem, by column id. */
   tableColumnWidths: Record<string, number>;
   /** Shot list table zoom, 1 = 100%. */
@@ -134,7 +134,7 @@ type PrefsState = PrefsValues & {
   setTableColumnHidden: (column: string, hidden: boolean) => void;
   showAllTableColumns: () => void;
   setTableColumnOrder: (order: string[]) => void;
-  setTableGroupBy: (by: "scene" | "date") => void;
+  setTableGroupBy: (by: "scene" | "date" | "none") => void;
   /** A width in rem, or null for the column's normal width. */
   setTableColumnWidth: (column: string, width: number | null) => void;
   setTableZoom: (zoom: number) => void;
@@ -387,7 +387,7 @@ export const usePrefsStore = create<PrefsState>()(
           // Tools added later (Shape) get their default key.
           hiddenTableColumns: Array.isArray(s.hiddenTableColumns) ? s.hiddenTableColumns : [],
           tableColumnOrder: Array.isArray(s.tableColumnOrder) ? s.tableColumnOrder : [],
-          tableGroupBy: s.tableGroupBy === "date" ? "date" : "scene",
+          tableGroupBy: s.tableGroupBy === "date" || s.tableGroupBy === "none" ? s.tableGroupBy : "scene",
           tableColumnWidths: s.tableColumnWidths && typeof s.tableColumnWidths === "object" ? s.tableColumnWidths : {},
           tableZoom: typeof s.tableZoom === "number" ? clampTableZoom(s.tableZoom) : 1,
           shotListPdf: { ...DEFAULT_SHOT_LIST_PDF, ...(s.shotListPdf && typeof s.shotListPdf === "object" ? s.shotListPdf : {}) },

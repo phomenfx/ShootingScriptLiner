@@ -130,7 +130,7 @@ describe("turning fields off", () => {
     expect(guessMapping(["Location"], {}, ["location"])).toEqual(["location"]);
   });
 
-  it("forgets a gear column's skip when the file has no system column", () => {
-    expect(rememberMapping({}, ["Gear", "Support"], ["skip", "system"])).toEqual({});
+  it("doesn't remember where a gear column went beside a system column", () => {
+    expect(rememberMapping({}, ["Gear", "Support"], guessMapping(["Gear", "Support"]))).toEqual({});
   });
 });

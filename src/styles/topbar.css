@@ -533,3 +533,11 @@
   margin-right: 0.5rem;
   border-radius: 5px;
 }
+
+/* Long values in the Filter lists */
+.menu-sub .menu-text {
+  max-width: 20rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

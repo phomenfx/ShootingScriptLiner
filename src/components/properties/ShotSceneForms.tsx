@@ -1,3 +1,4 @@
+import { customFields, customText, isChecked, setCustomText, writeCustom } from "../../model/customFields";
 import { EXTRA_FIELDS, FIELD_GROUPS, fieldOn } from "../../model/shotFields";
 import { remembersTyped, SUGGESTION_FIELDS, suggestionsFor, type SuggestionField } from "../../model/suggestions";
 import { rememberTyped, TagInput, TagPicker } from "./ListFields";
@@ -11,7 +12,7 @@ import { createShot } from "../../model/defaults";
 import * as edits from "../../model/edits";
 import { describeLength, formatEighths, formatPageRange, sceneLength, shotLength } from "../../model/pageLength";
 import { choiceEntries, choiceLabel, keyForText, keyForTypedText } from "../../model/registry";
-import type {CameraRow, LineMark, MarkOwn, Project, Scene, Shot, ShotOwn, TextMark } from "../../model/types";
+import type { CameraRow, CustomField, LineMark, MarkOwn, Project, Scene, Shot, ShotOwn, TextMark } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -168,6 +169,32 @@ function FieldInput({ project, field: f, value, onChange, onBlur }: { project: P
         if (hasSuggestions(id) && remembersTyped(id)) rememberTyped(id, [t]);
       }}
     />
+  );
+}
+
+/** One of the project's own columns on the shot. */
+function CustomInput({ field: f, shot }: { field: CustomField; shot: Shot }) {
+  const value = customText(f, shot);
+  if (f.kind === "checkbox")
+    return (
+      <Field label={f.label}>
+        <label className="pf-check">
+          <input type="checkbox" checked={isChecked(value)} onChange={(e) => step(writeCustom(shot.id, f.id, e.target.checked ? "Yes" : ""))} />
+          {value && !isChecked(value) ? value : "Yes"}
+        </label>
+      </Field>
+    );
+  return (
+    <Field label={f.label} wide={f.kind !== "number"}>
+      <TextInput
+        label={f.label}
+        value={shot.custom?.[f.id] ?? ""}
+        suggestions={f.kind === "choice" ? (f.choices ?? []) : undefined}
+        onChange={(text) => apply(setCustomText(shot.id, f.id, text))}
+        // Tidied once it's finished; a new choice joins the list.
+        onBlur={(text) => apply(writeCustom(shot.id, f.id, text))}
+      />
+    </Field>
   );
 }
 
@@ -525,6 +552,14 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
           {field("date")}
           {field("notes")}
         </Group>
+
+        {customFields(project).some((f) => on(f.id)) && (
+          <Group name="shot-custom" title="Custom columns" note={mark ? `for all of shot ${id}` : undefined}>
+            {customFields(project).filter((f) => on(f.id)).map((f) => (
+              <CustomInput key={`${shot.id}:${f.id}`} field={f} shot={shot} />
+            ))}
+          </Group>
+        )}
 
         <p className="pf-summary">{describeLength(length)}</p>
       </div>

@@ -1,6 +1,7 @@
 /** Settings saved in the project: general, shots, suggestions and the script. */
 import { FIELD_GROUPS, fieldOn } from "../../model/shotFields";
-import { TABLE_COLUMNS } from "../../model/shotTable";
+import { isCustomId } from "../../model/customFields";
+import { allColumns, TABLE_COLUMNS } from "../../model/shotTable";
 import { defaultsFromProject, PROJECT_ONLY, projectOnlyLists, remembersTyped, SUGGESTION_FIELDS, suggestionsFor } from "../../model/suggestions";
 import { clearRevisionTags, REVISION_COLORS, revisionColor } from "../../model/revisions";
 import {
@@ -10,6 +11,7 @@ import {
   Film,
   ListPlus,
 } from "lucide-react";
+import { CustomColumns } from "./CustomColumns";
 import { formatExcelDate } from "../../lib/dateFormat";
 import { setName, } from "../../model/edits";
 import { setShotIdStyle } from "../../model/numbering";
@@ -194,7 +196,7 @@ const columnLabel = (id: string) => TABLE_COLUMNS.find((c) => c.id === id)?.labe
 
 /** How many shots have something typed in a field (their own, or from their scene). */
 function shotsUsing(project: Project, id: string): number {
-  const column = TABLE_COLUMNS.find((c) => c.id === id);
+  const column = allColumns(project).find((c) => c.id === id);
   if (!column) return 0;
   return project.scenes.reduce((n, scene) => n + scene.shots.filter((shot) => column.read(project, scene, shot).text).length, 0);
 }
@@ -202,6 +204,9 @@ function shotsUsing(project: Project, id: string): number {
 export const columnsSection = ({ project, prefs, s, set }: SettingsParts): Section => {
   const setOff = (ids: string[]) => set((p) => ({ ...p, fieldsOff: ids }));
   const off = s.fieldsOff ?? [];
+  const toggle = (id: string, on: boolean) => setOff(on ? off.filter((f) => f !== id) : [...off, id]);
+  // My defaults cover the app's columns; the project's own stay with the project.
+  const mine = off.filter((id) => !isCustomId(id));
   const same = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
   return {
     id: "columns",
@@ -220,7 +225,7 @@ export const columnsSection = ({ project, prefs, s, set }: SettingsParts): Secti
               const used = on ? 0 : shotsUsing(project, id);
               return (
                 <label className="set-check" key={id}>
-                  <input type="checkbox" checked={on} onChange={(e) => setOff(e.target.checked ? off.filter((f) => f !== id) : [...off, id])} />
+                  <input type="checkbox" checked={on} onChange={(e) => toggle(id, e.target.checked)} />
                   {columnLabel(id)}
                   {used > 0 && group.label !== "On the script" && (
                     <small title="Kept, and shown again when the column is turned on">
@@ -233,6 +238,12 @@ export const columnsSection = ({ project, prefs, s, set }: SettingsParts): Secti
           </span>
         ),
       })),
+      {
+        label: "Custom columns",
+        hint: "Your own columns for this project. They're in the table, Properties, imports and exports.",
+        stacked: true,
+        control: <CustomColumns project={project} usedBy={(id) => shotsUsing(project, id)} onToggle={toggle} />,
+      },
       {
         label: "All columns",
         control: (
@@ -249,15 +260,15 @@ export const columnsSection = ({ project, prefs, s, set }: SettingsParts): Secti
             <button
               type="button"
               className="dialog-btn"
-              disabled={same(off, prefs.fieldsOffDefaults)}
+              disabled={same(mine, prefs.fieldsOffDefaults)}
               onClick={() => {
-                prefs.setFieldsOffDefaults([...off]);
+                prefs.setFieldsOffDefaults(mine);
                 useSessionStore.getState().flashNotice("Saved: new projects start with these columns.");
               }}
             >
               Save as my defaults
             </button>
-            <button type="button" className="dialog-btn" disabled={same(off, prefs.fieldsOffDefaults)} onClick={() => setOff([...prefs.fieldsOffDefaults])}>
+            <button type="button" className="dialog-btn" disabled={same(mine, prefs.fieldsOffDefaults)} onClick={() => setOff([...prefs.fieldsOffDefaults, ...off.filter(isCustomId)])}>
               Use my defaults
             </button>
           </span>

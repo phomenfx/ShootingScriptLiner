@@ -6,13 +6,17 @@
 import { createScene, createShot } from "./defaults";
 import * as edits from "./edits";
 import { parseSceneHeading } from "./sceneDetect";
-import { parseCellBlock, TABLE_COLUMNS } from "./shotTable";
+import { addCustomField, customFieldFor, customFields, fieldNamed, isCustomId } from "./customFields";
+import { allColumns, parseCellBlock } from "./shotTable";
 import { findSceneByNumber, findShotBySuffix, insertScene, insertShot, sceneNumber, sceneNumbers, shotNumber, toShotIdStyle } from "./numbering";
 import { EXTRA_FIELDS, SCENE_LISTS, SCENE_TEXTS, type ExtraField } from "./shotFields";
-import type { Project, SceneHeading } from "./types";
+import type { CustomField, Project, SceneHeading } from "./types";
 
 export type ImportField =
   | "skip"
+  /** Makes a column of the project's own from the spreadsheet's. */
+  | "new"
+  | `custom:${string}`
   | "scene"
   | "shot"
   | "indicator"
@@ -46,6 +50,7 @@ const GEAR_NAMES = ["equipment", "gear", "camera equipment"];
 /** Every field a column can go to, with the header names that match it. */
 const IMPORT_FIELDS: { id: ImportField; label: string; names: string[] }[] = [
   { id: "skip", label: "Don't import", names: ["pages", "eighths", "lines", "page count"] },
+  { id: "new", label: "New column", names: [] },
   { id: "scene", label: "Scene", names: ["scene", "scene #", "scene no", "scene no.", "scene number", "sc", "sc #", "sc#", "slugline", "scene heading"] },
   { id: "shot", label: "Shot", names: ["shot", "shot #", "shot no", "shot number", "shot id", "#"] },
   { id: "indicator", label: "Indicator (INT./EXT.)", names: ["indicator", "int/ext", "i/e", "int./ext."] },
@@ -78,42 +83,51 @@ const HEADING_FIELDS = ["indicator", "location", "time"] as const;
 
 const norm = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
 
-/** The field a header most likely means, or "skip". */
+/** The field a header most likely means: "new" when nothing fits, "skip" for one with no name. */
 export function matchHeader(header: string): ImportField {
   const h = norm(header);
   if (!h) return "skip";
-  const exact = IMPORT_FIELDS.find((f) => f.names.includes(h) || norm(f.label) === h);
-  return exact?.id ?? "skip";
+  const exact = IMPORT_FIELDS.find((f) => f.id !== "new" && (f.names.includes(h) || norm(f.label) === h));
+  return exact?.id ?? "new";
 }
 
 /** Scene headings are always read, even when a shot's own place is turned off. */
 const isOff = (field: ImportField, off: string[]) => off.includes(field) && !HEADING_FIELDS.includes(field as never);
 
-/** The fields a column can go to, without those the project has turned off. */
-export const importFields = (off: string[] = []) => IMPORT_FIELDS.filter((f) => !isOff(f.id, off));
+/** The fields a column can go to, the project's own (`custom`) included, without those the project has turned off. */
+export const importFields = (off: string[] = [], custom: CustomField[] = []): { id: ImportField; label: string }[] =>
+  [...IMPORT_FIELDS, ...custom.map((f) => ({ id: f.id as ImportField, label: f.label }))].filter((f) => !isOff(f.id, off));
 
-/** Each header's field: the one chosen last time for that header name, else the best match. Turned-off fields (`off`) are skipped. */
-export function guessMapping(header: string[], remembered: Record<string, string> = {}, off: string[] = []): ImportField[] {
+/**
+ * Each header's field: the one chosen last time for that header name, else the
+ * project's own column (`custom`) with that name, else the best match.
+ * Turned-off fields (`off`) are skipped.
+ */
+export function guessMapping(header: string[], remembered: Record<string, string> = {}, off: string[] = [], custom: CustomField[] = []): ImportField[] {
   const isGear = (h: string) => GEAR_NAMES.includes(norm(h));
   const hasSystem = header.some((h) => !isGear(h) && matchHeader(h) === "system");
-  return header.map((h) => {
-    const saved = remembered[norm(h)];
-    const field = saved && IMPORT_FIELDS.some((f) => f.id === saved) ? (saved as ImportField) : hasSystem && isGear(h) ? "skip" : matchHeader(h);
-    return isOff(field, off) ? "skip" : field;
+  const known = importFields([], custom);
+  return header.map((h, i) => {
+    const saved = known.find((f) => f.id === remembered[norm(h)])?.id;
+    const own = fieldNamed(custom, h)?.id as ImportField | undefined;
+    const field = saved ?? own ?? (hasSystem && isGear(h) ? "new" : matchHeader(h));
+    // The same unknown header twice: the first one keeps the name.
+    const repeated = (field === "new" || isCustomId(field)) && header.findIndex((other) => norm(other) === norm(h)) < i;
+    return repeated || isOff(field, off) ? "skip" : field;
   });
 }
 
 /** Headers left out only because their field is turned off. */
-export const turnedOffHeaders = (header: string[], remembered: Record<string, string> = {}, off: string[] = []): string[] => {
-  const all = guessMapping(header, remembered);
+export const turnedOffHeaders = (header: string[], remembered: Record<string, string> = {}, off: string[] = [], custom: CustomField[] = []): string[] => {
+  const all = guessMapping(header, remembered, [], custom);
   return header.filter((_, i) => isOff(all[i]!, off));
 };
 
 /** The remembered mapping after an import: only choices that differ from the best match are kept. */
-export function rememberMapping(remembered: Record<string, string> = {}, header: string[], mapping: ImportField[], off: string[] = []): Record<string, string> {
+export function rememberMapping(remembered: Record<string, string> = {}, header: string[], mapping: ImportField[], off: string[] = [], custom: CustomField[] = []): Record<string, string> {
   const next = { ...remembered };
-  const usual = guessMapping(header, {}, off);
-  const offered = guessMapping(header, remembered, off);
+  const usual = guessMapping(header, {}, off, custom);
+  const offered = guessMapping(header, remembered, off, custom);
   header.forEach((h, i) => {
     const key = norm(h);
     const field = mapping[i];
@@ -185,6 +199,10 @@ export type ImportPlan = {
   repeatedRows: number;
   /** Header names set to "Don't import". */
   skippedColumns: string[];
+  /** Columns added to the project for the file's own. */
+  newColumns: CustomField[];
+  /** Each column's field, with the added columns in place of "new". */
+  mapping: ImportField[];
 };
 
 const INHERITED: ImportField[] = ["movement", "system", "camera", "lens", "audio", "fps", "sync", "date", ...SCENE_TEXTS, ...SCENE_LISTS];
@@ -245,16 +263,25 @@ function addNumberedScene(project: Project, number: string): Project {
 }
 
 /**
- * Applies the rows to a copy of the project. `mapping` gives each column's
+ * Applies the rows to a copy of the project. `chosen` gives each column's
  * field; the first row is the header and is not imported.
  */
-export function planImport(project: Project, rows: string[][], mapping: ImportField[], mode: ImportMode): ImportPlan {
+export function planImport(project: Project, rows: string[][], chosen: ImportField[], mode: ImportMode): ImportPlan {
   const header = rows[0] ?? [];
   const body = rows.slice(1);
   const style = project.settings.general.shotIdStyle;
   const existing = new Set(project.scenes.flatMap((s) => s.shots.map((shot) => shot.id)));
   const touched = new Set<string>();
   let next = project;
+  const newColumns: CustomField[] = [];
+  const mapping = chosen.map((field, i) => {
+    if (field !== "new") return field;
+    const added = customFieldFor(customFields(next), header[i] ?? "", body.map((row) => row[i] ?? ""));
+    newColumns.push(added);
+    next = addCustomField(added)(next);
+    return added.id as ImportField;
+  });
+  const columns = allColumns(next);
   let newShots = 0;
   let repeatedRows = 0;
   let sceneIndex = -1;
@@ -279,7 +306,7 @@ export function planImport(project: Project, rows: string[][], mapping: ImportFi
         if (/^#?[0-9a-f]{6}$/i.test(text)) next = edits.updateShot(shotId, (s) => ({ ...s, color: text.startsWith("#") ? text : `#${text}` }))(next);
         return;
       }
-      const column = TABLE_COLUMNS.find((c) => c.id === field);
+      const column = columns.find((c) => c.id === field);
       if (!column?.write) return;
       const value = field === "status" || field === "priority" ? choiceWord(field, text) : text;
       // A value the shot already shows, its own or the scene's, stays as it is.
@@ -380,5 +407,7 @@ export function planImport(project: Project, rows: string[][], mapping: ImportFi
     newShots,
     repeatedRows,
     skippedColumns: header.filter((_, i) => mapping[i] === "skip" && header[i]!.trim()),
+    newColumns,
+    mapping,
   };
 }

@@ -5,19 +5,22 @@
  */
 import { sceneNumber } from "../../model/numbering";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { ArrowDown, CalendarDays, ChevronDown, Minus, ChevronRight, Circle, Columns3, Plus, RotateCcw, Search, Star, Check, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, Minus, ChevronRight, Circle, Columns3, Plus, RotateCcw, Search, Square, SquareCheck, Star, Check, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import * as commands from "../../commands";
-import { openContextMenu, type ContextMenuItem } from "../ContextMenu";
+import { MenuRows, openContextMenu, type ContextMenuItem } from "../ContextMenu";
 import { createScene, createShot } from "../../model/defaults";
 import * as edits from "../../model/edits";
 import { formatEighths, sceneLength } from "../../model/pageLength";
-import { choiceEntries } from "../../model/registry";
-import { fieldOn } from "../../model/shotFields";
+import { isChecked } from "../../model/customFields";
 import { nextPriority, nextStatus } from "../../model/shotList";
 import { rememberingTags } from "../../model/suggestions";
 import {
+  allColumns,
+  canFilter,
+  cellValues,
   filterLabel,
+  filterValues,
   formatMinutes,
   parseCellBlock,
   pasteBlock,
@@ -25,7 +28,8 @@ import {
   moveColumn,
   orderColumns,
   projectColumns,
-  TABLE_COLUMNS,
+  sameFilter,
+  sortShots,
   tableRows,
   type TableColumn,
   type TableFilter,
@@ -61,9 +65,9 @@ export function ShotTable() {
   const search = useSessionStore((s) => s.tableSearch);
   const setSearch = useSessionStore((s) => s.setTableSearch);
   const savedFilters = useSessionStore((s) => s.tableFilters);
-  // A filter on a column that's turned off waits until the column is back.
-  const filters = useMemo(() => savedFilters.filter((f) => fieldOn(project, f.field)), [savedFilters, project]);
   const setFilters = useSessionStore((s) => s.setTableFilters);
+  const sort = useSessionStore((s) => s.tableSort);
+  const setSort = useSessionStore((s) => s.setTableSort);
   const [active, setActive] = useState<Cell | null>(null);
   const [editing, setEditing] = useState<{ cell: Cell; text: string } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -71,6 +75,9 @@ export function ShotTable() {
   const order = usePrefsStore((s) => s.tableColumnOrder);
   const ordered = useMemo(() => orderColumns(projectColumns(project), order), [order, project]);
   const columns = useMemo(() => ordered.filter((c) => c.id === "shot" || !hidden.includes(c.id)), [ordered, hidden]);
+  // A filter or sort on a column that's turned off waits until the column is back.
+  const filters = useMemo(() => savedFilters.filter((f) => ordered.some((c) => c.id === f.field)), [savedFilters, ordered]);
+  const sortColumn = ordered.find((c) => c.id === sort?.field);
   const widths = usePrefsStore((s) => s.tableColumnWidths);
   const zoom = usePrefsStore((s) => s.tableZoom);
   const widthOf = (c: TableColumn) => widths[c.id] ?? c.width;
@@ -78,7 +85,7 @@ export function ShotTable() {
   // Header being dragged, and where it would land.
   const [dragCol, setDragCol] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
-  const rows = useMemo(
+  const inOrder = useMemo(
     () =>
       tableRows(project, search, filters, columns)
         .filter((r) => !hiddenRows.includes(r.scene.id))
@@ -87,7 +94,20 @@ export function ShotTable() {
   );
   const hiddenCount = hiddenRows.length + hidden.length;
   const groupBy = usePrefsStore((s) => s.tableGroupBy);
-  const dateGroups = useMemo(() => (groupBy === "date" ? groupByDate(rows) : []), [groupBy, rows]);
+  // Sorting stays inside each scene or date; ungrouped, it covers every shot.
+  const down = !!sort?.down;
+  const rows = useMemo(
+    () => (groupBy === "scene" && sortColumn ? inOrder.map((r) => ({ ...r, shots: sortShots(project, r.shots.map((shot) => ({ scene: r.scene, shot })), sortColumn, down).map((i) => i.shot) })) : inOrder),
+    [groupBy, inOrder, project, sortColumn, down]
+  );
+  const dateGroups = useMemo(
+    () => (groupBy === "date" ? groupByDate(inOrder).map((g) => ({ ...g, items: sortShots(project, g.items, sortColumn, down) })) : []),
+    [groupBy, inOrder, project, sortColumn, down]
+  );
+  const flat = useMemo(
+    () => (groupBy === "none" ? sortShots(project, inOrder.flatMap((r) => r.shots.map((shot) => ({ scene: r.scene, shot }))), sortColumn, down) : []),
+    [groupBy, inOrder, project, sortColumn, down]
+  );
   const [foldedDates, setFoldedDates] = useState<Record<string, boolean>>({});
 
   const searching = search.trim() !== "";
@@ -95,7 +115,9 @@ export function ShotTable() {
   const shownShots =
     groupBy === "date"
       ? dateGroups.flatMap((g) => (searching || !foldedDates[g.date] ? g.items.map((i) => i.shot) : []))
-      : rows.flatMap((r) => (searching || !collapsed[r.scene.id] ? r.shots : []));
+      : groupBy === "none"
+        ? flat.map((i) => i.shot)
+        : rows.flatMap((r) => (searching || !collapsed[r.scene.id] ? r.shots : []));
   const shownIds = shownShots.map((s) => s.id);
   // A selected line or note highlights its shot's row.
   const selectedMark = selection?.kind === "mark" ? edits.findMark(project, selection.ids[0]) : undefined;
@@ -132,7 +154,8 @@ export function ShotTable() {
     activate(cell);
     const found = shotOf(shot.id);
     const value = found ? column.read(project, found.scene, found.shot).text : "";
-    const editable = !!column.write && !column.readOnly && !column.cycles;
+    const editable = !!column.write && !column.readOnly && (!column.cycles || column.cycles === "check");
+    const values = found && canFilter(column) ? cellValues(column, project, found.scene, found.shot) : [];
     openContextMenu(e, [
       { label: "Copy cell", shortcut: "Ctrl+C", onSelect: () => void navigator.clipboard?.writeText(value) },
       {
@@ -144,6 +167,12 @@ export function ShotTable() {
       },
       { label: "Clear cell", shortcut: "Del", disabled: !editable, onSelect: () => found && step(column.write!(project, found.shot, "")) },
       "separator",
+      ...(canFilter(column)
+        ? [false, true].map((not) => ({
+            label: not ? "Hide shots with" : "Show only shots with",
+            sub: (values.length > 0 ? values : [""]).map((v) => filterItem({ field: column.id, not, value: v })),
+          }))
+        : []),
       { label: "Hide row", onSelect: () => session().hideTableRow(shot.id) },
       { label: `Hide column "${column.label}"`, disabled: column.id === "shot", onSelect: () => hideColumn(column) },
       SHOW_ALL,
@@ -155,16 +184,44 @@ export function ShotTable() {
     ]);
   };
 
-  /** Moves a column before or after another; the order covers hidden and turned-off columns too. */
-  const placeColumn = (id: string, target: string, after: boolean) =>
-    usePrefsStore.getState().setTableColumnOrder(moveColumn(orderColumns(TABLE_COLUMNS, order).slice(1).map((c) => c.id), id, target, after));
+  /** Adds a filter from a menu. */
+  const filterItem = (f: TableFilter): ContextMenuItem => ({
+    label: f.value || "(blank)",
+    disabled: filters.some((g) => sameFilter(g, f)),
+    onSelect: () => setFilters([...savedFilters, f]),
+  });
+  const filterItems = (column: TableColumn): ContextMenuItem[] => {
+    const values = filterValues(project, column);
+    if (values.length === 0) return [];
+    const list = (not: boolean) => values.map((value) => filterItem({ field: column.id, not, value }));
+    return [{ heading: "Show only" }, ...list(false), "separator", { heading: "Hide" }, ...list(true)];
+  };
+  const filterMenu = (): ContextMenuItem[] =>
+    ordered.filter(canFilter).flatMap((c) => {
+      const sub = filterItems(c);
+      return sub.length > 0 ? [{ label: c.label, sub }] : [];
+    });
+  /** A click on a header sorts up, then down, then goes back to the shot order. */
+  const cycleSort = (id: string) => setSort(sort?.field !== id ? { field: id, down: false } : sort.down ? null : { field: id, down: true });
+
+  /** Moves a column before or after another; the order covers hidden and turned-off columns too, and other projects' own columns. */
+  const placeColumn = (id: string, target: string, after: boolean) => {
+    const next = moveColumn(orderColumns(allColumns(project), order).slice(1).map((c) => c.id), id, target, after);
+    usePrefsStore.getState().setTableColumnOrder([...next, ...order.filter((o) => !next.includes(o))]);
+  };
   const shiftColumn = (column: TableColumn, by: -1 | 1) => {
     const next = columns[columns.indexOf(column) + by];
     if (next && next.id !== "shot") placeColumn(column.id, next.id, by > 0);
   };
   const headerMenu = (e: React.MouseEvent, column: TableColumn) => {
     const at = columns.indexOf(column);
+    const filterBy = canFilter(column) ? filterItems(column) : [];
     openContextMenu(e, [
+      { label: "Sort up", disabled: sort?.field === column.id && !sort.down, onSelect: () => setSort({ field: column.id, down: false }) },
+      { label: "Sort down", disabled: sort?.field === column.id && sort.down, onSelect: () => setSort({ field: column.id, down: true }) },
+      { label: "Clear sort", disabled: !sort, onSelect: () => setSort(null) },
+      ...(filterBy.length > 0 ? [{ label: "Filter", sub: filterBy }] : []),
+      "separator",
       { label: "Normal width", disabled: widths[column.id] === undefined, onSelect: () => usePrefsStore.getState().setTableColumnWidth(column.id, null) },
       { label: "Reset all column widths", disabled: Object.keys(widths).length === 0, onSelect: () => Object.keys(widths).forEach((id) => usePrefsStore.getState().setTableColumnWidth(id, null)) },
       "separator",
@@ -264,13 +321,19 @@ export function ShotTable() {
     setEditing({ cell, text: text ?? (value.inherited ? "" : value.text) });
   };
 
-  const cycle = (shot: Shot, field: "status" | "priority") =>
-    step(
+  const cycle = (shot: Shot, column: TableColumn) => {
+    const field = column.cycles;
+    if (field === "check") {
+      step(column.write!(project, shot, isChecked(shot.custom?.[column.id]) ? "" : "Yes"));
+      return;
+    }
+    if (field) step(
       edits.updateShot(shot.id, (s) => ({
         ...s,
         [field]: field === "status" ? nextStatus(s.status, project.settings.lists) : nextPriority(s.priority, project.settings.lists),
       }))
     );
+  };
 
   const move = (dRow: number, dCol: number) => {
     if (!active) return;
@@ -309,13 +372,13 @@ export function ShotTable() {
       own();
       const column = columnOf(active.columnId);
       const found = shotOf(active.shotId);
-      if (column?.cycles && found) cycle(found.shot, column.cycles);
+      if (column?.cycles && found) cycle(found.shot, column);
       else startEdit(active);
     } else if (e.key === "Delete" || e.key === "Backspace") {
       own();
       const column = columnOf(active.columnId);
       const found = shotOf(active.shotId);
-      if (column?.write && !column.readOnly && !column.cycles && found) step(column.write(project, found.shot, ""));
+      if (column?.write && !column.readOnly && (!column.cycles || column.cycles === "check") && found) step(column.write(project, found.shot, ""));
     } else if (e.key === "Escape") {
       own();
       setActive(null);
@@ -373,16 +436,8 @@ export function ShotTable() {
     session().select("shot", shot.id);
   };
 
-  const filterChoices: TableFilter[] = [
-    ...choiceEntries("status", project.settings.lists).map((e) => ({ field: "status" as const, not: true, value: e.key })),
-    ...choiceEntries("status", project.settings.lists).map((e) => ({ field: "status" as const, not: false, value: e.key })),
-    ...choiceEntries("priority", project.settings.lists).map((e) => ({ field: "priority" as const, not: false, value: e.key })),
-  ];
-  const offered = filterChoices.filter((f) => fieldOn(project, f.field));
-  const sameFilter = (a: TableFilter, b: TableFilter) => a.field === b.field && a.not === b.not && a.value === b.value;
-
   const totalShots = project.scenes.reduce((n, s) => n + s.shots.length, 0);
-  const hiddenByFilter = rows.reduce((n, r) => n + r.hiddenByFilter, 0);
+  const hiddenByFilter = inOrder.reduce((n, r) => n + r.hiddenByFilter, 0);
   const allShots = project.scenes.flatMap((s) => s.shots);
   const totalMinutes = allShots.reduce((n, s) => n + (s.estimatedMinutes ?? 0), 0);
   const totalLength = sceneLength(project, allShots.map((s) => s.id));
@@ -423,7 +478,7 @@ export function ShotTable() {
           editing={editing?.cell.shotId === shot.id && editing.cell.columnId === column.id ? editing.text : null}
           onClick={() => {
             activate({ shotId: shot.id, columnId: column.id });
-            if (column.cycles) cycle(shot, column.cycles);
+            if (column.cycles) cycle(shot, column);
           }}
           onDoubleClick={() => (column.id === "shot" ? commands.jumpToShot(shot.id) : startEdit({ shotId: shot.id, columnId: column.id }))}
           onContextMenu={(e) => cellMenu(e, shot, column)}
@@ -460,8 +515,8 @@ export function ShotTable() {
         </label>
         {filters.map((f) => (
           <span key={`${f.field}-${f.not}-${f.value}`} className="table-chip">
-            {filterLabel(project, f)}
-            <button type="button" aria-label={`Remove filter ${filterLabel(project, f)}`} onClick={() => setFilters(savedFilters.filter((g) => !sameFilter(g, f)))}>
+            <span className="table-chip-text">{filterLabel(ordered, f)}</span>
+            <button type="button" aria-label={`Remove filter ${filterLabel(ordered, f)}`} onClick={() => setFilters(savedFilters.filter((g) => !sameFilter(g, f)))}>
               <X size={12} strokeWidth={2} />
             </button>
           </span>
@@ -472,20 +527,17 @@ export function ShotTable() {
           </Dropdown.Trigger>
           <Dropdown.Portal>
             <Dropdown.Content className="menu" align="start" sideOffset={4}>
-              {offered.map((f) => (
-                <Dropdown.Item key={`${f.field}-${f.not}-${f.value}`} className="menu-item" disabled={filters.some((g) => sameFilter(g, f))} onSelect={() => setFilters([...savedFilters, f])}>
-                  <span className="menu-text">{filterLabel(project, f)}</span>
-                </Dropdown.Item>
-              ))}
+              <FilterRows items={filterMenu} />
             </Dropdown.Content>
           </Dropdown.Portal>
         </Dropdown.Root>
         <span className="shot-table-spacer" />
-        <label className="table-group" title="Group rows by scene or by scheduled date">
+        <label className="table-group" title="Group rows by scene or scheduled date, or show one list of every shot">
           <CalendarDays size={14} strokeWidth={1.75} aria-hidden="true" />
-          <select aria-label="Group rows by" value={groupBy} onChange={(e) => usePrefsStore.getState().setTableGroupBy(e.target.value as "scene" | "date")}>
+          <select aria-label="Group rows by" value={groupBy} onChange={(e) => usePrefsStore.getState().setTableGroupBy(e.target.value as "scene" | "date" | "none")}>
             <option value="scene">By scene</option>
             <option value="date">By date</option>
+            <option value="none">No groups</option>
           </select>
         </label>
         <Dropdown.Root modal={false}>
@@ -509,7 +561,7 @@ export function ShotTable() {
               <Dropdown.Separator className="menu-separator" />
               <Dropdown.Item className="menu-item" onSelect={() => session().setSettingsOpen(true, "columns")}>
                 <span className="menu-mark" />
-                <span className="menu-text">Turn columns on or off…</span>
+                <span className="menu-text">Add or turn off columns…</span>
               </Dropdown.Item>
             </Dropdown.Content>
           </Dropdown.Portal>
@@ -560,12 +612,15 @@ export function ShotTable() {
                   ]
                     .filter(Boolean)
                     .join(" ")}
-                  title={c.id === "shot" ? undefined : "Drag to move this column"}
+                  title={c.id === "shot" ? "Click to sort" : "Click to sort · drag to move this column"}
+                  aria-sort={sort?.field === c.id ? (sort.down ? "descending" : "ascending") : undefined}
+                  onClick={() => cycleSort(c.id)}
                   onContextMenu={(e) => headerMenu(e, c)}
                   {...headerDrag(c)}
                   {...headerDrop(c)}
                 >
                   {c.label}
+                  {sort?.field === c.id && (sort.down ? <ArrowDown className="th-sort" size={11} strokeWidth={2.25} /> : <ArrowUp className="th-sort" size={11} strokeWidth={2.25} />)}
                   <span
                     className="th-resize"
                     title="Drag to resize · double-click for the normal width"
@@ -610,6 +665,7 @@ export function ShotTable() {
                   ...(folded ? [] : g.items.map((i) => shotRow(i.scene, i.shot))),
                 ];
               })}
+            {flat.map((i) => shotRow(i.scene, i.shot))}
             {groupBy === "scene" && rows.map(({ scene, sceneIndex, shots }) => {
               if (searching && shots.length === 0) return null;
               const folded = !searching && !!collapsed[scene.id];
@@ -660,6 +716,14 @@ export function ShotTable() {
               </button>
             </>
           )}
+          {sortColumn && (
+            <>
+              {" · "}
+              <button type="button" className="table-foot-link" title="Back to the shot order" onClick={() => setSort(null)}>
+                Sorted by {sortColumn.label} · clear
+              </button>
+            </>
+          )}
         </span>
         <span className="table-zoom">
           <button type="button" className="table-zoom-btn" aria-label="Zoom out" title="Zoom out (Ctrl+scroll)" disabled={zoom <= TABLE_ZOOM_MIN} onClick={() => setZoom(zoom - 0.1)}>
@@ -681,6 +745,12 @@ export function ShotTable() {
     </div>
   );
 }
+
+/** The Filter menu's rows, worked out only when it opens. */
+const FilterRows = ({ items }: { items: () => ContextMenuItem[] }) => {
+  const rows = items();
+  return rows.length > 0 ? <MenuRows items={rows} /> : <Dropdown.Label className="menu-label">Nothing to filter by yet</Dropdown.Label>;
+};
 
 function TableCell({
   column,
@@ -725,6 +795,11 @@ function TableCell({
         {text.text}
       </>
     );
+  } else if (column.cycles === "check") {
+    const checked = text.text === "Yes";
+    const Icon = checked ? SquareCheck : Square;
+    // Text that is neither yes nor no is shown as it is.
+    body = text.text && !checked ? text.text : <Icon className={checked ? "table-check is-on" : "table-check"} size={14} strokeWidth={1.75} role="img" aria-label={checked ? "Yes" : "No"} />;
   } else if (column.cycles) {
     const key = column.cycles === "status" ? shot.status : shot.priority;
     const Icon = (column.cycles === "status" ? STATUS_ICON : PRIORITY_ICON)[key] ?? (column.cycles === "status" ? Circle : Star);

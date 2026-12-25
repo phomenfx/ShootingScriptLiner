@@ -85,6 +85,14 @@ function readShot(raw: unknown, settings: ProjectSettings): Shot {
   }
   const own = readOwn(raw.own);
   if (own) shot.own = own;
+  if (isRecord(raw.custom)) {
+    const custom: Record<string, string> = {};
+    for (const { id } of settings.customFields ?? []) {
+      const value = nonEmpty(raw.custom[id]);
+      if (value !== undefined) custom[id] = value;
+    }
+    if (Object.keys(custom).length > 0) shot.custom = custom;
+  }
   return shot;
 }
 

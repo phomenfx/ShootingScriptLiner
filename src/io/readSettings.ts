@@ -10,6 +10,7 @@ import type {
 } from "../model/types";
 import { bool, isRecord, nonEmpty, num, readEnding, readOutline, readStroke, readTextStyle, stringList } from "./readValues";
 import { readListEntries } from "./readScenes";
+import { cleanCustomFields } from "../model/customFields";
 import { cleanFieldsOff } from "../model/shotFields";
 
 export function readSettings(raw: unknown): ProjectSettings {
@@ -102,7 +103,12 @@ export function readSettings(raw: unknown): ProjectSettings {
     }
     settings.suggestions = lists;
   }
-  if (Array.isArray(raw.fieldsOff)) settings.fieldsOff = cleanFieldsOff(raw.fieldsOff);
+  const custom = cleanCustomFields(raw.customFields);
+  if (custom.length > 0) settings.customFields = custom;
+  if (Array.isArray(raw.fieldsOff)) {
+    const off = raw.fieldsOff;
+    settings.fieldsOff = [...cleanFieldsOff(off), ...custom.map((f) => f.id).filter((id) => off.includes(id))];
+  }
   if (isRecord(raw.exportChoices)) {
     const choices: NonNullable<ProjectSettings["exportChoices"]> = {};
     if (isRecord(raw.exportChoices.linedPdf)) choices.linedPdf = { ...DEFAULT_PDF_OPTIONS, ...(raw.exportChoices.linedPdf as Partial<PdfExportOptions>) };
