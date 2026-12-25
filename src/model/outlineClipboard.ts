@@ -5,6 +5,7 @@
  */
 import { newId } from "../lib/ids";
 import { findShot } from "./edits";
+import { copyOfSetup } from "./setups";
 import type { Project, Scene, Shot } from "./types";
 
 export type OutlineClip = { kind: "shots"; shots: Shot[] } | { kind: "scenes"; scenes: Scene[] };
@@ -23,7 +24,7 @@ function cloneScene(scene: Scene): Scene {
   return {
     ...structuredClone(scene),
     id: newId(),
-    ...(scene.setups ? { setups: scene.setups.map((setup) => ({ ...structuredClone(setup), id: ids.get(setup.id)! })) } : {}),
+    ...(scene.setups ? { setups: scene.setups.map((setup) => ({ ...copyOfSetup(setup), id: ids.get(setup.id)! })) } : {}),
     shots,
   };
 }

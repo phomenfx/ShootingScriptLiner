@@ -7,7 +7,7 @@ import { ShotListPdfDialog } from "./components/ShotListPdfDialog";
 import { RestorePointsDialog } from "./components/RestorePointsDialog";
 import { NoticeArea } from "./components/NoticeArea";
 import { ScenePanel, ScenesViewSwitch } from "./components/scenes/ScenePanel";
-import { ScriptPane } from "./components/pdf/ScriptPane";
+import { Stage } from "./components/pdf/Stage";
 import { PropertiesPanel } from "./components/properties/PropertiesPanel";
 import { SettingsDialog } from "./components/settings/SettingsDialog";
 import { AppShell } from "./components/shell/AppShell";
@@ -27,7 +27,7 @@ function App() {
         topBar={<TopBar />}
         notices={<NoticeArea />}
         properties={<PropertiesPanel />}
-        script={<ScriptPane />}
+        script={<Stage />}
         scenes={<ScenePanel />}
         scenesActions={<ScenesViewSwitch />}
       />

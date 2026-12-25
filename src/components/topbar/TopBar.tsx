@@ -3,6 +3,9 @@ import { installApp, useCanInstall } from "../../lib/installApp";
 import { ChevronDown, FolderOpen, Menu as MenuIcon, Monitor, Moon, Save, Settings, Sun, Upload } from "lucide-react";
 import { useStore } from "zustand";
 import * as commands from "../../commands";
+import { useDrawing, useSheetRef } from "../../stores/drawing";
+import { fieldOn } from "../../model/shotFields";
+import { STAGE_TABS } from "../pdf/Stage";
 import { useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -29,7 +32,10 @@ export function TopBar() {
   const hasClipboard = useSessionStore((s) => !!s.clipboard?.length || !!s.outlineClipboard);
   const hasCopyable = useSessionStore((s) => !!s.selection?.ids.length);
   const markCount = useSessionStore((s) => (s.selection?.kind === "mark" ? s.selection.ids.length : 0));
-  const hasGuides = useProjectStore((s) => !!s.project.guides?.length);
+  const hasGuides = !!useDrawing().guides?.length;
+  const onScript = useSheetRef() === null;
+  const stageTab = useSessionStore((s) => (onScript ? "script" : s.tab));
+  const setupsOn = useProjectStore((s) => fieldOn(s.project, "setup"));
   const openSettings = useSessionStore((s) => s.setSettingsOpen);
   const prefs = usePrefsStore();
   const firstPageAlone = useProjectStore((s) => s.project.settings.drawing.firstPageAlone);
@@ -79,13 +85,15 @@ export function TopBar() {
     SEPARATOR,
     ...arrangeLists(markCount).map(({ label, items }): MenuEntry => ({ kind: "sub", label, disabled: markCount === 0, entries: items })),
     SEPARATOR,
-    { label: "Select all on page", shortcut: keysFor("selectAll"), disabled: !hasScript, onSelect: commands.selectAllOnPage },
+    { label: "Select all on page", shortcut: keysFor("selectAll"), disabled: onScript && !hasScript, onSelect: commands.selectAllOnPage },
     { label: "Deselect", shortcut: "Esc", disabled: !hasSelection, onSelect: commands.deselect },
     SEPARATOR,
     findEntry,
   ];
 
   const viewEntries: MenuEntry[] = [
+    ...STAGE_TABS.filter((t) => t.id !== "setups" || setupsOn).map((t): MenuEntry => ({ kind: "radio", label: t.label, checked: stageTab === t.id, onSelect: () => commands.showTab(t.id) })),
+    SEPARATOR,
     { kind: "radio", label: "Single page", checked: prefs.viewerLayoutMode === "single", onSelect: () => commands.setViewMode("single") },
     { kind: "radio", label: "Continuous scroll", checked: prefs.viewerLayoutMode === "scroll", onSelect: () => commands.setViewMode("scroll") },
     { kind: "radio", label: "Book spread", checked: prefs.viewerLayoutMode === "spread", onSelect: () => commands.setViewMode("spread") },

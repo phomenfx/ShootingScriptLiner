@@ -14,6 +14,7 @@ import type {
   ProjectSettings,
   Scene,
   ScriptInfo,
+  Sheet,
   Shot,
   ShotOwn,
 } from "./types";
@@ -213,6 +214,12 @@ function unlinkShots(project: Project, shots: Shot[]): Project {
 }
 
 /* ---------- marks ---------- */
+
+/** A copy of a sheet whose marks are its own. */
+export function copySheet(sheet: Sheet): Sheet {
+  const copy = structuredClone(sheet);
+  return { ...copy, marks: copy.marks.map((mark) => ({ ...mark, id: newId() })) };
+}
 
 export const addMarks =
   (marks: Mark[]): Edit =>

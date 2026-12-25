@@ -8,17 +8,20 @@ import {
   undoProject,
   useProjectStore,
 } from "../stores/projectStore";
+import { currentSheet, drawing, setStageZoom, stageZoom } from "../stores/drawing";
 import { usePrefsStore } from "../stores/prefsStore";
 import { useSessionStore } from "../stores/sessionStore";
 import type { ViewerLayoutMode } from "../types/viewerLayout";
 import { scriptFileForExport } from "./exporting";
 import { notify, project, session } from "./shared";
+import { followChange } from "./sheets";
 
 /** Opens the page of a shot's first line and keeps the shot selected. Returns false when it has none. */
 export function jumpToShot(shotId: string): boolean {
   const marks = project().marks.filter((m) => m.kind !== "image" && m.shotId === shotId);
   const mark = marks.find((m) => m.kind === "line") ?? marks[0];
   if (!mark) return false;
+  session().setTab("script");
   session().setViewerPage(mark.page);
   session().setActivePage(mark.page);
   session().select("shot", shotId);
@@ -63,6 +66,7 @@ export async function jumpToScene(sceneId: string): Promise<boolean> {
     notify(`Scene ${index + 1} wasn't found in the script text and has no marks yet.`);
     return false;
   }
+  session().setTab("script");
   session().setViewerPage(page);
   session().setActivePage(page);
   return true;
@@ -72,6 +76,8 @@ export async function jumpToScene(sceneId: string): Promise<boolean> {
 export function showScenesView(view: "list" | "table"): void {
   const session = useSessionStore.getState();
   usePrefsStore.getState().setPanelCollapsed("scenes", false);
+  // The table opens on what the tab is about.
+  if (view === "table" && session.scenesView !== "table" && currentSheet()?.startsWith("setup:")) session.setTableOf("setups");
   session.setScenesView(view);
   session.setCompactPanel("scenes");
 }
@@ -88,18 +94,16 @@ export function deselect(): void {
 const ZOOM_STEP_PERCENT = 10;
 
 export function zoomIn(): void {
-  const prefs = usePrefsStore.getState();
-  prefs.setViewerZoomPercent(prefs.viewerZoomPercent + ZOOM_STEP_PERCENT);
+  setStageZoom(stageZoom() + ZOOM_STEP_PERCENT);
 }
 
 export function zoomOut(): void {
-  const prefs = usePrefsStore.getState();
-  prefs.setViewerZoomPercent(prefs.viewerZoomPercent - ZOOM_STEP_PERCENT);
+  setStageZoom(stageZoom() - ZOOM_STEP_PERCENT);
 }
 
 /** 100% fits the current view in the script area. */
 export function zoomToFit(): void {
-  usePrefsStore.getState().setViewerZoomPercent(100);
+  setStageZoom(100);
 }
 
 export function setViewMode(mode: ViewerLayoutMode): void {
@@ -127,7 +131,7 @@ function dropStaleSelection(): void {
   const p = project();
   const exists = (id: string) =>
     selection.kind === "mark"
-      ? p.marks.some((m) => m.id === id)
+      ? drawing().marks.some((m) => m.id === id)
       : selection.kind === "shot"
         ? !!findShot(p, id)
         : selection.kind === "setup"
@@ -137,11 +141,15 @@ function dropStaleSelection(): void {
 }
 
 export function undo(): void {
+  const before = project();
   undoProject();
+  followChange(before);
   dropStaleSelection();
 }
 
 export function redo(): void {
+  const before = project();
   redoProject();
+  followChange(before);
   dropStaleSelection();
 }

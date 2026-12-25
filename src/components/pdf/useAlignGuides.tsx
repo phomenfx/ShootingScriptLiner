@@ -8,7 +8,7 @@ import { markBounds, shownMarks } from "../../lib/markBounds";
 import { touchScale } from "../../lib/touch";
 import { guidesFor, linesOf, snapShift, type Box, type Shift, type ShownGuide, type SnapLines } from "../../model/arrange";
 import { usePrefsStore } from "../../stores/prefsStore";
-import { useProjectStore } from "../../stores/projectStore";
+import { drawing } from "../../stores/drawing";
 
 /** How close (screen pixels) before a dragged mark is pulled into line. */
 const REACH_PX = 5;
@@ -31,7 +31,7 @@ export function useAlignGuides(pageNum: number, k: number): AlignGuides {
   const collect = (moving: string[]): SnapLines => {
     const { alignmentGuides, rulers } = usePrefsStore.getState();
     const out: SnapLines = { x: [], y: [] };
-    const project = useProjectStore.getState().project;
+    const project = drawing();
     if (alignmentGuides) {
       const legacy = toLegacyProject(project);
       for (const mark of shownMarks(project, pageNum, legacy)) {

@@ -8,6 +8,7 @@ export type ToolKeybinds = {
   pen: string;
   polygon: string;
   image: string;
+  eraser: string;
 };
 
 export const DEFAULT_TOOL_KEYBINDS: ToolKeybinds = {
@@ -18,9 +19,10 @@ export const DEFAULT_TOOL_KEYBINDS: ToolKeybinds = {
   pen: "b",
   polygon: "g",
   image: "i",
+  eraser: "e",
 };
 
-export const TOOL_KEYBIND_ORDER: ScriptTool[] = ["select", "line", "text", "shape", "pen", "polygon", "image"];
+export const TOOL_KEYBIND_ORDER: ScriptTool[] = ["select", "line", "text", "shape", "pen", "polygon", "image", "eraser"];
 
 export const TOOL_KEYBIND_LABELS: Record<ScriptTool, string> = {
   select: "Select",
@@ -30,4 +32,5 @@ export const TOOL_KEYBIND_LABELS: Record<ScriptTool, string> = {
   pen: "Freehand",
   polygon: "Pen",
   image: "Image",
+  eraser: "Eraser",
 };

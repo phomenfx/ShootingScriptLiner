@@ -1,0 +1,93 @@
+/*
+ * What the drawing tools read and change: the script, or the sheet of the tab
+ * in front. On the script everything goes straight to the project.
+ */
+import { createContext, useContext, useRef } from "react";
+import type { Edit } from "../model/edits";
+import { findSetup } from "../model/setups";
+import { boardSheet, onSheet, setupSheet, sheetView, type SheetRef } from "../model/sheets";
+import { fieldOn } from "../model/shotFields";
+import type { Project } from "../model/types";
+import { applyIntoLastStep, useProjectStore } from "./projectStore";
+import { usePrefsStore } from "./prefsStore";
+import { useSessionStore, type StageTab } from "./sessionStore";
+
+type Where = { tab: StageTab; planId: string | null; boardId: string | null };
+
+/** The tab in front. Setups turned off in Settings have no tab. */
+export const shownTab = (project: Project, tab: StageTab): StageTab => (tab === "setups" && !fieldOn(project, "setup") ? "script" : tab);
+
+/** The setup whose plan is open: the last one used, or the first there is. */
+export const openSetupId = (project: Project, planId: string | null): string | undefined =>
+  findSetup(project, planId ?? undefined)?.setup.id ?? project.scenes.flatMap((scene) => scene.setups ?? [])[0]?.id;
+
+/** The storyboard page that is open: the last one used, or the first there is. */
+export const openBoardId = (project: Project, boardId: string | null): string | undefined =>
+  (project.boards?.find((board) => board.id === boardId) ?? project.boards?.[0])?.id;
+
+function refFor(project: Project, { tab, planId, boardId }: Where): SheetRef {
+  const shown = shownTab(project, tab);
+  if (shown === "setups") return setupSheet(openSetupId(project, planId) ?? "");
+  if (shown === "storyboards") return boardSheet(openBoardId(project, boardId) ?? "");
+  return null;
+}
+
+/** The page the tab in front draws on. */
+export const currentSheet = (): SheetRef => refFor(useProjectStore.getState().project, useSessionStore.getState());
+
+/** The project as the drawing tools see it. */
+export const drawing = (): Project => sheetView(useProjectStore.getState().project, currentSheet());
+
+export const applyDrawing = (edit: Edit): void => useProjectStore.getState().apply(onSheet(currentSheet(), edit));
+
+export const applyDrawingIntoLastStep = (edit: Edit): void => applyIntoLastStep(onSheet(currentSheet(), edit));
+
+/** Set around a page, so what is drawn on it stays that page's. Outside one, the tab in front counts. */
+export const SheetContext = createContext<SheetRef | undefined>(undefined);
+
+export function useSheetRef(): SheetRef {
+  const around = useContext(SheetContext);
+  const tab = useSessionStore((s) => s.tab);
+  const planId = useSessionStore((s) => s.planId);
+  const boardId = useSessionStore((s) => s.boardId);
+  const front = useProjectStore((s) => refFor(s.project, { tab, planId, boardId }));
+  return around === undefined ? front : around;
+}
+
+/** The project as this page sees it. The script waits while another tab is in front, so drawing there doesn't redraw it. */
+export function useDrawing(): Project {
+  const ref = useSheetRef();
+  const waiting = useSessionStore((s) => ref === null && s.tab !== "script" && shownTab(useProjectStore.getState().project, s.tab) !== "script");
+  const last = useRef<Project | null>(null);
+  return useProjectStore((s) => {
+    if (waiting && last.current) return last.current;
+    return (last.current = sheetView(s.project, ref));
+  });
+}
+
+/* ---------- zoom ---------- */
+
+const zoomTab = () => {
+  const tab = shownTab(useProjectStore.getState().project, useSessionStore.getState().tab);
+  return tab === "script" ? null : tab;
+};
+
+/** Zoom of the tab in front, in percent. Each tab keeps its own. */
+export const stageZoom = (): number => {
+  const tab = zoomTab();
+  return tab ? useSessionStore.getState().sheetZoom[tab] : usePrefsStore.getState().viewerZoomPercent;
+};
+
+export function setStageZoom(percent: number): void {
+  const tab = zoomTab();
+  if (tab) useSessionStore.getState().setSheetZoom(tab, percent);
+  else usePrefsStore.getState().setViewerZoomPercent(percent);
+}
+
+/** The zoom of the page this is on. */
+export function useStageZoom(): number {
+  const ref = useSheetRef();
+  const script = usePrefsStore((s) => s.viewerZoomPercent);
+  const sheets = useSessionStore((s) => s.sheetZoom);
+  return !ref ? script : ref.startsWith("setup:") ? sheets.setups : sheets.storyboards;
+}

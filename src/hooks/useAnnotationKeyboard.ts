@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { toolForKey } from "../lib/toolKeybinds";
+import { currentSheet } from "../stores/drawing";
 import { usePrefsStore } from "../stores/prefsStore";
 import { useSessionStore } from "../stores/sessionStore";
 
@@ -20,6 +21,8 @@ export function useAnnotationKeyboard(_pageNum: number) {
       }
 
       const tool = toolForKey(e.key, toolKeybinds);
+      // The script has no eraser.
+      if (tool === "eraser" && !currentSheet()) return;
       if (tool && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) setActiveTool(tool);
     };
 

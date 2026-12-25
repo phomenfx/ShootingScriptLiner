@@ -11,4 +11,5 @@ export * from "./marks";
 export * from "./clipboard";
 export * from "./outline";
 export * from "./setups";
+export * from "./sheets";
 export * from "./view";

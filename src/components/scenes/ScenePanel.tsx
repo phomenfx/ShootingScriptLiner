@@ -20,10 +20,12 @@ import { fieldOn } from "../../model/shotFields";
 import { lineCountsByShot, listScenes, nextPriority, nextStatus } from "../../model/shotList";
 import type { Scene, Shot } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
+import { shownTab } from "../../stores/drawing";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { KeepPlace } from "./KeepPlace";
 import { SceneBlock, ShotRow } from "./rows";
+import { SetupList } from "./SetupList";
 import { SetupTable } from "./SetupTable";
 import { setupMenu } from "./setupMenu";
 import { ShotTable } from "./ShotTable";
@@ -60,7 +62,9 @@ export function ScenesViewSwitch() {
 export function ScenePanel() {
   const view = useSessionStore((s) => s.scenesView);
   const tableOf = useSessionStore((s) => s.tableOf);
+  const stageTab = useSessionStore((s) => s.tab);
   const project = useProjectStore((s) => s.project);
+  const tab = shownTab(project, stageTab);
   const selection = useSessionStore((s) => s.selection);
   const collapsed = useSessionStore((s) => s.collapsedSceneIds);
   const session = useSessionStore.getState;
@@ -184,6 +188,7 @@ export function ScenePanel() {
 
   const allCollapsed = project.scenes.length > 0 && project.scenes.every((scene) => collapsed[scene.id]);
 
+  if (view === "list" && tab === "setups") return <SetupList />;
   if (view === "table") return tableOf === "setups" && fieldOn(project, "setup") ? <SetupTable /> : <ShotTable />;
 
   /** Right-click on a scene or shot row: select it, then offer the clipboard actions. */

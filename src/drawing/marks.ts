@@ -9,16 +9,17 @@ import { FALLBACK_PAGE } from "../io/migrateV1";
 import { legacyLine, legacyText, lineToV2, textToV2, toLegacyProject } from "../legacy/legacyView";
 import * as edits from "../model/edits";
 import type { LineMark as V2LineMark, TextMark as V2TextMark } from "../model/types";
-import { applyIntoLastStep, breakUndoGroup, useProjectStore } from "../stores/projectStore";
+import { applyDrawing, applyDrawingIntoLastStep, drawing } from "../stores/drawing";
+import { breakUndoGroup } from "../stores/projectStore";
 import { useSessionStore } from "../stores/sessionStore";
 import type { LineAnnotation, NormalizedPoint, TextAnnotation } from "../types/annotations";
 
-const v2 = () => useProjectStore.getState().project;
+const v2 = drawing;
 const session = () => useSessionStore.getState();
 
 function applyStep(edit: edits.Edit): void {
   breakUndoGroup();
-  useProjectStore.getState().apply(edit);
+  applyDrawing(edit);
 }
 
 /** Lines whose old "shot type" field is unlocked. The version 2 model has no such lock. */
@@ -91,7 +92,7 @@ export function replaceLine(id: string, patch: Partial<LineAnnotation>): void {
   const base = lineMark(id);
   if (!base) return;
   const shown = legacyLine(base, v2(), shotTypeUnlocked.has(id));
-  useProjectStore.getState().apply(edits.replaceMark(lineToV2({ ...shown, ...patch } as typeof shown, v2(), base)));
+  applyDrawing(edits.replaceMark(lineToV2({ ...shown, ...patch } as typeof shown, v2(), base)));
 }
 
 /** A newly drawn line takes the default outlines from Settings. */
@@ -111,7 +112,7 @@ function noteWithDefaultOutline(mark: V2TextMark): V2TextMark {
 
 /** Adds a line in the same undo step as the edit just before it (the new shot of a Ctrl+drag). */
 export function addLineJoined(line: LineAnnotation): void {
-  useProjectStore.getState().apply(edits.addMarks([lineWithDefaultOutlines(lineToV2(line, v2()))]));
+  applyDrawing(edits.addMarks([lineWithDefaultOutlines(lineToV2(line, v2()))]));
   breakUndoGroup();
   session().select("mark", line.id);
 }
@@ -132,7 +133,7 @@ export function updateText(id: string, patch: Partial<TextAnnotation>): void {
   const base = edits.findMark(v2(), id);
   if (base?.kind !== "text") return;
   const shown = legacyText(base, v2());
-  useProjectStore.getState().apply(edits.replaceMark(textToV2({ ...shown, ...patch }, v2(), base)));
+  applyDrawing(edits.replaceMark(textToV2({ ...shown, ...patch }, v2(), base)));
 }
 
 export function applyMarginContinuationTrim(
@@ -152,7 +153,7 @@ export function applyMarginContinuationTrim(
   if (same) return;
   // The trim belongs to the gesture that drew or moved the line, so it shares its undo step.
   const full = legacyLine(base, v2(), shotTypeUnlocked.has(lineId));
-  applyIntoLastStep(edits.replaceMark(lineToV2({ ...full, ...trimmed } as typeof full, v2(), base)));
+  applyDrawingIntoLastStep(edits.replaceMark(lineToV2({ ...full, ...trimmed } as typeof full, v2(), base)));
 }
 
 /** Clip only the first and last segments. Interior vertices stay where they are. */

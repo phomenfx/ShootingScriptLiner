@@ -24,7 +24,8 @@ export function sanitizeToolKeybinds(binds: ToolKeybinds): ToolKeybinds {
 
   for (const tool of TOOL_KEYBIND_ORDER) {
     const norm = normalizeToolKey(binds[tool] ?? "");
-    const key = norm && !used.has(norm) ? norm : DEFAULT_TOOL_KEYBINDS[tool];
+    // A tool with no key of its own takes its default, or a free letter when another tool has that.
+    const key = [norm, DEFAULT_TOOL_KEYBINDS[tool], ..."abcdefghijklmnopqrstuvwxyz"].find((k): k is string => !!k && !used.has(k))!;
     out[tool] = key;
     used.add(key);
   }

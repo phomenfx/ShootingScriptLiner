@@ -6,6 +6,7 @@
 import { useMemo, useState } from "react";
 import { choiceLabel } from "../../model/registry";
 import { customDashKey, customDashLabel, parseDashKey, patternKeys, segmentStrands } from "../../lib/strokeGeometry";
+import { everyMark } from "../../model/sheets";
 import { useProjectStore } from "../../stores/projectStore";
 import type { Project } from "../../model/types";
 
@@ -28,7 +29,7 @@ const label = (key: string) => customDashLabel(key) ?? choiceLabel("pattern", ke
 
 export function PatternPicker({ value, onChange }: { value: string; onChange: (pattern: string) => void }) {
   const project = useProjectStore((s) => s.project);
-  const custom = useMemo(() => customPatterns(project), [project]);
+  const custom = useMemo(() => customPatterns({ ...project, marks: everyMark(project) }), [project]);
   const [editing, setEditing] = useState(false);
   const current = parseDashKey(value);
   const [draft, setDraft] = useState(current ? current.join(" ") : "8 3 2 3");

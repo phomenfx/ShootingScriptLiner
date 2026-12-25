@@ -17,6 +17,7 @@ import {
   rotationToward,
   shapeCenter,
   shapeHandles,
+  touchesShape,
   withPagePath,
   type ShapeHandle,
 } from "../../lib/shapeGeometry";
@@ -40,7 +41,8 @@ import type { ContextMenuItem } from "../ContextMenu";
 import * as commands from "../../commands";
 import * as edits from "../../model/edits";
 import type { ImageMark, PathPoint, Project, ShapeMark } from "../../model/types";
-import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
+import { applyDrawing, drawing } from "../../stores/drawing";
+import { breakUndoGroup } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { shiftBox } from "../../model/arrange";
@@ -118,6 +120,8 @@ function CurveHandles({ at, handles, k }: { at: Pt; handles: { in?: Pt; out?: Pt
 }
 
 export function useShapeGestures({
+  project,
+  onScript,
   pageNum,
   width,
   selectedId,
@@ -125,6 +129,9 @@ export function useShapeGestures({
   snapDegrees,
   guides,
 }: {
+  /** The project as this page sees it. */
+  project: Project;
+  onScript: boolean;
   pageNum: number;
   width: number;
   selectedId: string | undefined;
@@ -133,11 +140,10 @@ export function useShapeGestures({
   snapDegrees: number | null | undefined;
   guides: AlignGuides;
 }) {
-  const project = useProjectStore((s) => s.project);
   const shapeKind = useSessionStore((s) => s.shapeKind);
   // The same click distance as lines (Settings → Interaction).
   const clickPx = usePrefsStore((s) => s.lineHitTolerancePx);
-  const linkedShotId = useSessionStore((s) => (s.selection?.kind === "shot" ? s.selection.ids[0] : undefined));
+  const linkedShotId = useSessionStore((s) => (onScript && s.selection?.kind === "shot" ? s.selection.ids[0] : undefined));
   const page = project.script?.pages[pageNum - 1];
   const widthPt = page?.widthPt ?? 612;
   const heightPt = page?.heightPt ?? 792;
@@ -152,7 +158,7 @@ export function useShapeGestures({
     return { id: img.id, kind: "shape", page: img.page, shape: "rectangle", x: img.x, y: img.y, widthPt: img.widthPt, heightPt: imageHeightPt(project, img), rotation: 0 };
   };
   const selectedImage = images.find((img) => img.id === selectedId) ?? null;
-  const replaceImage = (img: ImageMark) => useProjectStore.getState().apply(edits.replaceMark(img));
+  const replaceImage = (img: ImageMark) => applyDrawing(edits.replaceMark(img));
 
   const isHighlight = (shape: ShapeMark) => shape.shape === "highlight";
   const dragRef = useRef<ShapeDrag | null>(null);
@@ -182,7 +188,7 @@ export function useShapeGestures({
     const blank = newShape(project, pageNum, { x: 0, y: 0, widthPt: 1, heightPt: 1 }, "path", linkedShotId);
     const shape = withPagePath(blank, { points, closed });
     breakUndoGroup();
-    useProjectStore.getState().apply(edits.addMarks([shape]));
+    applyDrawing(edits.addMarks([shape]));
     breakUndoGroup();
     useSessionStore.getState().select("mark", shape.id);
   };
@@ -220,7 +226,7 @@ export function useShapeGestures({
     // Between paths, the Pen edits the selected one: it moves points and handles, and adds a point where the path is pressed.
     if (!points && grabPoint(n, e)) return;
     if (!points && editable && addPointAt(editable, raw)) {
-      const added = useProjectStore.getState().project.marks.find((m) => m.id === editable.id);
+      const added = drawing().marks.find((m) => m.id === editable.id);
       const index = useSessionStore.getState().pathPoint?.index;
       if (added?.kind === "shape" && index !== undefined) dragRef.current = { type: "corner", origin: added, index };
       finishedAt.current = Date.now();
@@ -295,7 +301,7 @@ export function useShapeGestures({
       setDraft(null);
     }
   }, [activeTool]);
-  const replace = (shape: ShapeMark) => useProjectStore.getState().apply(edits.replaceMark(shape));
+  const replace = (shape: ShapeMark) => applyDrawing(edits.replaceMark(shape));
   /** Pen paths show a handle on each point, unless they have too many (long strokes from older versions). */
   const cornersShown = (shape: ShapeMark) => shape.shape === "path" && !!shape.path && shape.path.points.length <= MAX_CORNER_HANDLES;
 
@@ -499,6 +505,9 @@ export function useShapeGestures({
   /** The top shape under a normalized page point, if any. */
   const shapeAt = (n: Pt, level?: number): { id: string } | null => topAt(toPt(n), level) ?? null;
 
+  /** The shapes drawn under a page point that the eraser may take: every one, but none locked. */
+  const erasableAt = (n: Pt): string[] => shapes.filter((shape) => !shape.locked && touchesShape(project, shape, toPt(n), clickPx / k)).map((shape) => shape.id);
+
   /** A point pulled into line with other marks, and the guides for it. */
   const lineUp = (p: Pt, moving: string[], e: ReactPointerEvent, along: { x: boolean; y: boolean } = { x: true, y: true }): Pt => {
     const by = guides.snap(pointBox(p), moving, e);
@@ -614,7 +623,7 @@ export function useShapeGestures({
       box.heightPt = Math.max(MIN_SHAPE_PT, box.heightPt);
       const shape = newShape(project, pageNum, box, shapeKind, linkedShotId);
       breakUndoGroup();
-      useProjectStore.getState().apply(edits.addMarks([shape]));
+      applyDrawing(edits.addMarks([shape]));
       breakUndoGroup();
       useSessionStore.getState().select("mark", shape.id);
     } else {
@@ -790,5 +799,5 @@ export function useShapeGestures({
     setPreview(null);
   };
 
-  return { startDraw, startFreehand, pathDown, finishPath, drawingPath: () => !!pathRef.current, doubleClick, pathMenu, grabHandle, grabShape, shapeAt, shapesInBox, move, up, cancel, shapesAt, drawingLayer, highlightLayer, handlesLayer: multiLayer ?? handlesLayer ?? imageHandles };
+  return { startDraw, startFreehand, pathDown, finishPath, drawingPath: () => !!pathRef.current, doubleClick, pathMenu, grabHandle, grabShape, shapeAt, erasableAt, shapesInBox, move, up, cancel, shapesAt, drawingLayer, highlightLayer, handlesLayer: multiLayer ?? handlesLayer ?? imageHandles };
 }

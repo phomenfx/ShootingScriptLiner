@@ -58,6 +58,7 @@ export function PdfViewer({ file }: Props) {
 
   useAnnotationKeyboard(activePage);
 
+  const inFront = useSessionStore((s) => s.tab === "script");
   const spread = { firstPageAlone };
   const shownPage = layoutMode === "scroll" || layoutMode === "spread" ? activePage : viewerPage;
 
@@ -94,7 +95,8 @@ export function PdfViewer({ file }: Props) {
     setViewerPage,
     setActivePage,
     onScrollToPage,
-    enabled: Boolean(file && pdf && pageCount > 0),
+    // Behind another tab the script keeps its place.
+    enabled: Boolean(file && pdf && pageCount > 0) && inFront,
     firstPageAlone,
   });
 
@@ -203,7 +205,7 @@ export function PdfViewer({ file }: Props) {
             if (!dropped) return;
             const name = dropped.name.toLowerCase();
             if (name.endsWith(".pdf")) void commands.importPdf(dropped);
-            else if (name.endsWith(".zip") || name.endsWith(".json")) void commands.openProject(dropped);
+            else if (name.endsWith(".zip") || name.endsWith(".json")) void commands.openProjectAsking(dropped);
           }}
         >
           <p className="pdf-placeholder-title">No script loaded</p>

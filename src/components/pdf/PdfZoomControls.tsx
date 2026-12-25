@@ -6,14 +6,13 @@ import {
   MIN_VIEWER_ZOOM_PERCENT,
   VIEWER_ZOOM_STEP_PERCENT,
 } from "../../types/appPreferences";
-import { usePrefsStore } from "../../stores/prefsStore";
+import { setStageZoom, useStageZoom } from "../../stores/drawing";
 import { useShortcutKeys, withKey } from "../../hooks/useShortcutKeys";
 
 /** Zoom out, a typed percent, zoom in, and fit. Sits at the right of the script bottom bar. */
 export function PdfZoomControls() {
   useShortcutKeys(); // redraw when a key changes
-  const viewerZoomPercent = usePrefsStore((s) => s.viewerZoomPercent);
-  const setViewerZoomPercent = usePrefsStore((s) => s.setViewerZoomPercent);
+  const viewerZoomPercent = useStageZoom();
   const [draft, setDraft] = useState(String(viewerZoomPercent));
 
   useEffect(() => {
@@ -26,7 +25,7 @@ export function PdfZoomControls() {
       setDraft(String(viewerZoomPercent));
       return;
     }
-    setViewerZoomPercent(Number(raw));
+    setStageZoom(Number(raw));
   };
 
   return (
@@ -36,7 +35,7 @@ export function PdfZoomControls() {
         className="script-iconbtn"
         title="Zoom out"
         disabled={viewerZoomPercent <= MIN_VIEWER_ZOOM_PERCENT}
-        onClick={() => setViewerZoomPercent(viewerZoomPercent - VIEWER_ZOOM_STEP_PERCENT)}
+        onClick={() => setStageZoom(viewerZoomPercent - VIEWER_ZOOM_STEP_PERCENT)}
       >
         <Minus size={14} strokeWidth={1.75} />
       </button>
@@ -67,7 +66,7 @@ export function PdfZoomControls() {
         className="script-iconbtn"
         title="Zoom in"
         disabled={viewerZoomPercent >= MAX_VIEWER_ZOOM_PERCENT}
-        onClick={() => setViewerZoomPercent(viewerZoomPercent + VIEWER_ZOOM_STEP_PERCENT)}
+        onClick={() => setStageZoom(viewerZoomPercent + VIEWER_ZOOM_STEP_PERCENT)}
       >
         <Plus size={14} strokeWidth={1.75} />
       </button>

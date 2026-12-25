@@ -202,6 +202,31 @@ export function hitsShape(shape: ShapeMark, page: Point, marginPt: number): bool
   return Math.abs(local.x) <= shape.widthPt / 2 + marginPt && Math.abs(local.y) <= shape.heightPt / 2 + marginPt;
 }
 
+function distanceToSegment(p: Point, a: Point, b: Point): number {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const length = dx * dx + dy * dy;
+  const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+function insideOutline(points: Point[], p: Point): boolean {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [a, b] = [points[i]!, points[j]!];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** Whether a page point is on what the shape draws: its stroke, or its fill. The empty middle of an outline doesn't count. */
+export function touchesShape(project: Project, shape: ShapeMark, page: Point, marginPt: number): boolean {
+  const outline = shapeOutline(shape);
+  if (!outline) return hitsShape(shape, page, marginPt);
+  if (outline.closed && shapeFill(project, shape) && insideOutline(outline.points, page)) return true;
+  const reach = marginPt + (shape.stroke?.widthPt ?? 0) / 2;
+  return outlineEdges(outline).some(([a, b]) => distanceToSegment(page, a, b) <= reach);
+}
+
 export type ShapeHandle =
   | { kind: "resize"; sx: -1 | 0 | 1; sy: -1 | 0 | 1 }
   | { kind: "rotate" };

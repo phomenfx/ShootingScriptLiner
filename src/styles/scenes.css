@@ -409,3 +409,37 @@ div.scene-list-empty p {
   flex-basis: 100%;
   margin: 0 0 0.25rem;
 }
+
+/* The Setups tab's list. */
+.setup-tools {
+  justify-content: flex-end;
+}
+.setup-scene {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.setup-row {
+  cursor: pointer;
+}
+.setup-name {
+  flex: none;
+  font-weight: 600;
+}
+.setup-about {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+.setup-shots {
+  flex: 0 1 auto;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-dim);
+  font-size: var(--font-size-sm);
+}

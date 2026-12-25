@@ -11,6 +11,7 @@ export function openFind(): void {
     notify("Import the script PDF first, then search it.");
     return;
   }
+  session().setTab("script");
   session().setFind({ open: true });
   requestAnimationFrame(() => (document.querySelector(".find-bar input") as HTMLInputElement | null)?.select());
 }

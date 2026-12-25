@@ -11,14 +11,15 @@ import { choiceLabel } from "../../model/registry";
 import { editStrokeTune, tunePercent } from "../../model/segments";
 import { listScenes } from "../../model/shotList";
 import type { Project, ShapeMark, Stroke } from "../../model/types";
-import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
+import { applyDrawing, useSheetRef } from "../../stores/drawing";
+import { breakUndoGroup } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { SHAPE_ICONS } from "../pdf/ScriptToolbar";
 import { EndingPicker } from "./EndingPicker";
 import { ColorField, Field, Footer, FooterButton, Group, NumberInput, Segmented, Select } from "./parts";
 import { PatternPicker } from "./PatternPicker";
 
-const apply = (edit: edits.Edit) => useProjectStore.getState().apply(edit);
+const apply = applyDrawing;
 function step(edit: edits.Edit) {
   breakUndoGroup();
   apply(edit);
@@ -31,6 +32,7 @@ const DEFAULT_OUTLINE = { color: "#FFFFFF", widthPt: 1.5 };
 
 /** Properties of a box shape: link, kind, color, stroke, fill and size. */
 export function ShapeInspector({ project, shape }: { project: Project; shape: ShapeMark }) {
+  const onScript = useSheetRef() === null;
   const linked = edits.findShot(project, shape.shotId);
   const update = (recipe: (shape: ShapeMark) => ShapeMark) =>
     apply(edits.updateMark(shape.id, (m) => (m.kind === "shape" ? recipe(m) : m)));
@@ -80,7 +82,7 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
   return (
     <>
       <div className="pf-scroll">
-        <Group name="mark-link" title="Link">
+        {onScript && <Group name="mark-link" title="Link">
           <div className="pf-wide pf-link">
             <Select label="Linked shot" value={shape.shotId ?? ""} options={shotOptions} onChange={link} />
             {shape.shotId && (
@@ -89,7 +91,7 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
               </button>
             )}
           </div>
-        </Group>
+        </Group>}
 
         <Group name="shape-kind" title={shape.shape === "path" ? "Path" : "Shape"}>
           {shape.shape === "path" && shape.path && (

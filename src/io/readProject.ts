@@ -8,15 +8,18 @@
  */
 import { DATA_REVISION } from "../model/defaults";
 import type {
+  Board,
   GuideLine,
   Asset,
   Mark,
+  Sheet,
   Project,
   Scene,
   ScriptInfo,
   ScriptPage,
 } from "../model/types";
 import { isClockTime } from "../model/setups";
+import { blankSheet } from "../model/sheets";
 import { migrateV1 } from "./migrateV1";
 import { ProjectReadError, type ReadResult, Skip, isRecord, nonEmpty, num, optString } from "./readValues";
 import { readScene } from "./readScenes";
@@ -111,6 +114,77 @@ function splitSystemFromMovement(raw: Record<string, unknown>): Record<string, u
   return out;
 }
 
+function readMarkList(raw: unknown, ctx: MarkContext, seenIds: Set<string>, notices: string[], where = ""): Mark[] {
+  const marks: Mark[] = [];
+  (Array.isArray(raw) ? raw : []).forEach((rawMark, index) => {
+    const what = describeMark(rawMark, index);
+    try {
+      const mark = readMark(rawMark, ctx, notices, what);
+      if (seenIds.has(mark.id)) throw new Skip("its id is used twice");
+      seenIds.add(mark.id);
+      marks.push(mark);
+    } catch (error) {
+      if (!(error instanceof Skip)) throw error;
+      notices.push(`Skipped ${what.charAt(0).toLowerCase()}${what.slice(1)}${where}: ${error.message}.`);
+    }
+  });
+  return marks;
+}
+
+function readGuides(raw: unknown): GuideLine[] {
+  return (Array.isArray(raw) ? raw : []).flatMap((g): GuideLine[] => {
+    if (!isRecord(g)) return [];
+    const at = num(g.at);
+    const id = nonEmpty(g.id);
+    if (at === undefined || !id || (g.axis !== "x" && g.axis !== "y")) return [];
+    const page = num(g.page);
+    return [{ id, axis: g.axis, at, ...(page !== undefined && page >= 1 ? { page: Math.floor(page) } : {}) }];
+  });
+}
+
+/** A sheet's marks link to no shot and are all on its one page. */
+function readSheet(raw: unknown, ctx: MarkContext, notices: string[], where: string): Sheet {
+  const blank = blankSheet();
+  if (!isRecord(raw)) return blank;
+  const size = (value: unknown, fallback: number) => {
+    const pt = num(value);
+    return pt !== undefined && pt >= 72 && pt <= 14400 ? pt : fallback;
+  };
+  const sheet: Sheet = {
+    widthPt: size(raw.widthPt, blank.widthPt),
+    heightPt: size(raw.heightPt, blank.heightPt),
+    marks: readMarkList(raw.marks, { ...ctx, shotIds: new Set() }, new Set(), notices, ` ${where}`).map((mark) => ({ ...mark, page: 1 })),
+  };
+  const guides = readGuides(raw.guides).map(({ page: _page, ...guide }) => guide);
+  if (guides.length > 0) sheet.guides = guides;
+  return sheet;
+}
+
+/** Plans are read after the scenes, since their marks need the project's pictures. */
+function readPlans(rawScenes: unknown, scenes: Scene[], ctx: MarkContext, notices: string[]): void {
+  const plans = new Map(
+    (Array.isArray(rawScenes) ? rawScenes : []).filter(isRecord).flatMap((scene) => (Array.isArray(scene.setups) ? scene.setups : []).filter(isRecord).map((setup) => [setup.id, setup.plan] as const))
+  );
+  for (const setup of scenes.flatMap((scene) => scene.setups ?? [])) {
+    const plan = plans.get(setup.id);
+    if (isRecord(plan)) setup.plan = readSheet(plan, ctx, notices, `on the plan of setup ${setup.name}`);
+  }
+}
+
+function readBoards(raw: unknown, ctx: MarkContext, notices: string[]): Board[] {
+  const boards: Board[] = [];
+  (Array.isArray(raw) ? raw : []).forEach((rawBoard, index) => {
+    const id = isRecord(rawBoard) ? nonEmpty(rawBoard.id) : undefined;
+    if (!isRecord(rawBoard) || !id || boards.some((board) => board.id === id)) {
+      notices.push(`Skipped storyboard page ${index + 1}: it has no id of its own.`);
+      return;
+    }
+    const name = nonEmpty(rawBoard.name) ?? `Page ${index + 1}`;
+    boards.push({ id, name, sheet: readSheet(rawBoard.sheet, ctx, notices, `on storyboard page ${name}`) });
+  });
+  return boards;
+}
+
 function readV2(input: unknown): ReadResult {
   if (!isRecord(input) || (input.version !== 2 && input.version !== 3)) throw new ProjectReadError("Not a version 2 or 3 project");
   const raw = typeof input.dataRevision === "number" && input.dataRevision >= 1 ? input : splitSystemFromMovement(input);
@@ -142,19 +216,9 @@ function readV2(input: unknown): ReadResult {
     shotIds: new Set(scenes.flatMap((scene) => scene.shots.map((shot) => shot.id))),
     assetIds: new Set(assets.map((asset) => asset.id)),
   };
-  const marks: Mark[] = [];
-  (Array.isArray(raw.marks) ? raw.marks : []).forEach((rawMark, index) => {
-    const what = describeMark(rawMark, index);
-    try {
-      const mark = readMark(rawMark, ctx, notices, what);
-      if (seenIds.has(mark.id)) throw new Skip("its id is used twice");
-      seenIds.add(mark.id);
-      marks.push(mark);
-    } catch (error) {
-      if (!(error instanceof Skip)) throw error;
-      notices.push(`Skipped ${what.charAt(0).toLowerCase()}${what.slice(1)}: ${error.message}.`);
-    }
-  });
+  const marks = readMarkList(raw.marks, ctx, seenIds, notices);
+  readPlans(raw.scenes, scenes, ctx, notices);
+  const boards = readBoards(raw.boards, ctx, notices);
 
   const project: Project = {
     version: 2,
@@ -165,6 +229,7 @@ function readV2(input: unknown): ReadResult {
     marks,
     assets,
   };
+  if (boards.length > 0) project.boards = boards;
   const setupIds = new Set(scenes.flatMap((scene) => (scene.setups ?? []).map((setup) => setup.id)));
   const setupOrder = (Array.isArray(raw.setupOrder) ? raw.setupOrder : []).filter((id, i, all): id is string => setupIds.has(id) && all.indexOf(id) === i);
   if (setupOrder.length > 0) project.setupOrder = setupOrder;
@@ -179,14 +244,7 @@ function readV2(input: unknown): ReadResult {
   if (Array.isArray(raw.unplacedV1Marks) && raw.unplacedV1Marks.length > 0) {
     project.unplacedV1Marks = raw.unplacedV1Marks;
   }
-  const guides = (Array.isArray(raw.guides) ? raw.guides : []).flatMap((g): GuideLine[] => {
-    if (!isRecord(g)) return [];
-    const at = num(g.at);
-    const id = nonEmpty(g.id);
-    if (at === undefined || !id || (g.axis !== "x" && g.axis !== "y")) return [];
-    const page = num(g.page);
-    return [{ id, axis: g.axis, at, ...(page !== undefined && page >= 1 ? { page: Math.floor(page) } : {}) }];
-  });
+  const guides = readGuides(raw.guides);
   if (guides.length > 0) project.guides = guides;
   if (isRecord(raw.view)) {
     const v = raw.view;

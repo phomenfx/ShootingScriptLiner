@@ -3,10 +3,11 @@ import { imageSize, putAsset } from "../../lib/assetStore";
 import { newId } from "../../lib/ids";
 import * as edits from "../../model/edits";
 import type { ImageMark, Project } from "../../model/types";
-import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
+import { applyDrawing } from "../../stores/drawing";
+import { breakUndoGroup } from "../../stores/projectStore";
 import { Field, Footer, FooterButton, Group, NumberInput } from "./parts";
 
-const apply = (edit: edits.Edit) => useProjectStore.getState().apply(edit);
+const apply = applyDrawing;
 
 /** An image on the script: its file, width (height follows), and replacing the picture. */
 export function ImageInspector({ project, image }: { project: Project; image: ImageMark }) {

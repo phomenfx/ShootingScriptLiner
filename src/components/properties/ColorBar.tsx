@@ -7,6 +7,7 @@ import { Lock, LockOpen, Pipette } from "lucide-react";
 import * as edits from "../../model/edits";
 import { recolor } from "../../model/recolor";
 import type { ImageMark, Mark, Project } from "../../model/types";
+import { applyDrawing, useDrawing } from "../../stores/drawing";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 
@@ -35,7 +36,9 @@ export function applyColor(color: string, dragging = false): void {
   };
   // While dragging in the picker, the changes merge into one undo step.
   if (!dragging) breakUndoGroup();
-  useProjectStore.getState().apply(edit);
+  // Shots and scenes recolor their marks on the script; marks are recolored where they are.
+  if (selection?.kind === "mark") applyDrawing(edit);
+  else useProjectStore.getState().apply(edit);
   if (!dragging) breakUndoGroup();
 }
 
@@ -49,7 +52,7 @@ function linkedMarks(project: Project, selection: ReturnType<typeof useSessionSt
 /** Locks the selected marks to their shot's color, or gives each its own (starting from the shot's). */
 function setFollowsShot(follow: boolean): void {
   breakUndoGroup();
-  useProjectStore.getState().apply((project) => {
+  applyDrawing((project) => {
     let next = project;
     for (const mark of linkedMarks(project, useSessionStore.getState().selection)) {
       const shotColor = edits.findShot(project, mark.shotId)!.shot.color;
@@ -67,7 +70,7 @@ function setFollowsShot(follow: boolean): void {
 
 export function ColorBar() {
   const current = useProjectStore((s) => s.project.settings.general.newShotColor);
-  const project = useProjectStore((s) => s.project);
+  const project = useDrawing();
   const selection = useSessionStore((s) => s.selection);
   const linked = linkedMarks(project, selection);
   const follows = linked.length > 0 && linked.every((m) => m.color === undefined);

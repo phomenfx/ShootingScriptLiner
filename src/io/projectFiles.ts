@@ -1,5 +1,6 @@
 /** Reading and building project files: a bare `.json`, or a `.zip` with the JSON, the script PDF and `assets/`. */
 import JSZip from "jszip";
+import { everyMark } from "../model/sheets";
 import type { Project } from "../model/types";
 import { assetPath } from "../lib/assetStore";
 import { projectFileStem, serializeProject } from "./writeProject";
@@ -61,7 +62,7 @@ export async function buildProjectZip(
 ): Promise<Blob> {
   const zip = new JSZip();
   // Only images some mark still uses are kept.
-  const used = new Set(project.marks.flatMap((mark) => (mark.kind === "image" ? [mark.assetId] : [])));
+  const used = new Set(everyMark(project).flatMap((mark) => (mark.kind === "image" ? [mark.assetId] : [])));
   const assets = project.assets.filter((asset) => used.has(asset.id) && assetFiles(asset.id));
   zip.file(`${projectFileStem(project)}.json`, serializeProject({ ...project, assets }));
   if (pdfFile) zip.file(project.script?.fileName ?? pdfFile.name, pdfFile);

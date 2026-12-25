@@ -8,11 +8,14 @@ export type HintState = {
   selected: number;
   /** A point of the selected path is picked. */
   pointPicked: boolean;
+  /** Drawing on a setup's plan or a storyboard page. */
+  sheet?: boolean;
 };
 
 /** One line on what the active tool can do right now. */
-export function toolHint({ tool, drawing, selected, pointPicked }: HintState): string {
-  if (tool === "line") return "Drag to draw a line. Hold Ctrl to give it a new shot.";
+export function toolHint({ tool, drawing, selected, pointPicked, sheet }: HintState): string {
+  if (tool === "line") return sheet ? "Drag to draw a line. Hold Shift to keep it straight." : "Drag to draw a line. Hold Ctrl to give it a new shot.";
+  if (tool === "eraser") return "Drag across lines and shapes to remove them. Notes, pictures and locked marks stay.";
   if (tool === "text") return "Click where the note should go.";
   if (tool === "shape") return "Drag to draw the shape, or click for the usual size. Hold Shift for equal sides.";
   if (tool === "pen") return "Drag to draw freely. Hold Shift for a straight piece.";

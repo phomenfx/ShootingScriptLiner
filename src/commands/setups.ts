@@ -110,8 +110,10 @@ export async function removeSetup(setupId: string): Promise<void> {
   const found = findSetup(project(), setupId);
   if (!found) return;
   const shots = shotsOf(found.scene, setupId).length;
-  if (shots > 0 && usePrefsStore.getState().confirmDeletes) {
-    const message = `Delete setup ${found.setup.name}? Its ${shots === 1 ? "shot stays and takes its" : `${shots} shots stay and take their`} values from the scene.`;
+  const drawn = !!found.setup.plan?.marks.length;
+  if ((shots > 0 || drawn) && usePrefsStore.getState().confirmDeletes) {
+    const stays = shots > 0 ? ` Its ${shots === 1 ? "shot stays and takes its" : `${shots} shots stay and take their`} values from the scene.` : "";
+    const message = `Delete setup ${found.setup.name}${drawn ? " and its plan" : ""}?${stays}`;
     if (!(await confirm(message, "Delete", true))) return;
   }
   session().clearSelection();

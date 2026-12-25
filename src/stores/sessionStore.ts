@@ -10,10 +10,14 @@ import { DEFAULT_PDF_OPTIONS, type PdfExportOptions } from "../model/pdfOptions"
 import { create } from "zustand";
 import type { Mark } from "../model/types";
 import type { ScriptTool } from "../types/annotations";
+import { clampViewerZoomPercent } from "../lib/appPreferences";
 import { usePrefsStore } from "./prefsStore";
 
 /** One or more things of one kind. A single ID until multi-select exists. */
 type Selection = { kind: "scene" | "shot" | "setup" | "mark"; ids: string[] } | null;
+
+/** The tabs above the page. */
+export type StageTab = "script" | "setups" | "storyboards";
 
 /** A message in the page, with a button when there is something to do about it. */
 export type Notice = string | { text: string; action: { label: string; run: () => void } };
@@ -32,6 +36,16 @@ export type ConfirmRequest = {
 
 type SessionState = {
   selection: Selection;
+  /** The tab in front, and what each of the drawing tabs has open. */
+  tab: StageTab;
+  setTab: (tab: StageTab) => void;
+  planId: string | null;
+  setPlanId: (setupId: string) => void;
+  boardId: string | null;
+  setBoardId: (boardId: string) => void;
+  /** Zoom on the drawing tabs. The script's is a preference. */
+  sheetZoom: { setups: number; storyboards: number };
+  setSheetZoom: (tab: "setups" | "storyboards", percent: number) => void;
   /** Which tab a linked mark shows in Properties: its own form or its shot's. */
   markTab: "own" | "shot";
   /** One segment of the selected line. Cleared with the selection. Not saved. */
@@ -157,8 +171,19 @@ function clampPage(page: number, pageCount: number): number {
   return Math.max(1, Math.min(max, Math.floor(page)));
 }
 
+/** Marks picked on one page are let go when another comes up. A setup is too, by leaving its tab. */
+const withoutMarks = (s: SessionState): Partial<SessionState> => (s.selection?.kind === "mark" ? { selection: null, lineSegment: null, pathPoint: null } : {});
+
 export const useSessionStore = create<SessionState>((set, get) => ({
   selection: null,
+  tab: "script",
+  setTab: (tab) => set((s) => (s.tab === tab ? s : { tab, ...withoutMarks(s), ...(s.selection?.kind === "setup" ? { selection: null } : {}), ...(tab === "script" && s.activeTool === "eraser" ? { activeTool: "select" as const } : {}) })),
+  planId: null,
+  setPlanId: (planId) => set((s) => (s.planId === planId ? s : { planId, ...withoutMarks(s) })),
+  boardId: null,
+  setBoardId: (boardId) => set((s) => (s.boardId === boardId ? s : { boardId, ...withoutMarks(s) })),
+  sheetZoom: { setups: 100, storyboards: 100 },
+  setSheetZoom: (tab, percent) => set((s) => ({ sheetZoom: { ...s.sheetZoom, [tab]: clampViewerZoomPercent(percent) } })),
   markTab: "own",
   lineSegment: null, pathPoint: null, pathDrawing: 0,
   tableSearch: "",
@@ -206,6 +231,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     set({
       selection: { kind, ids: [id] },
       lineSegment: null, pathPoint: null,
+      // A setup also becomes the one whose plan is open.
+      ...(kind === "setup" ? { planId: id } : {}),
       // A line or note opens its own form. A shot opens the shot, with no mark tabs.
       ...(kind === "mark" ? { markTab: "own" as const } : {}),
     }),
@@ -277,6 +304,10 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   reset: () =>
     set({
       selection: null,
+      tab: "script",
+      planId: null,
+      boardId: null,
+      sheetZoom: { setups: 100, storyboards: 100 },
       lineSegment: null, pathPoint: null,
       pathDrawing: 0,
       tableSearch: "",

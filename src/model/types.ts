@@ -71,7 +71,20 @@ export type Setup = {
   /** Time for the whole setup. It counts once, in place of its shots' estimates. */
   minutes?: number;
   defaults: SetupDefaults;
+  /** What is drawn for the setup. Missing until something is. */
+  plan?: Sheet;
 };
+
+/** A blank page to draw on, apart from the script. Its marks are all on page 1 and link to no shot. */
+export type Sheet = {
+  widthPt: number;
+  heightPt: number;
+  marks: Mark[];
+  guides?: GuideLine[];
+};
+
+/** A storyboard page. */
+export type Board = { id: string; name: string; sheet: Sheet };
 
 /**
  * Setup or scene values a shot overrides. A field that is present is unlocked, even when
@@ -495,6 +508,8 @@ export type Project = {
   setupOrder?: string[];
   /** When a shooting day starts, as "07:30". Missing: DAY_START. */
   dayStart?: string;
+  /** Storyboard pages, in order. */
+  boards?: Board[];
   marks: Mark[];
   assets: Asset[];
   /** Guide lines dragged out of the rulers. */

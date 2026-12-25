@@ -13,6 +13,7 @@
  *   view (zoomed in), sideways drags scroll instead.
  */
 import { useEffect, type RefObject } from "react";
+import { currentSheet, setStageZoom, stageZoom } from "../stores/drawing";
 import { usePrefsStore } from "../stores/prefsStore";
 import { useSessionStore } from "../stores/sessionStore";
 
@@ -90,7 +91,7 @@ export function useTouchGestures(rootRef: RefObject<HTMLElement | null>) {
           other.state = "pinch";
         }
         const info = pinchInfo();
-        pinch = { ...info, zoom: usePrefsStore.getState().viewerZoomPercent, startMidX: info.midX, startMidY: info.midY };
+        pinch = { ...info, zoom: stageZoom(), startMidX: info.midX, startMidY: info.midY };
         e.stopPropagation();
         e.preventDefault();
         return;
@@ -130,7 +131,7 @@ export function useTouchGestures(rootRef: RefObject<HTMLElement | null>) {
         }
         pinch.midX = info.midX;
         pinch.midY = info.midY;
-        if (pinch.dist > 0) usePrefsStore.getState().setViewerZoomPercent(Math.round(pinch.zoom * (info.dist / pinch.dist)));
+        if (pinch.dist > 0) setStageZoom(Math.round(pinch.zoom * (info.dist / pinch.dist)));
         return;
       }
       if (t.state === "pan") {
@@ -146,7 +147,7 @@ export function useTouchGestures(rootRef: RefObject<HTMLElement | null>) {
 
     /** Turns the page for a sideways swipe in Book or single-page view. Returns whether it did. */
     const turnPage = (dx: number, dy: number): boolean => {
-      if (usePrefsStore.getState().viewerLayoutMode === "scroll") return false;
+      if (!currentSheet() && usePrefsStore.getState().viewerLayoutMode === "scroll") return false;
       if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return false;
       const wrap = scroller();
       if (wrap && wrap.scrollWidth > wrap.clientWidth + 1) return false; // zoomed in: sideways is scrolling
@@ -167,7 +168,7 @@ export function useTouchGestures(rootRef: RefObject<HTMLElement | null>) {
         const dx = info.midX - pinch.startMidX;
         const dy = info.midY - pinch.startMidY;
         if (pinch.dist > 0 && Math.abs(info.dist / pinch.dist - 1) < 0.2 && turnPage(dx, dy)) {
-          usePrefsStore.getState().setViewerZoomPercent(pinch.zoom); // undo the slight zoom on the way
+          setStageZoom(pinch.zoom); // undo the slight zoom on the way
         }
       }
       touches.delete(e.pointerId);

@@ -17,6 +17,7 @@ import * as edits from "../../model/edits";
 import { listScenes } from "../../model/shotList";
 import type { Project } from "../../model/types";
 import { Field, Footer, FooterButton, Group, Select } from "./parts";
+import { useSheetRef } from "../../stores/drawing";
 import { keysFor, useShortcutKeys } from "../../hooks/useShortcutKeys";
 
 const NAMES: Record<string, [string, string]> = {
@@ -43,6 +44,7 @@ const ARRANGE = [
 export function MultiMarkInspector({ project, ids }: { project: Project; ids: string[] }) {
   useShortcutKeys(); // redraw when a key changes
   const marks = ids.map((id) => edits.findMark(project, id)).filter((m): m is NonNullable<typeof m> => !!m);
+  const onScript = useSheetRef() === null;
   const counts = new Map<string, number>();
   for (const mark of marks) counts.set(mark.kind, (counts.get(mark.kind) ?? 0) + 1);
   const summary = [...counts].map(([kind, n]) => `${n} ${NAMES[kind]![n === 1 ? 0 : 1]}`).join(", ");
@@ -82,7 +84,7 @@ export function MultiMarkInspector({ project, ids }: { project: Project; ids: st
             ))}
           </div>
         </Group>
-        <Group name="multi-link" title="Link">
+        {onScript && <Group name="multi-link" title="Link">
           <div className="pf-wide pf-link">
             <Select
               label="Link all to shot"
@@ -99,7 +101,7 @@ export function MultiMarkInspector({ project, ids }: { project: Project; ids: st
           <Field label="Hide" wide>
             <span className="pf-none">{keysFor("hideShot") || "Hide shot, in the right-click menu,"} hides the shots of every selected mark.</span>
           </Field>
-        </Group>
+        </Group>}
       </div>
       <Footer>
         <FooterButton onClick={commands.duplicateSelection}>Duplicate all</FooterButton>

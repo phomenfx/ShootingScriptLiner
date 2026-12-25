@@ -10,7 +10,8 @@ import * as edits from "../../model/edits";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { openContextMenu } from "../ContextMenu";
 import { Menu, type MenuEntry } from "../topbar/Menu";
-import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
+import { applyDrawing, drawing, useDrawing } from "../../stores/drawing";
+import { breakUndoGroup } from "../../stores/projectStore";
 
 /** Width of a ruler; the stage in pdf.css leaves this much room. */
 const RULER_PX = 18;
@@ -19,13 +20,14 @@ const TICK_FROM = { number: 4, half: 9, quarter: 12, small: 14 };
 
 type Place = { page: number; left: number; top: number; width: number; height: number };
 
-const pageSize = (page: number) => useProjectStore.getState().project.script?.pages[page - 1];
+const pageSize = (page: number) => drawing().script?.pages[page - 1];
 
 export function Rulers({ stageRef, page }: { stageRef: RefObject<HTMLElement | null>; page: number }) {
   const unit = usePrefsStore((s) => s.rulerUnit);
   const setUnit = usePrefsStore((s) => s.setRulerUnit);
   const [place, setPlace] = useState<Place | null>(null);
-  const size = useProjectStore((s) => (place ? s.project.script?.pages[place.page - 1] : undefined));
+  const project = useDrawing();
+  const size = place ? project.script?.pages[place.page - 1] : undefined;
   const [drag, setDrag] = useState<{ axis: "x" | "y"; at: number } | null>(null);
 
   // Follows the active page as it scrolls, zooms and changes. Not a layout effect: the stage around the rulers is not there yet then.
@@ -69,7 +71,7 @@ export function Rulers({ stageRef, page }: { stageRef: RefObject<HTMLElement | n
     const rect = sheet.getBoundingClientRect();
     const at = axis === "x" ? ((e.clientX - rect.left) / rect.width) * paper.widthPt : ((e.clientY - rect.top) / rect.height) * paper.heightPt;
     breakUndoGroup();
-    useProjectStore.getState().apply(edits.putGuide({ id: newId(), axis, at, page: on }));
+    applyDrawing(edits.putGuide({ id: newId(), axis, at, page: on }));
     breakUndoGroup();
   };
 

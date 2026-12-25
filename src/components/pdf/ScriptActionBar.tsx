@@ -8,7 +8,7 @@ import { findShot } from "../../model/edits";
 import { applyColor, SWATCHES } from "../properties/ColorBar";
 import { listScenes } from "../../model/shotList";
 import { usePrefsStore } from "../../stores/prefsStore";
-import { useProjectStore } from "../../stores/projectStore";
+import { useDrawing, useSheetRef } from "../../stores/drawing";
 import { useSessionStore } from "../../stores/sessionStore";
 import { arrangeLists } from "../arrangeMenu";
 import { Menu, type MenuEntry } from "../topbar/Menu";
@@ -29,7 +29,8 @@ type Props = {
 /** Color, a menu with copy, paste and link to shot, then duplicate, rejoin, split, lock and delete beside the selected mark. */
 export function ScriptActionBar({ markIds, shotId, isLine, anchorLeft, anchorTop, pageWidth, pageHeight }: Props) {
   useShortcutKeys(); // redraw when a key changes
-  const project = useProjectStore((s) => s.project);
+  const project = useDrawing();
+  const onScript = useSheetRef() === null;
   const markId = markIds[0]!;
   const several = markIds.length > 1;
   // On the narrowest windows Properties slides over the script, so it opens from here.
@@ -175,14 +176,13 @@ export function ScriptActionBar({ markIds, shotId, isLine, anchorLeft, anchorTop
       <Menu
         trigger={<MenuIcon size={14} strokeWidth={1.75} />}
         triggerClassName="script-iconbtn"
-        triggerLabel="More: copy, paste, order, link to shot"
+        triggerLabel={onScript ? "More: copy, paste, order, link to shot" : "More: copy, paste, order"}
         entries={[
           { label: "Copy", shortcut: keysFor("copy"), onSelect: () => commands.copy() },
           { label: "Paste", shortcut: keysFor("paste"), disabled: !canPaste, hint: canPaste ? undefined : "Copy something first", onSelect: () => commands.paste() },
           { kind: "separator" },
           ...arrangeLists(markIds.length).map(({ label, items }): MenuEntry => ({ kind: "sub", label, entries: items })),
-          { kind: "separator" },
-          { kind: "sub", label: "Link to shot", entries },
+          ...(onScript ? [{ kind: "separator" as const }, { kind: "sub" as const, label: "Link to shot", entries }] : []),
         ]}
       />
       <button type="button" className="script-iconbtn" title="Duplicate" onClick={() => commands.duplicateSelection()}>

@@ -1,12 +1,16 @@
 /** Copy, cut, paste and delete, for marks and for shots and scenes. */
-import { CLONE_NUDGE_PT, cloneMark, deleteMarks, deleteScene, deleteShot, findShot, } from "../model/edits";
+import { CLONE_NUDGE_PT, cloneMark, deleteMarks, deleteScene, deleteShot, findShot, shiftMarks } from "../model/edits";
 import { insertOutline, outlineClipOf, type OutlineAnchor, type OutlineClip } from "../model/outlineClipboard";
+import { markBounds } from "../lib/markBounds";
+import { unionBox } from "../model/arrange";
+import type { Mark } from "../model/types";
+import { applyDrawing, drawing } from "../stores/drawing";
 import {
   breakUndoGroup,
   useProjectStore,
 } from "../stores/projectStore";
 import { usePrefsStore } from "../stores/prefsStore";
-import { addAndSelect, selectedMarks } from "./marks";
+import { addAndSelect, pageInUse, selectedMarks } from "./marks";
 import { removeSetup } from "./setups";
 import { confirm, notify, project, session } from "./shared";
 
@@ -29,7 +33,7 @@ export function deleteSelection(): void {
   const marks = selectedMarks();
   if (marks.length === 0) return;
   breakUndoGroup();
-  useProjectStore.getState().apply(deleteMarks(marks.map((m) => m.id)));
+  applyDrawing(deleteMarks(marks.map((m) => m.id)));
   session().clearSelection();
 }
 
@@ -71,7 +75,7 @@ export function copy(): void {
  * nudged when the original is on that page. Pasted marks keep their shot link
  * while the shot still exists.
  */
-export function paste(page: number = session().activePage, inPlace = false): void {
+export function paste(page: number = pageInUse(), inPlace = false): void {
   const outlineClip = session().outlineClipboard;
   if (outlineClip) {
     const outline = selectedOutline();
@@ -82,7 +86,7 @@ export function paste(page: number = session().activePage, inPlace = false): voi
   if (!clipboard?.length) return;
   const p = project();
   addAndSelect(
-    clipboard.map((mark) => {
+    ontoPage(clipboard.map((mark) => {
       const nudgePt = !inPlace && mark.page === page ? CLONE_NUDGE_PT : 0;
       const copyOf = cloneMark(mark, { page, nudgePt });
       if (copyOf.kind !== "image" && copyOf.shotId && !findShot(p, copyOf.shotId)) {
@@ -91,13 +95,25 @@ export function paste(page: number = session().activePage, inPlace = false): voi
         if (copyOf.kind === "text" && copyOf.text === undefined) copyOf.text = "";
       }
       return copyOf;
-    })
+    }), page)
   );
+}
+
+/** Marks copied from a bigger page are moved, together, onto this one when they would land off it. */
+function ontoPage(marks: Mark[], page: number): Mark[] {
+  const p = drawing();
+  const paper = p.script?.pages[page - 1];
+  const box = unionBox(marks.map((mark) => markBounds(p, mark)));
+  if (!paper || !box) return marks;
+  const off = (from: number, to: number, size: number) => ((from + to) / 2 >= 0 && (from + to) / 2 <= size ? 0 : (size - from - to) / 2);
+  const [dx, dy] = [off(box.left, box.right, paper.widthPt), off(box.top, box.bottom, paper.heightPt)];
+  if (dx === 0 && dy === 0) return marks;
+  return shiftMarks(new Map(marks.map((mark) => [mark.id, { dx, dy }])))({ ...p, marks }).marks;
 }
 
 /** Paste at exactly the original position on the current page. */
 export function pasteInPlace(): void {
-  paste(session().activePage, true);
+  paste(pageInUse(), true);
 }
 
 export function cut(): void {

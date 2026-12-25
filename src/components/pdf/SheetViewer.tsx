@@ -1,0 +1,217 @@
+/* The page of a drawing tab: a setup's plan, or a storyboard page. */
+import { ChevronDown, ChevronLeft, ChevronRight, Copy, Plus, Trash2 } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import * as commands from "../../commands";
+import { isTyping } from "../../hooks/useGlobalShortcuts";
+import { usePdfZoomWheel } from "../../hooks/usePdfZoomWheel";
+import { useTouchGestures } from "../../hooks/useTouchGestures";
+import { PDF_PAGE_PAD_X, PDF_PAGE_PAD_Y, scaleToFitBox } from "../../lib/pdfViewport";
+import { PAGE_SIZES } from "../../model/sheets";
+import { findSetup } from "../../model/setups";
+import type { Sheet } from "../../model/types";
+import { openBoardId, openSetupId, SheetContext, useDrawing, useSheetRef, useStageZoom } from "../../stores/drawing";
+import { usePrefsStore } from "../../stores/prefsStore";
+import { useProjectStore } from "../../stores/projectStore";
+import { useSessionStore } from "../../stores/sessionStore";
+import { Menu, type MenuEntry } from "../topbar/Menu";
+import { AnnotationLayer } from "./AnnotationLayer";
+import { PdfZoomControls } from "./PdfZoomControls";
+import { Rulers } from "./Rulers";
+import { ScriptToolbar } from "./ScriptToolbar";
+import { ToolHint } from "./ToolHint";
+
+/** How far each page was scrolled, so it comes back the same way. */
+const scrolled = new Map<string, { left: number; top: number }>();
+
+export function SheetViewer({ tab }: { tab: "setups" | "storyboards" }) {
+  const viewerRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const ref = useSheetRef();
+  const page = useDrawing().script?.pages[0];
+  const zoom = useStageZoom();
+  const rulers = usePrefsStore((s) => s.rulers);
+  const toolHints = usePrefsStore((s) => s.toolHints);
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+  useTouchGestures(viewerRef);
+  usePdfZoomWheel(wrapRef, !!page);
+
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const measure = () => setBox({ width: wrap.offsetWidth, height: wrap.offsetHeight });
+    measure();
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(wrap);
+    return () => sizes.disconnect();
+  }, [!!page]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const scale =
+    page && box ? Math.max(0.1, Math.min(8, scaleToFitBox(page.widthPt, page.heightPt, box.width, box.height, { pagesAcross: 1, padX: PDF_PAGE_PAD_X, padY: PDF_PAGE_PAD_Y }) * (zoom / 100))) : 0;
+
+  // Back to where this page was scrolled, once it has its size.
+  const ready = scale > 0;
+  useLayoutEffect(() => {
+    if (ready && ref) wrapRef.current?.scrollTo(scrolled.get(ref) ?? { left: 0, top: 0 });
+  }, [ref, ready]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const by = e.key === "PageDown" ? 1 : e.key === "PageUp" ? -1 : 0;
+      if (!by || isTyping(e.target) || document.querySelector('[role="dialog"], [role="menu"]')) return;
+      e.preventDefault();
+      if (tab === "setups") commands.stepSetup(by);
+      else commands.stepBoard(by);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tab]);
+
+  return (
+    <SheetContext.Provider value={ref}>
+      <div className="pdf-viewer" ref={viewerRef}>
+        <ScriptToolbar />
+        {!page && (
+          <div className="pdf-placeholder-inner">
+            <p className="pdf-placeholder-title">{tab === "setups" ? "No setups yet" : "No storyboard pages yet"}</p>
+            <p>{tab === "setups" ? "A setup is one camera and lighting position. Each has a page to draw its plan on." : "Add a page to sketch on. Its drawings stay apart from the script."}</p>
+            <div className="pdf-placeholder-actions">
+              <button type="button" onClick={tab === "setups" ? commands.newSetupHere : commands.newBoard}>
+                {tab === "setups" ? "Add a setup" : "Add a page"}
+              </button>
+            </div>
+          </div>
+        )}
+        {page && (
+          <div className={rulers ? "pdf-stage pdf-stage--rulers" : "pdf-stage"} ref={stageRef}>
+            <div
+              className="pdf-canvas-wrap pdf-single-wrap"
+              ref={wrapRef}
+              onScroll={(e) => {
+                if (ref) scrolled.set(ref, { left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop });
+              }}
+            >
+              {ready && (
+                <div className="pdf-page-stack sheet-page" data-page={1} data-sheet={ref ?? ""} role="group" aria-label="Page" style={{ width: Math.round(page.widthPt * scale), height: Math.round(page.heightPt * scale) }}>
+                  <AnnotationLayer key={ref} pageNum={1} width={Math.round(page.widthPt * scale)} height={Math.round(page.heightPt * scale)} />
+                </div>
+              )}
+            </div>
+            {rulers && <Rulers stageRef={stageRef} page={1} />}
+          </div>
+        )}
+        {page && toolHints && <ToolHint />}
+        {page && (
+          <div className="script-bottombar">
+            <PageSize page={page} />
+            <span className="script-spacer" />
+            {tab === "setups" ? <SetupPages /> : <BoardPages />}
+            <span className="script-sep" />
+            <PdfZoomControls />
+          </div>
+        )}
+      </div>
+    </SheetContext.Provider>
+  );
+}
+
+/** The page's size and which way it lies. */
+function PageSize({ page }: { page: Pick<Sheet, "widthPt" | "heightPt"> }) {
+  const [short, long] = [Math.min(page.widthPt, page.heightPt), Math.max(page.widthPt, page.heightPt)];
+  const wide = page.widthPt > page.heightPt;
+  const size = PAGE_SIZES.find((s) => Math.abs(s.widthPt - short) < 1 && Math.abs(s.heightPt - long) < 1);
+  const set = (a: number, b: number, across: boolean) => commands.setSheetSize(across ? b : a, across ? a : b);
+  const entries: MenuEntry[] = [
+    ...PAGE_SIZES.map((s): MenuEntry => ({ kind: "radio", label: s.label, checked: s === size, onSelect: () => set(s.widthPt, s.heightPt, wide) })),
+    { kind: "separator" },
+    { kind: "radio", label: "Upright", checked: !wide, onSelect: () => set(short, long, false) },
+    { kind: "radio", label: "On its side", checked: wide, onSelect: () => set(short, long, true) },
+  ];
+  return (
+    <Menu
+      triggerClassName="script-view-picker"
+      triggerLabel="Page size"
+      trigger={
+        <>
+          <span>{size?.label ?? "Custom"}</span>
+          <ChevronDown size={12} strokeWidth={1.75} />
+        </>
+      }
+      entries={entries}
+    />
+  );
+}
+
+function Step({ what, at, count, onStep }: { what: string; at: number; count: number; onStep: (by: 1 | -1) => void }) {
+  return (
+    <>
+      <button type="button" className="script-iconbtn" title={`Previous ${what}`} disabled={at <= 0} onClick={() => onStep(-1)}>
+        <ChevronLeft size={15} strokeWidth={1.75} />
+      </button>
+      <span className="sheet-count">
+        {at + 1} / {count}
+      </span>
+      <button type="button" className="script-iconbtn" title={`Next ${what}`} disabled={at >= count - 1} onClick={() => onStep(1)}>
+        <ChevronRight size={15} strokeWidth={1.75} />
+      </button>
+    </>
+  );
+}
+
+function SetupPages() {
+  const project = useProjectStore((s) => s.project);
+  const planId = useSessionStore((s) => s.planId);
+  const all = project.scenes.flatMap((scene) => scene.setups ?? []);
+  const found = findSetup(project, openSetupId(project, planId));
+  if (!found) return null;
+  return (
+    <>
+      <span className="sheet-name" title={found.setup.description}>
+        {found.setup.name}
+      </span>
+      <Step what="setup" at={all.indexOf(found.setup)} count={all.length} onStep={commands.stepSetup} />
+      <button type="button" className="script-iconbtn" title="Add a setup" onClick={commands.newSetupHere}>
+        <Plus size={15} strokeWidth={1.75} />
+      </button>
+    </>
+  );
+}
+
+function BoardPages() {
+  const project = useProjectStore((s) => s.project);
+  const boardId = useSessionStore((s) => s.boardId);
+  const boards = project.boards ?? [];
+  const at = boards.findIndex((board) => board.id === openBoardId(project, boardId));
+  const board = boards[at];
+  if (!board) return null;
+  return (
+    <>
+      <label className="script-field sheet-name-field" title="Page name">
+        <input
+          key={`${board.id}/${board.name}`}
+          type="text"
+          aria-label="Page name"
+          defaultValue={board.name}
+          onBlur={(e) => {
+            commands.nameBoard(board.id, e.target.value);
+            if (!e.target.value.trim()) e.target.value = board.name;
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") e.currentTarget.value = board.name;
+            if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+          }}
+        />
+      </label>
+      <Step what="page" at={at} count={boards.length} onStep={commands.stepBoard} />
+      <button type="button" className="script-iconbtn" title="Add a page" onClick={commands.newBoard}>
+        <Plus size={15} strokeWidth={1.75} />
+      </button>
+      <button type="button" className="script-iconbtn" title="Duplicate this page" onClick={() => commands.copyBoard(board.id)}>
+        <Copy size={14} strokeWidth={1.75} />
+      </button>
+      <button type="button" className="script-iconbtn" title="Delete this page" onClick={() => void commands.removeBoard(board.id)}>
+        <Trash2 size={14} strokeWidth={1.75} />
+      </button>
+    </>
+  );
+}

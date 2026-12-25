@@ -11,10 +11,8 @@ import type { Mark, } from "../model/types";
 import { alignShifts, distributeShifts, type AlignTo, type Placed, type Shift } from "../model/arrange";
 import { restack } from "../model/stacking";
 import { markBounds, shownMarks } from "../lib/markBounds";
-import {
-  breakUndoGroup,
-  useProjectStore,
-} from "../stores/projectStore";
+import { applyDrawing, currentSheet, drawing } from "../stores/drawing";
+import { breakUndoGroup } from "../stores/projectStore";
 import { usePrefsStore } from "../stores/prefsStore";
 import { pasteOutline, selectedOutline } from "./clipboard";
 import { copySetup } from "./setups";
@@ -24,16 +22,15 @@ import { notify, project, session } from "./shared";
  * Places a JPG or PNG on a page: centered on `at` (page points), or in the
  * middle of the page. It starts at most 40% of the page wide.
  */
-export async function addImage(file: Blob & { name?: string }, page: number = session().activePage, at?: { x: number; y: number }): Promise<void> {
+export async function addImage(file: Blob & { name?: string }, page: number = pageInUse(), at?: { x: number; y: number }): Promise<void> {
   const type = file.type === "image/png" ? "image/png" : file.type === "image/jpeg" || file.type === "image/jpg" ? "image/jpeg" : null;
   if (!type) {
     notify("Only JPG and PNG images can be placed.");
     return;
   }
-  const p = project();
-  const sheet = p.script?.pages[page - 1];
+  const sheet = drawing().script?.pages[page - 1];
   if (!sheet) {
-    notify("Import the script PDF first, then add images.");
+    notify(currentSheet() ? "Add a page first, then add images." : "Import the script PDF first, then add images.");
     return;
   }
   try {
@@ -46,7 +43,7 @@ export async function addImage(file: Blob & { name?: string }, page: number = se
     const asset = { id, name: file.name ?? "image", type, widthPx: size.width, heightPx: size.height } as const;
     const mark = { id: newId(), kind: "image" as const, page, x: center.x - widthPt / 2, y: center.y - heightPt / 2, widthPt, assetId: id };
     breakUndoGroup();
-    useProjectStore.getState().apply((current) => addMarks([mark])({ ...current, assets: [...current.assets, asset] }));
+    applyDrawing((current) => addMarks([mark])({ ...current, assets: [...current.assets, asset] }));
     breakUndoGroup();
     session().select("mark", mark.id);
   } catch {
@@ -54,16 +51,19 @@ export async function addImage(file: Blob & { name?: string }, page: number = se
   }
 }
 
+/** The page new things go on. A sheet has only one. */
+export const pageInUse = (): number => (currentSheet() ? 1 : session().activePage);
+
 export function selectedMarks(): Mark[] {
   const selection = session().selection;
   if (selection?.kind !== "mark") return [];
-  return project().marks.filter((mark) => selection.ids.includes(mark.id));
+  return drawing().marks.filter((mark) => selection.ids.includes(mark.id));
 }
 
 export function addAndSelect(marks: Mark[]): void {
   if (marks.length === 0) return;
   breakUndoGroup();
-  useProjectStore.getState().apply(addMarks(marks));
+  applyDrawing(addMarks(marks));
   session().select("mark", marks[marks.length - 1]!.id);
 }
 
@@ -72,7 +72,7 @@ export function setSelectionAsDefault(): void {
   const mark = selectedMarks()[0];
   if (!mark || mark.kind === "image") return;
   breakUndoGroup();
-  useProjectStore.getState().apply(updateSettings((s) => markAsDefaults(s, mark)));
+  applyDrawing(updateSettings((s) => markAsDefaults(s, mark)));
   breakUndoGroup();
   const what = mark.kind === "line" ? "lines" : mark.kind === "text" ? "notes" : mark.kind === "shape" && mark.shape === "highlight" ? "highlights" : "shapes";
   session().flashNotice(`New ${what} will start with this style (Settings > Mark defaults).`);
@@ -80,7 +80,7 @@ export function setSelectionAsDefault(): void {
 
 /** Whether a page is at least partly on screen. */
 function pageInView(page: number): boolean {
-  const sheet = document.querySelector(`.pdf-page-stack[data-page="${page}"]`);
+  const sheet = document.querySelector(currentSheet() ? ".pdf-page-stack[data-sheet]" : `.pdf-page-stack:not([data-sheet])[data-page="${page}"]`);
   const frame = sheet?.closest(".pdf-canvas-wrap")?.getBoundingClientRect();
   if (!sheet || !frame) return false;
   const r = sheet.getBoundingClientRect();
@@ -110,7 +110,7 @@ export function nudgeSelection(dx: number, dy: number): boolean {
   const free = selectedMarks().filter((mark) => !mark.locked);
   if (free.length > 0) {
     nudgeStep(free.map((mark) => mark.id).join());
-    useProjectStore.getState().apply(shiftMarks(new Map(free.map((mark) => [mark.id, { dx, dy }]))));
+    applyDrawing(shiftMarks(new Map(free.map((mark) => [mark.id, { dx, dy }]))));
   }
   return true;
 }
@@ -119,19 +119,19 @@ export function restackSelection(to: "front" | "back"): void {
   const ids = selectedMarks().map((mark) => mark.id);
   if (ids.length === 0) return;
   breakUndoGroup();
-  useProjectStore.getState().apply(restack(ids, to));
+  applyDrawing(restack(ids, to));
   breakUndoGroup();
 }
 
 /** Works out moves page by page and applies them as one undo step. */
 function arrangeSelection(plan: (items: Placed[]) => Map<string, Shift>): void {
-  const p = project();
+  const p = drawing();
   const legacy = toLegacyProject(p);
   const pages = new Map<number, Placed[]>();
   for (const mark of selectedMarks())
     pages.set(mark.page, [...(pages.get(mark.page) ?? []), { id: mark.id, box: markBounds(p, mark, legacy), locked: mark.locked }]);
   breakUndoGroup();
-  useProjectStore.getState().apply(shiftMarks(new Map([...pages.values()].flatMap((items) => [...plan(items)]))));
+  applyDrawing(shiftMarks(new Map([...pages.values()].flatMap((items) => [...plan(items)]))));
   breakUndoGroup();
 }
 
@@ -141,7 +141,7 @@ export const distributeSelection = (axis: "x" | "y"): void => arrangeSelection((
 
 export function clearGuides(): void {
   breakUndoGroup();
-  useProjectStore.getState().apply(removeGuides());
+  applyDrawing(removeGuides());
   breakUndoGroup();
 }
 
@@ -158,7 +158,7 @@ export function toggleLockSelection(): void {
   const lock = !marks.every((mark) => mark.locked);
   const ids = new Set(marks.map((mark) => mark.id));
   breakUndoGroup();
-  useProjectStore.getState().apply((p) => ({
+  applyDrawing((p) => ({
     ...p,
     marks: p.marks.map((mark) => {
       if (!ids.has(mark.id)) return mark;
@@ -205,7 +205,7 @@ export function linkMarkToShot(markId: string, shotId: string): void {
 export function linkMarksToShot(markIds: string[], shotId: string): void {
   const p = project();
   breakUndoGroup();
-  useProjectStore.getState().apply((current) =>
+  applyDrawing((current) =>
     markIds.reduce(
       (acc, id) =>
         updateMark(id, (mark) => {
@@ -232,8 +232,8 @@ export function linkMarksToShot(markIds: string[], shotId: string): void {
 
 /** Selects every mark showing on the current page. */
 export function selectAllOnPage(): void {
-  const { viewerPage, activePage } = session();
-  const page = usePrefsStore.getState().viewerLayoutMode === "single" ? viewerPage : activePage;
+  const { viewerPage } = session();
+  const page = !currentSheet() && usePrefsStore.getState().viewerLayoutMode === "single" ? viewerPage : pageInUse();
   session().setActiveTool("select");
-  session().selectMarks(shownMarks(project(), page).map((mark) => mark.id));
+  session().selectMarks(shownMarks(drawing(), page).map((mark) => mark.id));
 }

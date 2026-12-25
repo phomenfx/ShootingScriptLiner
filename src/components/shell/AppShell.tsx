@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { COLLAPSED_PANEL_WIDTH_PX, panelSides, shellMode, type SidePanel } from "../../lib/panelLayout";
+import { shownTab } from "../../stores/drawing";
 import { usePrefsStore } from "../../stores/prefsStore";
+import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { Panel } from "./Panel";
 import { PanelResizer } from "./PanelResizer";
@@ -36,6 +38,8 @@ export function AppShell({ topBar, notices, properties, script, scenes, scenesAc
   const panels = usePrefsStore((s) => s.panels);
   // In table mode the Scenes panel widens over the script, which stays mounted underneath.
   const table = useSessionStore((s) => s.scenesView === "table");
+  const stageTab = useSessionStore((s) => s.tab);
+  const setups = useProjectStore((s) => shownTab(s.project, stageTab) === "setups");
   const setPanelWidth = usePrefsStore((s) => s.setPanelWidth);
   const resetPanelWidth = usePrefsStore((s) => s.resetPanelWidth);
   const setPanelCollapsed = usePrefsStore((s) => s.setPanelCollapsed);
@@ -78,7 +82,7 @@ export function AppShell({ topBar, notices, properties, script, scenes, scenesAc
         style={slides ? ({ "--overlay-width": `${openWidth(panel)}px` } as React.CSSProperties) : undefined}
       >
         <Panel
-          title={table && panel === "scenes" ? "Shot list" : TITLES[panel]}
+          title={panel !== "scenes" ? TITLES[panel] : table ? "Shot list" : setups ? "Setups" : TITLES[panel]}
           side={side}
           actions={panel === "scenes" ? scenesActions : undefined}
           collapsed={collapsed}
@@ -112,7 +116,7 @@ export function AppShell({ topBar, notices, properties, script, scenes, scenesAc
         }}
       >
         {sidePanel("left")}
-        <section className={`panel shell-script${table ? " is-under-table" : ""}`} aria-label="Script" aria-hidden={table || undefined}>
+        <section className={`panel shell-script${table ? " is-under-table" : ""}`} aria-label="Page" aria-hidden={table || undefined}>
           {script}
           {/* A panel sliding over the script closes when the script is tapped. */}
           {overlay && openOne && !table && (

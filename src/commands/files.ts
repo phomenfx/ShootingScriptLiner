@@ -114,7 +114,11 @@ export async function requestNewProject(): Promise<void> {
 /** Open from the menu: picks a file, and asks first when there is unsaved work. */
 export async function requestOpenProject(): Promise<void> {
   const file = await pickFile(".zip,.json,application/zip,application/json");
-  if (!file) return;
+  if (file) await openProjectAsking(file);
+}
+
+/** Opens a picked or dropped project, asking first when there is unsaved work. */
+export async function openProjectAsking(file: File): Promise<void> {
   if (
     hasUnsavedWork() &&
     !(await confirm(`Open "${file.name}"? Unsaved changes to this project will be lost.`, "Replace project", true))

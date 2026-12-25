@@ -4,7 +4,7 @@
  * A setup only stores the values it sets; an empty one follows the scene.
  */
 import { newId } from "../lib/ids";
-import { findShot, updateScene, updateShot, type Edit } from "./edits";
+import { copySheet, findShot, updateScene, updateShot, type Edit } from "./edits";
 import { sceneNumber } from "./numbering";
 import type { CameraRow, Project, Scene, Setup, SetupDefaults, Shot } from "./types";
 
@@ -169,13 +169,20 @@ export const deleteSetup =
     return withSetupOrder(next, next.setupOrder);
   };
 
+/** A copy whose plan has marks of its own. */
+export function copyOfSetup(setup: Setup): Setup {
+  const copy = structuredClone(setup);
+  if (setup.plan) copy.plan = copySheet(setup.plan);
+  return copy;
+}
+
 /** A copy right after the original, without its shots. */
 export const duplicateSetup =
   (setupId: string, newSetupId: string): Edit =>
   (project) => {
     const found = findSetup(project, setupId);
     if (!found) return project;
-    const copy: Setup = { ...structuredClone(found.setup), id: newSetupId, name: nextSetupName(project, found.scene) };
+    const copy: Setup = { ...copyOfSetup(found.setup), id: newSetupId, name: nextSetupName(project, found.scene) };
     return updateScene(found.scene.id, (scene) => ({ ...scene, setups: scene.setups!.flatMap((s) => (s.id === setupId ? [s, copy] : [s])) }))(project);
   };
 

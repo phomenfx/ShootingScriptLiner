@@ -28,6 +28,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 - **Shot list table**: group by scene or shoot date, reorder, resize and hide columns, filter, zoom, edit cells and paste blocks from a spreadsheet.
 - **Choose your columns**: camera, lighting, wardrobe, props and more. Add your own, turn off the ones a project doesn't need, and sort or filter by any of them.
 - **Setups**: group shots that share a camera and lighting position, give them their values and time in one place, and put the setups in shooting order with start times.
+- **Script, Setups and Storyboards tabs**: each setup has a page to sketch its plan on, and storyboards have pages of their own. They use the same drawing tools as the script plus an Eraser, and their marks never count toward a shot's pages or lines. For now these pages are saved in the project but not exported.
 - **Import a shot list** from CSV or pasted text; the app remembers how your columns map.
 
 ### Exports
@@ -65,7 +66,7 @@ Press **?** in the app for the full list.
 
 | Action | Keys |
 | --- | --- |
-| Select, Line, Text, Shape, Freehand, Pen, Image tools | V, F, T, R, B, G, I (change them in Settings) |
+| Select, Line, Text, Shape, Freehand, Pen, Image, Eraser tools | V, F, T, R, B, G, I, E (change them in Settings; the Eraser is on the Setups and Storyboards tabs) |
 | Save / Open | Ctrl+S / Ctrl+O |
 | Export lined PDF | Ctrl+E |
 | Undo / Redo | Ctrl+Z / Ctrl+Shift+Z |

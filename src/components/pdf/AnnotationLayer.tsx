@@ -30,7 +30,8 @@ import { newId } from "../../lib/ids";
 import * as commands from "../../commands";
 import { toLegacyProject } from "../../legacy/legacyView";
 import { addLine, addLineJoined, addText, applyMarginContinuationTrim, replaceLine, selectMark, updateText } from "../../drawing/marks";
-import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
+import { applyDrawing, drawing, useDrawing, useSheetRef } from "../../stores/drawing";
+import { breakUndoGroup } from "../../stores/projectStore";
 import { sceneNumber } from "../../model/numbering";
 import { shotIdLabel } from "../../model/shotList";
 import { usePrefsStore } from "../../stores/prefsStore";
@@ -104,6 +105,9 @@ type DragMode =
     }
   | null;
 
+/** How finely the eraser's path is checked. */
+const ERASE_STEP_PX = 4;
+
 /** The system file picker for one JPG or PNG. */
 function pickImageFile(): Promise<File | null> {
   return new Promise((resolve) => {
@@ -117,12 +121,18 @@ function pickImageFile(): Promise<File | null> {
 }
 
 const NO_IDS: string[] = [];
+const NOTHING: ReadonlySet<string> = new Set();
 
 const arrangeItems = (count: number): ContextMenuItem[] => arrangeLists(count).map(({ label, items }) => ({ label, sub: items }));
 
 export function AnnotationLayer({ pageNum, width, height }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
-  const v2Project = useProjectStore((s) => s.project);
+  const drawn = useDrawing();
+  const onScript = useSheetRef() === null;
+  // While the eraser is down, what it crossed is out of sight; letting go removes it as one step.
+  const eraseFrom = useRef<NormalizedPoint | null>(null);
+  const [erased, setErased] = useState<ReadonlySet<string>>(NOTHING);
+  const v2Project = useMemo(() => (erased.size === 0 ? drawn : { ...drawn, marks: drawn.marks.filter((mark) => !erased.has(mark.id)) }), [drawn, erased]);
   const project = useMemo(() => toLegacyProject(v2Project), [v2Project]);
   const activeTool = useSessionStore((s) => s.activeTool);
   const selectedIds = useSessionStore((s) => (s.selection?.kind === "mark" ? s.selection.ids : NO_IDS));
@@ -130,24 +140,28 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
   // One mark: its handles, action bar and form. Several: they highlight and move together.
   const selectedId = selectedIds.length === 1 ? selectedIds[0] : undefined;
   const cursorClass =
-    activeTool === "line" || activeTool === "shape" || activeTool === "pen" || activeTool === "polygon" || activeTool === "image"
+    activeTool === "line" || activeTool === "shape" || activeTool === "pen" || activeTool === "polygon" || activeTool === "image" || activeTool === "eraser"
       ? "tool-draw"
       : activeTool === "text"
         ? "tool-text"
         : "tool-select";
-  const pageHeightPt = useSessionStore((s) => s.scriptPageHeightPt);
+  const scriptHeightPt = useSessionStore((s) => s.scriptPageHeightPt);
+  // A sheet knows its own size; on the script it is the active page's.
+  const pageHeightPt = onScript ? scriptHeightPt : (v2Project.script?.pages[0]?.heightPt ?? 612);
   const snapDegrees = activeSnapDegrees(
     v2Project.settings.drawing.angleSnapDegrees,
     useSessionStore((s) => s.snapEnabled)
   );
   const lineHitTolerancePx = usePrefsStore((s) => s.lineHitTolerancePx);
   const showActionBar = usePrefsStore((s) => s.showActionBar);
-  const setActivePage = useSessionStore((s) => s.setActivePage);
-  const linkedShotId = useSessionStore((s) => (s.selection?.kind === "shot" ? s.selection.ids[0] : undefined));
+  const markPageInUse = () => {
+    if (onScript) useSessionStore.getState().setActivePage(pageNum);
+  };
+  const linkedShotId = useSessionStore((s) => (onScript && s.selection?.kind === "shot" ? s.selection.ids[0] : undefined));
   const lineSegment = useSessionStore((s) => s.lineSegment);
   const ptPerPx = (v2Project.script?.pages[pageNum - 1]?.widthPt ?? 612) / Math.max(1, width);
   const guides = useAlignGuides(pageNum, 1 / ptPerPx);
-  const shapeGestures = useShapeGestures({ pageNum, width, selectedId, selectedIds, snapDegrees, guides });
+  const shapeGestures = useShapeGestures({ project: v2Project, onScript, pageNum, width, selectedId, selectedIds, snapDegrees, guides });
 
   /* ---------- guide lines from the rulers ---------- */
   const showRulers = usePrefsStore((s) => s.rulers);
@@ -215,27 +229,46 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
   const placedNotes = texts.filter((text) => isTextShown(project, text)).map((text) => placeNote(text, markById.get(text.id), placing));
 
   const smoothLineIds = new Set(v2Project.marks.filter((m) => m.kind === "line" && m.smooth).map((m) => m.id));
-  const findSegmentAt = (p: NormalizedPoint, level?: number): { line: LineAnnotation; index: number } | null => {
+  /** Which segment of a line a point is on, or null. */
+  const segmentUnder = (line: LineAnnotation, p: NormalizedPoint): number | null => {
     const threshold = (lineHitTolerancePx * touchScale()) / Math.max(width, height);
-    for (const line of [...lines].reverse()) {
-      if (level !== undefined && levelOfId(line.id) !== level) continue;
-      // A smooth line is hit along its curve, not the straight chord.
-      const smooth = smoothLineIds.has(line.id) && line.points.length > 2;
-      for (let index = 0; index < line.points.length - 1; index += 1) {
-        const a = line.points[index];
-        const b = line.points[index + 1];
-        if (!a || !b) continue;
-        if (!smooth) {
-          if (pointToSegmentDistance(p, a, b) < threshold) return { line, index };
-          continue;
-        }
-        const span = smoothSpan(line.points, index, false);
-        for (let k = 1; k < span.length; k += 1) {
-          if (pointToSegmentDistance(p, span[k - 1]!, span[k]!) < threshold) return { line, index };
-        }
+    // A smooth line is hit along its curve, not the straight chord.
+    const smooth = smoothLineIds.has(line.id) && line.points.length > 2;
+    for (let index = 0; index < line.points.length - 1; index += 1) {
+      const a = line.points[index];
+      const b = line.points[index + 1];
+      if (!a || !b) continue;
+      if (!smooth) {
+        if (pointToSegmentDistance(p, a, b) < threshold) return index;
+        continue;
+      }
+      const span = smoothSpan(line.points, index, false);
+      for (let k = 1; k < span.length; k += 1) {
+        if (pointToSegmentDistance(p, span[k - 1]!, span[k]!) < threshold) return index;
       }
     }
     return null;
+  };
+  const findSegmentAt = (p: NormalizedPoint, level?: number): { line: LineAnnotation; index: number } | null => {
+    for (const line of [...lines].reverse()) {
+      if (level !== undefined && levelOfId(line.id) !== level) continue;
+      const index = segmentUnder(line, p);
+      if (index !== null) return { line, index };
+    }
+    return null;
+  };
+
+  /** Eraser: takes every unlocked line and shape between the last point and this one. */
+  const eraseTo = (to: NormalizedPoint) => {
+    const from = eraseFrom.current ?? to;
+    eraseFrom.current = to;
+    const steps = Math.max(1, Math.ceil(Math.hypot((to.x - from.x) * width, (to.y - from.y) * height) / ERASE_STEP_PX));
+    const hit: string[] = [];
+    for (let i = 0; i <= steps; i += 1) {
+      const p = { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps };
+      hit.push(...lines.filter((line) => !lockedIds.has(line.id) && segmentUnder(line, p) !== null).map((line) => line.id), ...shapeGestures.erasableAt(p));
+    }
+    if (hit.length > 0) setErased((before) => new Set([...before, ...hit]));
   };
 
   const findLineAt = (p: NormalizedPoint): LineAnnotation | null => findSegmentAt(p)?.line ?? null;
@@ -252,7 +285,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       y: ((e.clientY - rect.top) / Math.max(rect.height, 1)) * h,
       w,
       h,
-      scale: viewerScalePxPerPt(h, useSessionStore.getState().scriptPageHeightPt),
+      scale: viewerScalePxPerPt(h, onScript ? useSessionStore.getState().scriptPageHeightPt : pageHeightPt),
     };
   };
 
@@ -265,13 +298,21 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     if (e.button !== 0) return;
     // Leave whatever field or list had the keyboard, so arrows and Delete act on the page.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    downProjectRef.current = useProjectStore.getState().project;
+    downProjectRef.current = drawing();
     e.preventDefault();
     window.getSelection()?.removeAllRanges();
-    setActivePage(pageNum);
+    markPageInUse();
     const pu = getPointUnclamped(e);
     const p = { x: clamp01(pu.x), y: clamp01(pu.y) };
 
+    if (activeTool === "eraser") {
+      if (onScript) return;
+      useSessionStore.getState().clearSelection();
+      eraseFrom.current = pu;
+      eraseTo(pu);
+      capture(e);
+      return;
+    }
     if (activeTool === "shape") {
       shapeGestures.startDraw(pu, e);
       return;
@@ -492,9 +533,13 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
+    if (eraseFrom.current) {
+      eraseTo(getPointUnclamped(e));
+      return;
+    }
     if (guideDrag.current) {
       const at = eventPx(e)[guideDrag.current.axis] * ptPerPx;
-      useProjectStore.getState().apply(edits.putGuide({ ...guideDrag.current, at }));
+      applyDrawing(edits.putGuide({ ...guideDrag.current, at }));
       return;
     }
     if (groupRef.current) {
@@ -502,7 +547,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       const g = groupRef.current;
       const by = { dx: (px.x - g.startPx.x) * ptPerPx, dy: (px.y - g.startPx.y) * ptPerPx };
       const extra = g.box ? pull(shiftBox(g.box, by), selectedIds, e) : { dx: 0, dy: 0 };
-      useProjectStore.getState().apply(edits.translateMarks(g.origins, by.dx + extra.dx, by.dy + extra.dy));
+      applyDrawing(edits.translateMarks(g.origins, by.dx + extra.dx, by.dy + extra.dy));
       return;
     }
     if (marqueeRef.current) {
@@ -539,7 +584,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     const dx = px.x - current.startPx.x;
     const dy = px.y - current.startPx.y;
     if (Math.hypot(dx, dy) < 1) return;
-    const live = toLegacyProject(useProjectStore.getState().project);
+    const live = toLegacyProject(drawing());
 
     if (current.type === "note-move") {
       const f = current.startFrame;
@@ -643,7 +688,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
 
   /** Right-click: picks the mark under the pointer the way a click would, then offers its actions. */
   const handleContextMenu = (e: React.MouseEvent) => {
-    setActivePage(pageNum);
+    markPageInUse();
     const pu = getPointUnclamped(e);
     const p = { x: clamp01(pu.x), y: clamp01(pu.y) };
     const px = eventPx(e);
@@ -660,14 +705,15 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       const { page: _only, ...everywhere } = guide;
       const step = (edit: edits.Edit) => {
         breakUndoGroup();
-        useProjectStore.getState().apply(edit);
+        applyDrawing(edit);
         breakUndoGroup();
       };
       openContextMenu(e, [
-        guide.page === undefined
-          ? { label: "Only on this page", onSelect: () => step(edits.putGuide({ ...guide, page: pageNum })) }
-          : { label: "Show on every page", onSelect: () => step(edits.putGuide(everywhere)) },
-        "separator",
+        ...(!onScript
+          ? []
+          : guide.page === undefined
+          ? [{ label: "Only on this page", onSelect: () => step(edits.putGuide({ ...guide, page: pageNum })) }, "separator" as const]
+          : [{ label: "Show on every page", onSelect: () => step(edits.putGuide(everywhere)) }, "separator" as const]),
         { label: "Delete guide line", danger: true, onSelect: () => step(edits.removeGuides(guide.id)) },
         { label: "Delete all guide lines", danger: true, onSelect: commands.clearGuides },
       ]);
@@ -690,8 +736,12 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
         "separator",
         ...arrangeItems(selectedIds.length),
         "separator",
-        { label: "Hide shots", shortcut: keysFor("hideShot"), onSelect: commands.hideSelectedShot },
-        { label: "Show everything hidden", shortcut: keysFor("showAll"), onSelect: commands.showAllHidden },
+        ...(onScript
+          ? [
+              { label: "Hide shots", shortcut: keysFor("hideShot"), onSelect: commands.hideSelectedShot },
+              { label: "Show everything hidden", shortcut: keysFor("showAll"), onSelect: commands.showAllHidden },
+            ]
+          : []),
         { label: "Delete", shortcut: "Del", danger: true, onSelect: commands.deleteSelection },
       ]);
       return;
@@ -736,7 +786,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
           ]
         : []),
       "separator",
-      { label: "Show everything hidden", shortcut: keysFor("showAll"), onSelect: commands.showAllHidden },
+      ...(onScript ? [{ label: "Show everything hidden", shortcut: keysFor("showAll"), onSelect: commands.showAllHidden }] : []),
       { label: "Delete", shortcut: "Del", danger: true, onSelect: commands.deleteSelection },
     ]);
   };
@@ -770,6 +820,8 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
 
   /** A gesture cut short (two fingers became a pinch): nothing is added, and anything moved goes back. */
   const handlePointerCancel = () => {
+    eraseFrom.current = null;
+    setErased(NOTHING);
     guideDrag.current = null;
     guides.clear();
     groupRef.current = null;
@@ -780,19 +832,29 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     shapeGestures.cancel();
     const before = downProjectRef.current;
     downProjectRef.current = null;
-    if (before && useProjectStore.getState().project !== before) {
-      useProjectStore.getState().apply(() => before);
+    if (before && drawing() !== before) {
+      applyDrawing(() => before);
     }
     breakUndoGroup();
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
     guides.clear();
+    if (eraseFrom.current) {
+      eraseFrom.current = null;
+      if (erased.size > 0) {
+        breakUndoGroup();
+        applyDrawing(edits.deleteMarks([...erased]));
+        breakUndoGroup();
+        setErased(NOTHING);
+      }
+      return;
+    }
     if (guideDrag.current) {
       // Dropped off the page: the guide line goes away.
       const { id, axis } = guideDrag.current;
       const at = eventPx(e)[axis];
-      if (at < 0 || at > (axis === "x" ? width : height)) useProjectStore.getState().apply(edits.removeGuides(id));
+      if (at < 0 || at > (axis === "x" ? width : height)) applyDrawing(edits.removeGuides(id));
       guideDrag.current = null;
       breakUndoGroup();
       return;
@@ -827,10 +889,10 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       const pu = drawEnd.current ?? getPointUnclamped(e);
       const end = finishDrawEnd(current.start, pu, snapDegrees, e.shiftKey);
 
-      if (e.ctrlKey || e.metaKey) {
+      if (onScript && (e.ctrlKey || e.metaKey)) {
         // Ctrl+drag: a new shot for this line, in one undo step.
         const shotId = commands.newShotForLine();
-        const line = createLineFromShot(pageNum, [current.start, end], toLegacyProject(useProjectStore.getState().project), shotId);
+        const line = createLineFromShot(pageNum, [current.start, end], toLegacyProject(drawing()), shotId);
         addLineJoined(line);
         trimLineId = line.id;
       } else {
@@ -862,7 +924,8 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
           : "center";
     }
 
-    if (trimLineId) {
+    // Lines run past the margin only on the script.
+    if (trimLineId && onScript) {
       applyMarginContinuationTrim(trimLineId, pageHeightPt, trimHint);
     }
 

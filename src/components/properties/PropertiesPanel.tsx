@@ -2,6 +2,7 @@ import { MultiShotInspector } from "./MultiShotForm";
 import { captionFieldText } from "../../model/captions";
 import { findSetup } from "../../model/setups";
 import * as edits from "../../model/edits";
+import { useDrawing, useSheetRef } from "../../stores/drawing";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { LineInspector, OtherMarkInspector, TextInspector } from "./MarkForms";
@@ -25,11 +26,15 @@ export function PropertiesPanel() {
 
 /** Shows the form for whatever is selected: a line, a note, a shot or a scene. */
 function PropertiesBody() {
-  const project = useProjectStore((s) => s.project);
+  const whole = useProjectStore((s) => s.project);
+  const drawn = useDrawing();
+  const sheet = useSheetRef();
   const selection = useSessionStore((s) => s.selection);
   const markTab = useSessionStore((s) => s.markTab);
   const setMarkTab = useSessionStore((s) => s.setMarkTab);
   const id = selection?.ids[0];
+  // Marks are looked up on the page in front; everything else in the project itself.
+  const project = selection?.kind === "mark" ? drawn : whole;
 
   if (selection?.kind === "scene") {
     const scene = project.scenes.find((sc) => sc.id === id);
@@ -99,6 +104,10 @@ function PropertiesBody() {
       );
     }
   }
+
+  // On the Setups tab the open setup's form stays while nothing else is picked.
+  const open = !selection && sheet?.startsWith("setup:") ? findSetup(whole, sheet.slice("setup:".length)) : null;
+  if (open) return <div className="pf" key={open.setup.id}><SetupInspector project={whole} scene={open.scene} setup={open.setup} /></div>;
 
   return (
     <div className="pf">

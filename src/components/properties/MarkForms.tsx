@@ -10,7 +10,8 @@ import { listScenes } from "../../model/shotList";
 import type { Ending, LineMark, Mark, PatternTune, Project, TextAlign, TextMark, TextStyle } from "../../model/types";
 import { patternFields, tuneLabel, type TuneField } from "../../lib/strokeGeometry";
 import { segmentLook, editSegmentTune, editStrokeTune, setSegmentPattern, setSegmentWidth, tunePercent } from "../../model/segments";
-import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
+import { applyDrawing, useSheetRef } from "../../stores/drawing";
+import { breakUndoGroup } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { EndingPicker, FillToggle } from "./EndingPicker";
 import { OutlineFields } from "./OutlineFields";
@@ -19,7 +20,7 @@ import { ColorField, Field, Footer, FooterButton, Group, Lockable, NumberInput, 
 
 /* Endings the script can draw today. The newer ones join with the next step. */
 
-const apply = (edit: edits.Edit) => useProjectStore.getState().apply(edit);
+const apply = applyDrawing;
 function step(edit: edits.Edit) {
   breakUndoGroup();
   apply(edit);
@@ -41,6 +42,8 @@ function useFonts() {
 
 /** Picks the shot a mark is linked to. Linking makes the mark follow the shot's color and caption. */
 function LinkGroup({ project, mark }: { project: Project; mark: LineMark | TextMark }) {
+  const onScript = useSheetRef() === null;
+  if (!onScript) return null;
   const options = [
     { value: "", label: "Not linked" },
     ...listScenes(project).flatMap((l) =>
