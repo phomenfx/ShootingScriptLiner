@@ -9,7 +9,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { ChevronsDownUp, ChevronsUpDown, List, Plus, Search, Table2, X } from "lucide-react";
-import { useMemo, useState, useRef } from "react";
+import { memo, useMemo, useRef, useState, type RefObject } from "react";
 import * as commands from "../../commands";
 import { confirm } from "../../commands";
 import { openContextMenu } from "../ContextMenu";
@@ -18,8 +18,8 @@ import { outlinerCollisionDetection } from "../../lib/dndCollision";
 import { createScene, createShot } from "../../model/defaults";
 import * as edits from "../../model/edits";
 import { fieldOn } from "../../model/shotFields";
-import { lineCountsByShot, listScenes, nextPriority, nextStatus } from "../../model/shotList";
-import type { Scene, Shot } from "../../model/types";
+import { lineCountsByShot, listScenes, nextPriority, nextStatus, type ListedScene } from "../../model/shotList";
+import type { Project, Scene, Shot } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { shownTab } from "../../stores/drawing";
 import { usePrefsStore } from "../../stores/prefsStore";
@@ -31,6 +31,10 @@ import { SetupTable } from "./SetupTable";
 import { setupMenu } from "./setupMenu";
 import { ShotTable } from "./ShotTable";
 import { keysFor, useShortcutKeys, withKey } from "../../hooks/useShortcutKeys";
+
+// Kept as they are: new ones draw every row again.
+const DRAG_AFTER = { activationConstraint: { distance: 6 } };
+const BY_KEYS = { coordinateGetter: sortableKeyboardCoordinates };
 
 /** One deliberate action is one undo step, however quickly the next one follows. */
 function step(edit: edits.Edit) {
@@ -60,6 +64,79 @@ export function ScenesViewSwitch() {
   );
 }
 
+/** What the rows ask of the list. It is always the latest, though a scene is drawn again only when it changes. */
+type Act = {
+  selectShot: (shot: Shot, keys?: { shift: boolean; toggle: boolean }) => void;
+  deleteScene: (scene: Scene, number: string) => Promise<void>;
+};
+
+type SceneGroupProps = {
+  listed: ListedScene;
+  project: Project;
+  collapsed: boolean;
+  selected: boolean;
+  /** Its selected shots. */
+  selectedShots: string[];
+  dragDisabled: boolean;
+  act: RefObject<Act>;
+};
+
+const sameGroup = (a: SceneGroupProps, b: SceneGroupProps) =>
+  a.listed.scene === b.listed.scene &&
+  a.listed.number === b.listed.number &&
+  a.listed.shots.length === b.listed.shots.length &&
+  a.listed.shots.every((item, i) => item.shot === b.listed.shots[i]!.shot && item.id === b.listed.shots[i]!.id) &&
+  a.project.settings === b.project.settings &&
+  a.collapsed === b.collapsed &&
+  a.selected === b.selected &&
+  a.selectedShots.join() === b.selectedShots.join() &&
+  a.dragDisabled === b.dragDisabled;
+
+/** A scene and its shots. Only the scenes that changed are drawn again, so long lists stay quick. */
+const SceneGroup = memo(function SceneGroup({ listed, project, collapsed, selected, selectedShots, dragDisabled, act }: SceneGroupProps) {
+  const session = useSessionStore.getState;
+  const { scene, number, shots } = listed;
+  const { lists } = project.settings;
+  return (
+    <SceneBlock
+      listed={listed}
+      collapsed={collapsed}
+      selected={selected}
+      dragDisabled={dragDisabled}
+      onSelect={() => session().select("scene", scene.id)}
+      onToggleCollapsed={() => session().setSceneCollapsed(scene.id, !collapsed)}
+      onHeading={(patch) => step(edits.updateScene(scene.id, (now) => ({ ...now, heading: { ...now.heading, ...patch } })))}
+      onToggleVisible={() => step(edits.updateScene(scene.id, (now) => ({ ...now, visible: !now.visible })))}
+      onDelete={() => void act.current.deleteScene(scene, number)}
+    >
+      {shots.map((item) => (
+        <ShotRow
+          key={item.shot.id}
+          item={item}
+          sceneId={scene.id}
+          project={project}
+          selected={selectedShots.includes(item.shot.id)}
+          dragDisabled={dragDisabled}
+          onSelect={(keys) => act.current.selectShot(item.shot, keys)}
+          onPatch={(patch) =>
+            step(
+              edits.updateShot(item.shot.id, (shot) => {
+                const next = { ...shot, ...patch };
+                for (const key of Object.keys(patch) as (keyof Shot)[]) {
+                  if (next[key] === undefined) delete next[key];
+                }
+                return next;
+              })
+            )
+          }
+          onCycleStatus={() => step(edits.updateShot(item.shot.id, (shot) => ({ ...shot, status: nextStatus(shot.status, lists) })))}
+          onCyclePriority={() => step(edits.updateShot(item.shot.id, (shot) => ({ ...shot, priority: nextPriority(shot.priority, lists) })))}
+        />
+      ))}
+    </SceneBlock>
+  );
+}, sameGroup);
+
 export function ScenePanel() {
   const view = useSessionStore((s) => s.scenesView);
   const tableOf = useSessionStore((s) => s.tableOf);
@@ -77,8 +154,8 @@ export function ScenePanel() {
   const searching = search.trim() !== "";
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+    useSensor(PointerSensor, DRAG_AFTER),
+    useSensor(KeyboardSensor, BY_KEYS)
   );
 
   // A selected line highlights the shot it belongs to.
@@ -159,6 +236,10 @@ export function ScenePanel() {
     session().setSceneCollapsed(scene.id, false);
     step(edits.deleteScene(scene.id));
   };
+
+  /** For the rows, which keep the handlers they were drawn with. */
+  const latest = useRef<Act>(null!);
+  latest.current = { selectShot, deleteScene };
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     setDragLabel(null);
@@ -314,55 +395,17 @@ export function ScenePanel() {
         >
           <SortableContext items={listed.map((l) => l.scene.id)} strategy={verticalListSortingStrategy}>
             {listed.map((l) => (
-              <SceneBlock
+              <SceneGroup
                 key={l.scene.id}
                 listed={l}
+                project={project}
                 // While searching, every match is shown.
                 collapsed={!searching && !!collapsed[l.scene.id]}
                 selected={selection?.kind === "scene" && selectedId === l.scene.id}
+                selectedShots={l.shots.flatMap(({ shot }) => ((selection?.kind === "shot" ? selection.ids.includes(shot.id) : highlightedShotId === shot.id) ? [shot.id] : []))}
                 dragDisabled={searching}
-                onSelect={() => session().select("scene", l.scene.id)}
-                onToggleCollapsed={() => session().setSceneCollapsed(l.scene.id, !collapsed[l.scene.id])}
-                onHeading={(patch) =>
-                  step(edits.updateScene(l.scene.id, (scene) => ({ ...scene, heading: { ...scene.heading, ...patch } })))
-                }
-                onToggleVisible={() => step(edits.updateScene(l.scene.id, (scene) => ({ ...scene, visible: !scene.visible })))}
-                onDelete={() => void deleteScene(l.scene, l.number)}
-              >
-                {l.shots.map((item) => (
-                  <ShotRow
-                    key={item.shot.id}
-                    item={item}
-                    sceneId={l.scene.id}
-                    project={project}
-                    selected={selection?.kind === "shot" ? selection.ids.includes(item.shot.id) : highlightedShotId === item.shot.id}
-                    dragDisabled={searching}
-                    onSelect={(keys) => selectShot(item.shot, keys)}
-                    onPatch={(patch) =>
-                      step(
-                        edits.updateShot(item.shot.id, (shot) => {
-                          const next = { ...shot, ...patch };
-                          for (const key of Object.keys(patch) as (keyof Shot)[]) {
-                            if (next[key] === undefined) delete next[key];
-                          }
-                          return next;
-                        })
-                      )
-                    }
-                    onCycleStatus={() =>
-                      step(edits.updateShot(item.shot.id, (shot) => ({ ...shot, status: nextStatus(shot.status, project.settings.lists) })))
-                    }
-                    onCyclePriority={() =>
-                      step(
-                        edits.updateShot(item.shot.id, (shot) => ({
-                          ...shot,
-                          priority: nextPriority(shot.priority, project.settings.lists),
-                        }))
-                      )
-                    }
-                  />
-                ))}
-              </SceneBlock>
+                act={latest}
+              />
             ))}
           </SortableContext>
           <DragOverlay dropAnimation={null}>{dragLabel && <div className="drag-chip">{dragLabel}</div>}</DragOverlay>

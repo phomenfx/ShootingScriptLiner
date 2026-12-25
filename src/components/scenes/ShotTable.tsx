@@ -6,7 +6,7 @@
 import { sceneNumber } from "../../model/numbering";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronRight, Circle, Columns3, Plus, RotateCcw, Search, Square, SquareCheck, Star, Check, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as commands from "../../commands";
 import { boardLinks } from "../boardMenus";
 import { MenuRows, openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
@@ -32,6 +32,7 @@ import {
   sameFilter,
   sortShots,
   tableRows,
+  type CellValue,
   type TableColumn,
   type TableFilter,
 } from "../../model/shotTable";
@@ -68,7 +69,8 @@ export function ShotTable() {
   const sort = useSessionStore((s) => s.tableSort);
   const setSort = useSessionStore((s) => s.setTableSort);
   const order = usePrefsStore((s) => s.tableColumnOrder);
-  const ordered = useMemo(() => orderColumns(projectColumns(project), order), [order, project]);
+  // Which columns there are is up to the settings alone, so other edits keep the same ones.
+  const ordered = useMemo(() => orderColumns(projectColumns(project), order), [order, project.settings]); // eslint-disable-line react-hooks/exhaustive-deps
   const columns = useMemo(() => ordered.filter((c) => c.id === "shot" || !hidden.includes(c.id)), [ordered, hidden]);
   // A filter or sort on a column that's turned off waits until the column is back.
   const filters = useMemo(() => savedFilters.filter((f) => ordered.some((c) => c.id === f.field)), [savedFilters, ordered]);
@@ -327,32 +329,31 @@ export function ShotTable() {
   const totalLength = sceneLength(project, allShots.map((s) => s.id));
   const width = columns.reduce((n, c) => n + widthOf(c), 0);
 
-  const shotRow = (scene: Scene, shot: Shot) => (
-    <tr key={shot.id} data-shot-id={shot.id} className={`table-shot${shot.id === selectedShotId ? " selected" : ""}${shot.status === "cut" ? " is-cut" : ""}`}>
-      {columns.map((column) => {
-        const cell = { rowId: shot.id, columnId: column.id };
-        const value = column.read(project, scene, shot);
-        return (
-          <GridCell
-            key={column.id}
-            id={`${shot.id}:${column.id}`}
-            column={column}
-            value={value}
-            pinned={column.id === "shot"}
-            {...cellProps(cell)}
-            onClick={() => {
-              activate(cell);
-              if (column.cycles) cycle(shot, column);
-            }}
-            onDoubleClick={() => (column.id === "shot" ? commands.jumpToShot(shot.id) : startEdit(cell))}
-            onContextMenu={(e) => cellMenu(e, shot, column)}
-          >
-            {shotCell(column, shot, value.text)}
-          </GridCell>
-        );
-      })}
-    </tr>
-  );
+  const grid = useRef<Grid>(null!);
+  grid.current = {
+    cellProps,
+    click: (cell, shot, column) => {
+      activate(cell);
+      if (column.cycles) cycle(shot, column);
+    },
+    doubleClick: (cell) => void (cell.columnId === "shot" ? commands.jumpToShot(cell.rowId) : startEdit(cell)),
+    menu: cellMenu,
+  };
+  const shotRow = (scene: Scene, shot: Shot) => {
+    const at = active?.rowId === shot.id ? active.columnId : undefined;
+    return (
+      <ShotLine
+        key={shot.id}
+        shot={shot}
+        columns={columns}
+        values={columns.map((column) => column.read(project, scene, shot))}
+        selected={shot.id === selectedShotId}
+        active={at}
+        editing={at ? cellProps({ rowId: shot.id, columnId: at }).editing : null}
+        grid={grid}
+      />
+    );
+  };
 
   return (
     <div
@@ -579,6 +580,62 @@ export function ShotTable() {
     </div>
   );
 }
+
+/** What the rows ask of the table. It is always the latest, though a row is drawn again only when it changes. */
+type Grid = {
+  cellProps: ReturnType<typeof useGridCells<Shot>>["cellProps"];
+  click: (cell: Cell, shot: Shot, column: TableColumn) => void;
+  doubleClick: (cell: Cell) => void;
+  menu: (e: React.MouseEvent, shot: Shot, column: TableColumn) => void;
+};
+
+type ShotLineProps = {
+  shot: Shot;
+  columns: TableColumn[];
+  /** What each column shows. */
+  values: CellValue[];
+  selected: boolean;
+  /** The column of the active cell, when it is in this row. */
+  active: string | undefined;
+  /** The text being typed in it. */
+  editing: string | null;
+  grid: RefObject<Grid>;
+};
+
+const sameValue = (a: CellValue, b: CellValue) => a.text === b.text && a.inherited === b.inherited && a.from === b.from && a.chips?.join("\n") === b.chips?.join("\n");
+const sameLine = (a: ShotLineProps, b: ShotLineProps) =>
+  a.shot === b.shot && a.columns === b.columns && a.selected === b.selected && a.active === b.active && a.editing === b.editing && a.values.every((value, i) => sameValue(value, b.values[i]!));
+
+/** One shot. A long list has hundreds, so it is drawn again only when something in it changed. */
+const ShotLine = memo(function ShotLine({ shot, columns, values, selected, active, editing, grid }: ShotLineProps) {
+  return (
+    <tr data-shot-id={shot.id} className={`table-shot${selected ? " selected" : ""}${shot.status === "cut" ? " is-cut" : ""}`}>
+      {columns.map((column, i) => {
+        const cell = { rowId: shot.id, columnId: column.id };
+        const isActive = active === column.id;
+        return (
+          <GridCell
+            key={column.id}
+            id={`${shot.id}:${column.id}`}
+            column={column}
+            value={values[i]!}
+            pinned={column.id === "shot"}
+            active={isActive}
+            editing={isActive ? editing : null}
+            onEditText={(text) => grid.current.cellProps(cell).onEditText(text)}
+            onEditKey={(e) => grid.current.cellProps(cell).onEditKey(e)}
+            onEditBlur={() => grid.current.cellProps(cell).onEditBlur()}
+            onClick={() => grid.current.click(cell, shot, column)}
+            onDoubleClick={() => grid.current.doubleClick(cell)}
+            onContextMenu={(e) => grid.current.menu(e, shot, column)}
+          >
+            {shotCell(column, shot, values[i]!.text)}
+          </GridCell>
+        );
+      })}
+    </tr>
+  );
+}, sameLine);
 
 /** The Filter menu's rows, worked out only when it opens. */
 const FilterRows = ({ items }: { items: () => ContextMenuItem[] }) => {

@@ -42,6 +42,7 @@ const ACTIONS: Record<CommandId, () => void> = {
   sendToBack: () => commands.restackSelection("back"),
   guides: () => usePrefsStore.getState().setAlignmentGuides(!usePrefsStore.getState().alignmentGuides),
   rulers: () => usePrefsStore.getState().setRulers(!usePrefsStore.getState().rulers),
+  coverage: () => void commands.setCoverageCheck(!useSessionStore.getState().coverage.on),
 };
 
 /** Arrow keys move the selected marks, unless something else on screen wants them. */

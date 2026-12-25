@@ -44,6 +44,7 @@ export function TopBar() {
 
   const hasScript = useProjectStore((s) => !!s.project.script);
   const coverageOn = useSessionStore((s) => s.coverage.on);
+  const hasPictures = useProjectStore((s) => s.project.assets.length > 0);
   const hasBoards = useProjectStore((s) => hasSheets(s.project, "storyboard"));
   const hasSetups = useProjectStore((s) => hasSheets(s.project, "setups"));
   const sheetExports: MenuEntry[] = [
@@ -72,6 +73,7 @@ export function TopBar() {
     { label: "Update script PDF…", disabled: !hasScript, onSelect: () => void commands.requestUpdateScript() },
     { label: "Detect scenes from script", onSelect: () => void commands.detectScenes() },
     { label: "Import shot list…", onSelect: () => useSessionStore.getState().setImportOpen(true) },
+    { label: "Shrink large pictures…", disabled: !hasPictures, hint: hasPictures ? undefined : "This project has no pictures", onSelect: () => void commands.shrinkPictures() },
     SEPARATOR,
     { label: "Export lined PDF…", shortcut: keysFor("exportPdf"), onSelect: commands.requestExportLinedPdf },
     { label: "Export shot list PDF…", onSelect: commands.requestExportShotListPdf },
@@ -155,6 +157,7 @@ export function TopBar() {
     {
       kind: "check",
       label: "Coverage check",
+      shortcut: keysFor("coverage"),
       hint: "Marks text in scenes that no line covers. It never prints.",
       checked: coverageOn,
       disabled: !hasScript,

@@ -16,6 +16,9 @@ import { BoardSwitch } from "./BoardSwitch";
 import { frameMenu } from "./frameMenu";
 import { FrameMarks } from "./SheetMarks";
 
+// Kept as it is: a new one draws every frame again.
+const DRAG_AFTER = { activationConstraint: { distance: 6 } };
+
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const pictureIn = (data: DataTransfer) => [...data.files].find((file) => file.type === "image/png" || file.type === "image/jpeg");
 
@@ -52,7 +55,7 @@ export function FramesView() {
   const [dragging, setDragging] = useState<string | null>(null);
   const viewRef = useRef<HTMLDivElement>(null);
   // A finger scrolls, and holds for the menu, which moves frames too.
-  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }));
+  const sensors = useSensors(useSensor(MouseSensor, DRAG_AFTER));
 
   const picked = selection?.kind === "frame" ? selection.ids[0] : undefined;
   const shotId = selection?.kind === "shot" ? selection.ids[0] : undefined;

@@ -4,8 +4,9 @@ import type { Project } from "../model/types";
 /**
  * Serializes a project as version 2 JSON, or 3 when it has setups, rooms, storyboard frames or pages. The key
  * order is fixed so that two saves of the same project differ only where the project does.
+ * `compact` leaves out the line breaks that make it easy to read.
  */
-export function serializeProject(project: Project, now: Date = new Date()): string {
+export function serializeProject(project: Project, now: Date = new Date(), compact = false): string {
   const out: Omit<Project, "version"> & { version: 2 | 3 } = {
     version: project.boards?.length || project.rooms?.length || project.scenes.some((scene) => scene.setups?.length || scene.frames?.length) ? 3 : 2,
     dataRevision: DATA_REVISION,
@@ -25,7 +26,7 @@ export function serializeProject(project: Project, now: Date = new Date()): stri
     ...(project.unplacedV1Marks?.length ? { unplacedV1Marks: project.unplacedV1Marks } : {}),
     ...(project.view ? { view: project.view } : {}),
   };
-  return JSON.stringify(out, null, 2);
+  return compact ? JSON.stringify(out) : JSON.stringify(out, null, 2);
 }
 
 /** File-safe stem built from the project name. */

@@ -31,6 +31,21 @@ export async function savePdfToCache(key: string, file: File): Promise<void> {
   });
 }
 
+/** Forgets files. Missing ones are fine. */
+export async function removeFromCache(keys: string[]): Promise<void> {
+  if (keys.length === 0) return;
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    for (const key of keys) tx.objectStore(STORE).delete(key);
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 export async function loadPdfFromCache(key: string): Promise<File | null> {
   const db = await openDb();
   return new Promise((resolve, reject) => {

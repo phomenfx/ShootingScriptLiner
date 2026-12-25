@@ -4,20 +4,48 @@
  * bring it back. The script PDF comes from the browser's PDF cache, where it
  * already sits once imported or opened.
  *
+ * Small copies sit in the browser's local storage, which holds about 5 million
+ * characters in all. Drawings get larger than that, so long copies go to the same
+ * database as the PDFs, and local storage only notes where.
+ *
  * This is a safety net, not a save: clearing the browser's site data removes it.
  */
+import { loadPdfFromCache, removeFromCache, savePdfToCache } from "../lib/pdfCache";
 import { withCurrentView } from "../lib/projectView";
 import { usePrefsStore } from "../stores/prefsStore";
 import { useProjectStore } from "../stores/projectStore";
 import { serializeProject } from "./writeProject";
 
 const AUTOSAVE_KEY = "shooting-script-liner-autosave";
+const AUTOSAVE_DB_KEY = "copy:autosave";
 /** Earlier copies to go back to, newest first. Kept after saving; cleared from Settings. */
 const RESTORE_POINTS_KEY = "shooting-script-liner-restore-points";
 /** A new restore point at most this often while working. */
 const RESTORE_POINT_EVERY_MS = 5 * 60 * 1000;
 
-export type Autosave = { savedAt: string; name: string; json: string };
+/** Copies longer than this go to the database. */
+const LONG_COPY = 400_000;
+
+/** A copy of a project: its text, or the key it is kept under in the database. */
+export type Autosave = { savedAt: string; name: string; json?: string; key?: string };
+
+const isCopy = (value: Partial<Autosave> | null | undefined): value is Autosave =>
+  !!value && typeof value.savedAt === "string" && (typeof value.json === "string" || typeof value.key === "string");
+
+/** The text of a copy, or null when the browser no longer has it. */
+export async function copyText(copy: Autosave): Promise<string | null> {
+  if (copy.json !== undefined) return copy.json;
+  const file = await loadPdfFromCache(copy.key!).catch(() => null);
+  return file ? file.text() : null;
+}
+
+const forget = (copies: Autosave[]): void => void removeFromCache(copies.flatMap((copy) => copy.key ?? [])).catch(() => {});
+
+/** Moves the text of a long copy to the database. */
+async function shelve(copy: Autosave, key: string): Promise<Autosave> {
+  await savePdfToCache(key, new File([copy.json!], key, { type: "application/json" }));
+  return { savedAt: copy.savedAt, name: copy.name, key };
+}
 
 function storage(): Storage | null {
   try {
@@ -32,9 +60,7 @@ export function readAutosave(): Autosave | null {
     const raw = storage()?.getItem(AUTOSAVE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<Autosave>;
-    return typeof parsed.json === "string" && typeof parsed.savedAt === "string"
-      ? { savedAt: parsed.savedAt, name: parsed.name ?? "", json: parsed.json }
-      : null;
+    return isCopy(parsed) ? { ...parsed, name: parsed.name ?? "" } : null;
   } catch {
     return null;
   }
@@ -44,9 +70,7 @@ export function readRestorePoints(): Autosave[] {
   try {
     const raw = storage()?.getItem(RESTORE_POINTS_KEY);
     const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-    return Array.isArray(parsed)
-      ? parsed.filter((p): p is Autosave => !!p && typeof p.json === "string" && typeof p.savedAt === "string")
-      : [];
+    return Array.isArray(parsed) ? (parsed as Partial<Autosave>[]).filter(isCopy) : [];
   } catch {
     return [];
   }
@@ -54,6 +78,7 @@ export function readRestorePoints(): Autosave[] {
 
 export function clearRestorePoints(): void {
   newestKnown = null;
+  forget(readRestorePoints());
   try {
     storage()?.removeItem(RESTORE_POINTS_KEY);
   } catch {
@@ -78,19 +103,34 @@ export function addRestorePoint(entry: Autosave, keep: number, force = false): v
   const newest = points[0];
   newestKnown = newest ? { name: newest.name, at: Date.parse(newest.savedAt) } : null;
   if (!force && recent(newestKnown)) return;
-  let next = [entry, ...points].slice(0, keep);
-  while (next.length > 0) {
-    try {
-      storage()?.setItem(RESTORE_POINTS_KEY, JSON.stringify(next));
-      newestKnown = { name: entry.name, at };
-      return;
-    } catch {
-      next = next.slice(0, -1);
-    }
+  if ((entry.json?.length ?? 0) > LONG_COPY) {
+    newestKnown = { name: entry.name, at };
+    // Without room for it, the copies there are stay.
+    void shelve(entry, `copy:${entry.savedAt}`).then((copy) => putRestorePoints([copy, ...readRestorePoints()], keep), () => {});
+    return;
   }
+  if (putRestorePoints([entry, ...points], keep)) newestKnown = { name: entry.name, at };
 }
 
+function putRestorePoints(points: Autosave[], keep: number): boolean {
+  for (let count = Math.min(keep, points.length); count > 0; count -= 1) {
+    try {
+      storage()?.setItem(RESTORE_POINTS_KEY, JSON.stringify(points.slice(0, count)));
+      forget(points.slice(count));
+      return true;
+    } catch {
+      // No room for this many.
+    }
+  }
+  return false;
+}
+
+/** Goes up with every copy written or thrown away, so one still on its way to the database knows it is late. */
+let turn = 0;
+
 export function clearAutosave(): void {
+  turn += 1;
+  forget([{ savedAt: "", name: "", key: AUTOSAVE_DB_KEY }]);
   try {
     storage()?.removeItem(AUTOSAVE_KEY);
   } catch {
@@ -98,12 +138,30 @@ export function clearAutosave(): void {
   }
 }
 
+/** Keeps a short copy in local storage. False when it is too long for it. */
+function putAutosave(entry: Autosave): boolean {
+  if ((entry.json?.length ?? 0) > LONG_COPY) return false;
+  try {
+    storage()?.setItem(AUTOSAVE_KEY, JSON.stringify(entry));
+    turn += 1;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Starts watching the project. Unsaved work is written a few seconds after the
  * last change; saving the project (or opening a saved one) clears the copy.
+ * `onFull` is called once when the browser has no room for a copy.
  * Returns a function that stops watching.
  */
-export function startAutosave(): () => void {
+export function startAutosave(onFull: () => void = () => {}): () => void {
+  let toldFull = false;
+  const full = () => {
+    if (!toldFull) onFull();
+    toldFull = true;
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const write = () => {
     const { project, savedProject } = useProjectStore.getState();
@@ -112,11 +170,15 @@ export function startAutosave(): () => void {
       clearAutosave();
       return;
     }
-    const entry: Autosave = { savedAt: new Date().toISOString(), name: project.name, json: serializeProject(withCurrentView(project)) };
-    try {
-      storage()?.setItem(AUTOSAVE_KEY, JSON.stringify(entry));
-    } catch {
-      // Storage full or blocked: the project still works, there is just no safety copy.
+    const entry: Autosave = { savedAt: new Date().toISOString(), name: project.name, json: serializeProject(withCurrentView(project), new Date(), true) };
+    if (!putAutosave(entry)) {
+      turn += 1;
+      const mine = turn;
+      shelve(entry, AUTOSAVE_DB_KEY).then((copy) => {
+        if (mine !== turn) return;
+        if (!storage()) return;
+        storage()!.setItem(AUTOSAVE_KEY, JSON.stringify(copy));
+      }).catch(full);
     }
     addRestorePoint(entry, usePrefsStore.getState().restorePoints);
   };

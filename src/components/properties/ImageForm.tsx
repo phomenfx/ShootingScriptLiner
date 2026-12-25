@@ -1,6 +1,4 @@
 import * as commands from "../../commands";
-import { imageSize, putAsset } from "../../lib/assetStore";
-import { newId } from "../../lib/ids";
 import * as edits from "../../model/edits";
 import type { ImageMark, Project } from "../../model/types";
 import { applyDrawing } from "../../stores/drawing";
@@ -21,15 +19,14 @@ export function ImageInspector({ project, image }: { project: Project; image: Im
     input.accept = ".jpg,.jpeg,.png,image/jpeg,image/png";
     input.onchange = async () => {
       const file = input.files?.[0];
-      if (!file || (file.type !== "image/png" && file.type !== "image/jpeg")) return;
-      const size = await imageSize(file);
-      const id = newId();
-      putAsset(id, file);
+      if (!file) return;
+      const next = await commands.storePicture(file);
+      if (!next) return;
       breakUndoGroup();
       apply((p) =>
-        edits.updateMark(image.id, (m) => (m.kind === "image" ? { ...m, assetId: id } : m))({
+        edits.updateMark(image.id, (m) => (m.kind === "image" ? { ...m, assetId: next.id } : m))({
           ...p,
-          assets: [...p.assets, { id, name: file.name, type: file.type as "image/png" | "image/jpeg", widthPx: size.width, heightPx: size.height }],
+          assets: [...p.assets, next],
         })
       );
       breakUndoGroup();

@@ -14,10 +14,13 @@ const cacheKey = (id: string) => `asset:${id}`;
 
 /** Adds an image file. Also keeps a copy in the browser's cache. */
 export function putAsset(id: string, blob: Blob, cache = true): void {
+  const before = useAssetStore.getState().urls[id];
   useAssetStore.setState((s) => ({
     files: { ...s.files, [id]: blob },
     urls: { ...s.urls, [id]: URL.createObjectURL(blob) },
   }));
+  // Once the page shows the new one.
+  if (before) setTimeout(() => URL.revokeObjectURL(before), 5000);
   if (cache) {
     void savePdfToCache(cacheKey(id), new File([blob], id, { type: blob.type })).catch(() => {
       // The cache is a convenience; the ZIP is the real copy.
@@ -45,14 +48,6 @@ export async function loadMissingAssets(ids: string[]): Promise<string[]> {
     else missing.push(id);
   }
   return missing;
-}
-
-/** Pixel size of an image file. */
-export async function imageSize(blob: Blob): Promise<{ width: number; height: number }> {
-  const bitmap = await createImageBitmap(blob);
-  const size = { width: bitmap.width, height: bitmap.height };
-  bitmap.close();
-  return size;
 }
 
 /** File name inside the ZIP for an asset. */

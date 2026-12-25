@@ -12,7 +12,8 @@ import { projectFileStem } from "../io/writeProject";
 import { loadPdfFromCache, savePdfToCache } from "../lib/pdfCache";
 import { assetBlob, clearAssets, loadMissingAssets, putAsset } from "../lib/assetStore";
 import { } from "../model/defaults";
-import { clearAutosave, readAutosave, startAutosave, type Autosave } from "../io/autosave";
+import { fitPicture, isLargePicture } from "../lib/fitPicture";
+import { clearAutosave, copyText, readAutosave, startAutosave, type Autosave } from "../io/autosave";
 import { setScript, } from "../model/edits";
 import { findHeadings, planScenes, usableHeadings, } from "../model/sceneDetect";
 import type { Project, ScriptInfo } from "../model/types";
@@ -59,14 +60,16 @@ export function startAutosaveAndOfferRestore(): void {
   if (autosaveStarted) return;
   autosaveStarted = true;
   const saved = readAutosave();
-  startAutosave();
+  // Read now: work on another project would write over it.
+  const text = saved ? copyText(saved) : null;
+  startAutosave(() => notify("This browser has no room for a safety copy of this project. Save it to a file often."));
   useProjectStore.subscribe((state, previous) => {
     const file = session().scriptPdfFile;
     if (!file) return;
     const renamed = state.project.name !== previous.project.name || state.project.script?.fileName !== previous.project.script?.fileName;
     if (renamed) void cacheScript(state.project, file);
   });
-  if (saved) void offerRestore(saved);
+  if (saved) void offerRestore(saved, text!);
 }
 
 /** Opens an earlier autosaved copy, asking first when there is unsaved work. */
@@ -75,12 +78,14 @@ export async function restoreFromPoint(point: Autosave): Promise<void> {
     const ok = await confirm(`Open the copy of "${point.name || "a project"}" from ${new Date(point.savedAt).toLocaleString()}? Unsaved work in the open project will be lost.`, "Open copy", true);
     if (!ok) return;
   }
+  const json = await copyText(point);
+  if (json === null) return notify("This copy is no longer in the browser.");
   session().setRestorePointsOpen(false);
-  await openProject(new File([point.json], `${point.name || "autosave"}.json`, { type: "application/json" }));
+  await openProject(new File([json], `${point.name || "autosave"}.json`, { type: "application/json" }));
   markProjectUnsaved();
 }
 
-async function offerRestore(saved: Autosave): Promise<void> {
+async function offerRestore(saved: Autosave, text: Promise<string | null>): Promise<void> {
   const when = new Date(saved.savedAt).toLocaleString();
   const what = saved.name ? `"${saved.name}"` : "a project";
   const ok = await confirm(
@@ -91,7 +96,9 @@ async function offerRestore(saved: Autosave): Promise<void> {
     clearAutosave();
     return;
   }
-  await openProject(new File([saved.json], `${saved.name || "autosave"}.json`, { type: "application/json" }));
+  const json = await text;
+  if (json === null) return notify("The unsaved work is no longer in the browser.");
+  await openProject(new File([json], `${saved.name || "autosave"}.json`, { type: "application/json" }));
   // Restored work is still not saved to a file.
   markProjectUnsaved();
 }
@@ -240,6 +247,47 @@ export async function openProject(file: File): Promise<void> {
   }
 }
 
+/** Saves larger than this get a note about what makes them large. */
+const LARGE_SAVE_BYTES = 60_000_000;
+const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
+
+/** The project's pictures that are larger than a page or frame can show. */
+const largePictures = (p: Project) =>
+  p.assets.filter((asset) => {
+    const blob = assetBlob(asset.id);
+    return !!blob && isLargePicture(asset.widthPx, asset.heightPx, blob.size);
+  });
+
+/**
+ * Makes the large pictures of a project smaller. New pictures are fitted when
+ * they come in; this is for those from before.
+ */
+export async function shrinkPictures(): Promise<void> {
+  const large = largePictures(project());
+  if (large.length === 0) return notify("No picture in this project is larger than it needs to be.");
+  const sizeOf = () => large.reduce((sum, asset) => sum + (assetBlob(asset.id)?.size ?? 0), 0);
+  const before = sizeOf();
+  const many = large.length === 1 ? "1 large picture" : `${large.length} large pictures`;
+  if (!(await confirm(`Make ${many} (${megabytes(before)}) smaller? They stay sharp on a printed page. This can't be undone, but files you saved before keep the full-size ones.`, "Make smaller"))) return;
+  const busy = { text: "Making pictures smaller…" };
+  session().flashNotice(busy);
+  try {
+    const sizes = new Map<string, { widthPx: number; heightPx: number }>();
+    for (const asset of large) {
+      const blob = assetBlob(asset.id);
+      const fitted = blob && (await fitPicture(blob, true).catch(() => null));
+      if (!fitted || fitted.blob === blob) continue;
+      putAsset(asset.id, fitted.blob);
+      sizes.set(asset.id, { widthPx: fitted.widthPx, heightPx: fitted.heightPx });
+    }
+    // Not an undo step: the full-size pictures are gone.
+    applyWithoutUndo((p) => ({ ...p, assets: p.assets.map((asset) => ({ ...asset, ...sizes.get(asset.id) })) }));
+  } finally {
+    session().clearNotice(busy);
+  }
+  session().flashNotice(`The pictures went from ${megabytes(before)} to ${megabytes(sizeOf())}. Save the project to keep it this way.`);
+}
+
 export async function saveZip(): Promise<void> {
   try {
     const p = project();
@@ -247,7 +295,12 @@ export async function saveZip(): Promise<void> {
     if (!pdfFile && p.script) {
       notify(`The script "${p.script.fileName}" is not loaded, so this save has no PDF in it. Import the script and save again.`);
     }
-    downloadBlob(await buildProjectZip(withCurrentView(p), pdfFile, assetBlob), `${projectFileStem(p)}.zip`);
+    const zip = await buildProjectZip(withCurrentView(p), pdfFile, assetBlob);
+    downloadBlob(zip, `${projectFileStem(p)}.zip`);
+    if (zip.size > LARGE_SAVE_BYTES) {
+      const large = largePictures(p).length;
+      notify(`This project is ${megabytes(zip.size)}, which makes saving and opening slow. ${large > 0 ? "Most of it is pictures larger than they need to be: File > Shrink large pictures makes it smaller." : "Most of it is pictures. Deleting ones you don't need makes it smaller."}`);
+    }
     if (useProjectStore.getState().project === p) markProjectSaved();
     if (pdfFile) await cacheScript(p, pdfFile);
   } catch (error) {

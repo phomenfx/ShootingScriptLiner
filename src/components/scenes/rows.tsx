@@ -17,7 +17,7 @@ import {
   Star,
   Trash2,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { fieldWithDivider } from "../../model/captions";
 import { choiceLabel } from "../../model/registry";
 import { useOptionList } from "../properties/ListFields";
@@ -343,6 +343,22 @@ export function ShotRow({
   );
 }
 
+/**
+ * The shots of a scene, on their own: the list they sort in draws every row
+ * again whenever it is drawn, which dragging a scene, for one, must not cause.
+ */
+const SceneShots = memo(function SceneShots({ sceneId, shots, children }: { sceneId: string; shots: ListedShot[]; children: ReactNode }) {
+  const drop = useDroppable({ id: `scene-drop-${sceneId}`, data: { type: "scene-drop" as const, sceneId } });
+  return (
+    <div ref={drop.setNodeRef} className={`scene-shots ${drop.isOver ? "is-over" : ""}`}>
+      <SortableContext items={shots.map((item) => item.shot.id)} strategy={verticalListSortingStrategy}>
+        {children}
+      </SortableContext>
+      {shots.length === 0 && <p className="scene-empty">No shots yet</p>}
+    </div>
+  );
+});
+
 /* ---------- scene row with its shots ---------- */
 
 const INDICATORS = ["INT.", "EXT.", "INT./EXT."];
@@ -376,7 +392,6 @@ export function SceneBlock({
   const { scene, shots, number } = listed;
   const { editing, setEditing, end } = useRowEditing(3);
   const sortable = useSortable({ id: scene.id, data: { type: "scene" as const }, disabled: dragDisabled });
-  const drop = useDroppable({ id: `scene-drop-${scene.id}`, data: { type: "scene-drop" as const, sceneId: scene.id } });
   const style = { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition };
 
   const field = (index: number, key: keyof Scene["heading"], label: string, placeholder: string, suggestions?: string[]) => (
@@ -441,12 +456,9 @@ export function SceneBlock({
         </IconButton>
       </div>
       {!collapsed && (
-        <div ref={drop.setNodeRef} className={`scene-shots ${drop.isOver ? "is-over" : ""}`}>
-          <SortableContext items={shots.map((item) => item.shot.id)} strategy={verticalListSortingStrategy}>
-            {children}
-          </SortableContext>
-          {shots.length === 0 && <p className="scene-empty">No shots yet</p>}
-        </div>
+        <SceneShots sceneId={scene.id} shots={shots}>
+          {children}
+        </SceneShots>
       )}
     </div>
   );

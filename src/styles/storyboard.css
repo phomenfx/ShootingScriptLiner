@@ -17,6 +17,14 @@
   padding: 0 1.5rem 3rem;
 }
 
+/* Scenes out of sight aren't drawn, so hundreds of photos don't fill the memory.
+   What sticks out at the sides stays inside the box that is skipped. */
+.scene-frames {
+  margin: 0 -1.5rem;
+  padding: 0 1.5rem;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 24rem;
+}
 .scene-frames header {
   position: sticky;
   top: 0;

@@ -1,7 +1,8 @@
 /** What the selected marks can do: nudge, order, line up, lock, split and link. */
 import { rejoinLine, splitLine } from "../drawing/marks";
 import { toLegacyProject } from "../legacy/legacyView";
-import { imageSize, putAsset } from "../lib/assetStore";
+import { putAsset } from "../lib/assetStore";
+import { fitPicture } from "../lib/fitPicture";
 import { newId } from "../lib/ids";
 import { removeGuides, shiftMarks, } from "../model/edits";
 import { relettered } from "../lib/planItems";
@@ -23,7 +24,7 @@ import { copyFrame, frameWantingPicture, setFramePicture } from "./frames";
 import { copySetup } from "./setups";
 import { notify, project, session } from "./shared";
 
-/** Keeps a JPG or PNG file with the project's pictures. Null, with a notice, when it can't be one. */
+/** Keeps a JPG or PNG file with the project's pictures, made smaller when it is large. Null, with a notice, when it can't be one. */
 export async function storePicture(file: Blob & { name?: string }): Promise<Asset | null> {
   const type = file.type === "image/png" ? "image/png" : file.type === "image/jpeg" || file.type === "image/jpg" ? "image/jpeg" : null;
   if (!type) {
@@ -31,10 +32,10 @@ export async function storePicture(file: Blob & { name?: string }): Promise<Asse
     return null;
   }
   try {
-    const size = await imageSize(file);
+    const { blob, widthPx, heightPx } = await fitPicture(file);
     const id = newId();
-    putAsset(id, file);
-    return { id, name: file.name ?? "image", type, widthPx: size.width, heightPx: size.height };
+    putAsset(id, blob);
+    return { id, name: file.name ?? "image", type: blob.type === "image/png" ? "image/png" : "image/jpeg", widthPx, heightPx };
   } catch {
     notify("Could not read this image.");
     return null;

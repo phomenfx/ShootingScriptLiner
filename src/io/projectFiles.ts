@@ -55,6 +55,9 @@ export async function readProjectFile(file: File): Promise<ProjectFileContents> 
   return { json, pdfFile, assets };
 }
 
+/** A project file longer than this is written without the line breaks that make it easy to read. */
+const LONG_JSON = 1_000_000;
+
 export async function buildProjectZip(
   project: Project,
   pdfFile: File | null,
@@ -64,7 +67,10 @@ export async function buildProjectZip(
   // Only images some mark still uses are kept.
   const used = new Set(everyMark(project).flatMap((mark) => (mark.kind === "image" ? [mark.assetId] : [])));
   const assets = project.assets.filter((asset) => used.has(asset.id) && assetFiles(asset.id));
-  zip.file(`${projectFileStem(project)}.json`, serializeProject({ ...project, assets }));
+  // Text packs down to a fraction. Pictures and PDFs are packed already.
+  const [now, saved] = [new Date(), { ...project, assets }];
+  const json = serializeProject(saved, now, true);
+  zip.file(`${projectFileStem(project)}.json`, json.length > LONG_JSON ? json : serializeProject(saved, now), { compression: "DEFLATE", compressionOptions: { level: 5 } });
   if (pdfFile) zip.file(project.script?.fileName ?? pdfFile.name, pdfFile);
   for (const asset of assets) zip.file(assetPath(asset.id, asset.type), await assetFiles(asset.id)!.arrayBuffer());
   return zip.generateAsync({ type: "blob" });

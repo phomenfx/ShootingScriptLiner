@@ -12,7 +12,7 @@ import { TOOL_KEYBIND_LABELS, TOOL_KEYBIND_ORDER, type ToolKeybinds } from "../t
 export type CommandId =
   | "save" | "open" | "exportPdf" | "settings" | "find" | "shortcuts"
   | "undo" | "redo" | "cut" | "copy" | "paste" | "pasteInPlace" | "duplicate" | "lock" | "selectAll" | "bringToFront" | "sendToBack"
-  | "hideShot" | "hideScene" | "showAll" | "scenesView" | "zoomIn" | "zoomOut" | "zoomFit" | "snap" | "guides" | "rulers";
+  | "hideShot" | "hideScene" | "showAll" | "scenesView" | "zoomIn" | "zoomOut" | "zoomFit" | "snap" | "guides" | "rulers" | "coverage";
 
 export type ShortcutId = CommandId | `tool.${ScriptTool}`;
 
@@ -53,6 +53,7 @@ export const COMMANDS: CommandInfo[] = [
   { id: "snap", label: "Toggle snap", group: "View", keys: ["S"] },
   { id: "guides", label: "Alignment guides on / off", group: "View", keys: ["Alt+G"] },
   { id: "rulers", label: "Show or hide rulers and guide lines", group: "View", keys: ["Alt+R"] },
+  { id: "coverage", label: "Coverage check on / off", group: "View", keys: ["Alt+C"] },
 ];
 
 export const COMMAND_BY_ID = Object.fromEntries(COMMANDS.map((c) => [c.id, c])) as Record<CommandId, CommandInfo>;

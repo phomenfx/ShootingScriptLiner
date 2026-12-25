@@ -18,7 +18,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 - **Vertical margin continuation**: drag a line past the page edge and it shows `(cont.)`.
 - **Find on script** (Ctrl+F), with every match highlighted.
 - **Update script**: load a new draft and your lines move to where their text is now, across pages too. Whatever isn't certain stays put and is listed for you to check. It needs text in both PDFs, so a scan has to go through text recognition first.
-- **Coverage check** (View menu, off by default) tints text in scenes that no line runs past. It needs text in the PDF, and never prints.
+- **Coverage check** (View menu or Alt+C, off by default) tints text in scenes that no line runs past. It needs text in the PDF, and never prints.
 - **Detect scenes** from the script's headings, using its printed scene numbers if it has them.
 
 ### Scenes and shots
@@ -54,6 +54,7 @@ Export choices are saved with the project, and **Save as my defaults** makes the
 
 - **Save** writes a `.zip` with the project (`.json`) and the script PDF. **Open** reads a `.zip` or `.json`.
 - **Autosave** keeps unsaved work in your browser and offers it back on the next start, and **restore points** keep earlier copies you can go back to.
+- **Large projects**: photos are made smaller as they come in (2600 pixels on the longer side, sharp enough for print), and the app says so when a save gets very large. **File > Shrink large pictures** does the same for projects from before.
 - Projects reopen at the page, zoom and layout you left them at.
 
 ### Tablets and touch
@@ -86,7 +87,9 @@ Press **?** in the app for the full list.
 | Lock in place | Ctrl+L |
 | Move selected marks | Arrow keys (Shift for bigger steps) |
 | Bring to front / Send to back | ] / [ |
-| Alignment guides / Rulers | Alt+G / Alt+R |
+| Select all on page | Ctrl+A |
+| Alignment guides / Rulers / Coverage check | Alt+G / Alt+R / Alt+C |
+| Switch the scene list and the table | Alt+T |
 | Find on script | Ctrl+F |
 | Hide shot / scene, show everything | Ctrl+H / Ctrl+Shift+H, Alt+H |
 | Zoom in / out / fit | Ctrl+= / Ctrl+- / Ctrl+0 |
