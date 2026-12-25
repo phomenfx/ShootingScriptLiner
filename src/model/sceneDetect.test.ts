@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createProject, createScene } from "./defaults";
+import { createProject, createScene, createShot } from "./defaults";
+import { sceneNumbers } from "./numbering";
 import { findHeadings, parseSceneHeading, planScenes } from "./sceneDetect";
 
 describe("reading scene headings", () => {
@@ -39,6 +40,25 @@ describe("placing found headings", () => {
     expect(plan).toMatchObject({ filled: 2, kept: 1, blanks: 0 });
   });
 
+  it("puts a scene added to an unnumbered script where the script has it", () => {
+    const lines = ["INT. HALL - DAY", "EXT. ROOF - NIGHT", "INT. HALL - DAY", "INT. CELLAR - NIGHT"];
+    const first = planScenes(createProject(), findHeadings([lines])).project;
+    // One heading was changed by hand; it still belongs to the same place.
+    first.scenes[1]!.heading.location = "ROOFTOP";
+    const plan = planScenes(first, findHeadings([[...lines.slice(0, 2), "INT. GARAGE - DAY", ...lines.slice(2)]]));
+    expect(plan.project.scenes.map((s) => s.heading.location)).toEqual(["HALL", "ROOFTOP", "GARAGE", "HALL", "CELLAR"]);
+    expect(plan).toMatchObject({ filled: 1, added: 1, kept: 4 });
+    expect(sceneNumbers(plan.project)).toEqual(["1", "2", "3", "4", "5"]);
+  });
+
+  it("gives an added scene a letter when later scenes have shots, so they keep their numbers", () => {
+    const first = planScenes(createProject(), findHeadings([["INT. HALL - DAY", "EXT. ROOF - NIGHT"]])).project;
+    first.scenes[1]!.shots = [createShot(first)];
+    const add = (...lines: string[]) => sceneNumbers(planScenes(first, findHeadings([lines])).project);
+    expect(add("INT. HALL - DAY", "INT. GARAGE - DAY", "INT. SHED - DAY", "EXT. ROOF - NIGHT")).toEqual(["1", "1A", "1B", "2"]);
+    expect(add("INT. GARAGE - DAY", "INT. HALL - DAY", "EXT. ROOF - NIGHT", "INT. SHED - DAY")).toEqual(["A1", "1", "2", "3"]);
+  });
+
   it("skips unnumbered matches when the script numbers its scenes", () => {
     const found = findHeadings([["TEST SCRIPT", "INT. LOCATION - DAY"], ["1. INT. LOCATION - DAY", "2. EXT. LOCATION - CONTINUOUS"]]);
     const plan = planScenes(createProject(), found);
@@ -54,5 +74,12 @@ describe("using the script's scene numbers", () => {
     expect(plan.project.scenes.map((s) => s.number)).toEqual(["3", "3A", "7"]);
     expect(plan.blanks).toBe(0);
     expect(plan.filled).toBe(3);
+  });
+
+  it("puts a number that is new between the scenes it is between in the script", () => {
+    const first = planScenes(createProject(), findHeadings([["6. INT. HALL - DAY", "7. EXT. ROOF - NIGHT"]]), true).project;
+    const plan = planScenes(first, findHeadings([["6. INT. HALL - DAY", "6A. INT. GARAGE - DAY", "7. EXT. ROOF - NIGHT"]]), true);
+    expect(plan.project.scenes.map((s) => s.number)).toEqual(["6", "6A", "7"]);
+    expect(plan).toMatchObject({ filled: 1, added: 1, kept: 2 });
   });
 });

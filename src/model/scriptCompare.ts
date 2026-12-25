@@ -35,17 +35,23 @@ const headerForm = (line: string) => line.replace(/\s+/g, " ").trim().toLowerCas
 
 /**
  * Says which lines are page numbers and running headers or footers: lines that
- * repeat at the edge of several pages.
+ * repeat at the edge of several pages. One that is inside pages as often, like
+ * a character's name, is script text that happened to land there.
  */
 export function isPageHeader(pages: string[][]): (page: number, line: number) => boolean {
   const atEdge = (lines: string[], i: number) => i < EDGE_LINES || i >= lines.length - EDGE_LINES;
   const seen = new Map<string, number>();
+  const inside = new Map<string, number>();
+  const count = (lines: string[], into: Map<string, number>) => {
+    for (const form of new Set(lines.map(headerForm))) into.set(form, (into.get(form) ?? 0) + 1);
+  };
   for (const lines of pages) {
-    const forms = new Set(lines.filter((_, i) => atEdge(lines, i)).map(headerForm));
-    for (const form of forms) seen.set(form, (seen.get(form) ?? 0) + 1);
+    count(lines.filter((_, i) => atEdge(lines, i)), seen);
+    count(lines.filter((_, i) => !atEdge(lines, i)), inside);
   }
   const enough = Math.max(2, Math.min(3, pages.length));
-  const isHeader = (line: string) => PAGE_NUMBER.test(line.trim()) || (!SCRIPT_TEXT.test(line.trim()) && (seen.get(headerForm(line)) ?? 0) >= enough);
+  const repeats = (form: string) => (seen.get(form) ?? 0) >= enough && (seen.get(form) ?? 0) > (inside.get(form) ?? 0);
+  const isHeader = (line: string) => PAGE_NUMBER.test(line.trim()) || (!SCRIPT_TEXT.test(line.trim()) && repeats(headerForm(line)));
   return (page, i) => atEdge(pages[page]!, i) && isHeader(pages[page]![i]!);
 }
 

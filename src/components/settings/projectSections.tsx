@@ -84,7 +84,7 @@ export const shotsSection = ({ s, set, setGeneral }: SettingsParts): Section => 
     },
     {
       label: "Script revisions",
-      hint: "For scripts that go out in colored revision pages. While on, shots that are added or changed, or whose lines change, get the current revision's color tag.",
+      hint: "For scripts that go out in colored revision pages. While on, shots that are added or changed, or whose lines change, get the current revision's color tag. After Update script, only shots whose own text changed get it, not those that moved down the page.",
       control: (
         <label className="set-inline">
           <input

@@ -39,12 +39,14 @@ export type Notice =
 
 const isOver = (notice: Notice): boolean => typeof notice !== "string" && !!notice.over;
 
+export type ConfirmOption = { label: string; checked: boolean };
+
 export type ConfirmRequest = {
   message: string;
-  /** Gets the checkbox's state when `option` is given. */
-  onYes: (checked: boolean) => void;
-  /** A checkbox shown under the message. */
-  option?: { label: string; checked: boolean };
+  /** Gets the state of each checkbox in `options`. */
+  onYes: (checked: boolean[]) => void;
+  /** Checkboxes shown under the message. */
+  options?: ConfirmOption[];
   /** Names the action on the confirm button, such as "Delete" or "Replace project". */
   confirmLabel?: string;
   /** The action destroys something. */

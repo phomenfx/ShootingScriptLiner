@@ -49,6 +49,18 @@ describe("lines that follow the text", () => {
     expect(run(added(6, 5), [line("a", 3, 9)]).where).toEqual([[1, y(3), y(14) + 11]]);
   });
 
+  it("tells shots whose text changed from those that only moved", () => {
+    const revised = (next: string[], from = script) => run(next, [line("a", 3, 8), line("b", 12, 20)], from).revised;
+    expect(revised(script)).toEqual([]);
+    // Above both: they only move down, also over the end of the page.
+    expect(revised(added(1, 25))).toEqual([]);
+    expect(revised(added(15, 2))).toEqual(["b"]);
+    expect(revised([...script.slice(0, 5), ...script.slice(6)])).toEqual(["a"]);
+    expect(revised(script.map((text, i) => (i === 14 ? text.replace(/the \w+/, "the parachute") : text)))).toEqual(["b"]);
+    // A break in the middle of a speech is not a change.
+    expect(revised([...script.slice(0, 6), "(MORE)", "ANNA (CONT'D)", ...script.slice(6)])).toEqual([]);
+  });
+
   it("splits a line that crosses a page now, and joins it again when it fits", () => {
     const split = run(added(2, 5), [line("a", 32, 38)]);
     expect(split.where).toEqual([[1, y(37), PAGE - 18], [2, 18, y(43) + 11]]);

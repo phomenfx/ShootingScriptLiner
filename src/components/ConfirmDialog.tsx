@@ -10,8 +10,8 @@ import { useSessionStore } from "../stores/sessionStore";
 export function ConfirmDialog() {
   const request = useSessionStore((s) => s.confirm);
   const setConfirm = useSessionStore((s) => s.setConfirm);
-  const [checked, setChecked] = useState(false);
-  useEffect(() => setChecked(request?.option?.checked ?? false), [request]);
+  const [checked, setChecked] = useState<boolean[]>([]);
+  useEffect(() => setChecked(request?.options?.map((option) => option.checked) ?? []), [request]);
 
   return (
     <Dialog.Root open={request !== null} onOpenChange={(open) => !open && setConfirm(null)}>
@@ -22,12 +22,12 @@ export function ConfirmDialog() {
           <p id="confirm-message" className="confirm-message">
             {request?.message}
           </p>
-          {request?.option && (
-            <label className="confirm-option">
-              <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-              {request.option.label}
+          {request?.options?.map((option, i) => (
+            <label key={option.label} className="confirm-option">
+              <input type="checkbox" checked={checked[i] ?? option.checked} onChange={(e) => setChecked(request.options!.map((one, k) => (k === i ? e.target.checked : (checked[k] ?? one.checked))))} />
+              {option.label}
             </label>
-          )}
+          ))}
           <div className="dialog-buttons">
             {request?.other && (
               <button

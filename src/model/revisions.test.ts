@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createProject, createScene, createShot } from "./defaults";
-import { clearRevisionTags, stampRevisions } from "./revisions";
+import { clearRevisionTags, stampRevisions, tagShots } from "./revisions";
 import type { Mark, Project } from "./types";
 
 function setup(enabled: boolean): Project {
@@ -21,6 +21,12 @@ describe("revision tags", () => {
     expect(tags(stampRevisions(p, edited))).toEqual(["blue", "-"]);
     const moved = { ...p, marks: [{ ...p.marks[0]!, page: 2 } as Mark] };
     expect(tags(stampRevisions(p, moved))).toEqual(["-", "blue"]);
+  });
+
+  it("can be put on given shots", () => {
+    expect(tags(tagShots(setup(true), new Set(["a"])))).toEqual(["blue", "-"]);
+    const off = setup(false);
+    expect(tagShots(off, new Set(["a"]))).toBe(off);
   });
 
   it("ignore hiding and renumbering, and do nothing while off", () => {

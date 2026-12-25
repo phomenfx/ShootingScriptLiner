@@ -166,10 +166,14 @@ function freezeScenes(project: Project): Project {
 
 /** Puts a new scene in number order. Scenes already there keep the numbers they show. */
 export function insertScene(project: Project, scene: Scene, text: string): Project {
+  const after = sceneNumbers(project).findIndex((n) => compareScene(n, cleanNumber(text)) > 0);
+  return insertSceneAt(project, scene, text, after < 0 ? project.scenes.length : after);
+}
+
+/** Puts a new scene at a place in the list. Scenes already there keep the numbers they show. */
+export function insertSceneAt(project: Project, scene: Scene, text: string, at: number): Project {
   const number = cleanNumber(text);
   const before = sceneNumbers(project);
-  const after = before.findIndex((n) => compareScene(n, number) > 0);
-  const at = after < 0 ? before.length : after;
   const place = (base: Project): Project => {
     const scenes = [...base.scenes];
     scenes.splice(at, 0, { ...scene, number });
@@ -178,6 +182,16 @@ export function insertScene(project: Project, scene: Scene, text: string): Proje
   const next = place(project);
   const kept = sceneNumbers(next).filter((_, i) => i !== at);
   return kept.every((n, i) => n === before[i]) ? next : place(freezeScenes(project));
+}
+
+/** A free number for a scene put in at a place in the list: 6A after 6, 6B after 6A, A1 before 1. */
+export function numberBetween(project: Project, at: number): string {
+  const numbers = sceneNumbers(project).map(cleanNumber);
+  const [, whole, letters] = /^(\d+)([A-Z]*)$/.exec(numbers[at - 1] ?? "") ?? [];
+  for (let n = letters ? suffixValue(letters, "letter")! + 1 : 0; ; n += 1) {
+    const number = whole ? `${whole}${indexToLetters(n)}` : `${indexToLetters(n)}${numbers[at] ?? 1}`;
+    if (!numbers.includes(number)) return number;
+  }
 }
 
 /**

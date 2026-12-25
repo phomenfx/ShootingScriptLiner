@@ -2,7 +2,7 @@
 import {
   useProjectStore,
 } from "../stores/projectStore";
-import { useSessionStore } from "../stores/sessionStore";
+import { type ConfirmOption, useSessionStore } from "../stores/sessionStore";
 
 export const project = () => useProjectStore.getState().project;
 
@@ -58,7 +58,11 @@ export function choose(message: string, yesLabel: string, otherLabel: string): P
 }
 
 /** Like confirm, with a checkbox under the message. Resolves null when declined. */
-export function confirmWithOption(message: string, confirmLabel: string, option: { label: string; checked: boolean }): Promise<boolean | null> {
+export const confirmWithOption = async (message: string, confirmLabel: string, option: ConfirmOption): Promise<boolean | null> =>
+  (await confirmWithOptions(message, confirmLabel, [option]))?.[0] ?? null;
+
+/** The same with any number of checkboxes. */
+export function confirmWithOptions(message: string, confirmLabel: string, options: ConfirmOption[]): Promise<boolean[] | null> {
   return new Promise((resolve) => {
     const unsubscribe = useSessionStore.subscribe((s) => {
       if (s.confirm === null) {
@@ -69,7 +73,7 @@ export function confirmWithOption(message: string, confirmLabel: string, option:
     session().setConfirm({
       message,
       confirmLabel,
-      option,
+      options,
       onYes: (checked) => {
         unsubscribe();
         resolve(checked);

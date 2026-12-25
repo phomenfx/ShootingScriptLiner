@@ -6,12 +6,13 @@
  * place on its page and is listed to check.
  */
 import { newId } from "../lib/ids";
-import type { TextMatch } from "./textMatch";
+import type { Draft, TextMatch } from "./textMatch";
 import type { LineMark, Mark, Point, Project, SegmentStyle } from "./types";
 
 /** A mark to look at after an update, and why. */
 export type MarkToCheck = { id: string; reason: string };
-export type Followed = { marks: Mark[]; check: MarkToCheck[]; moved: number };
+/** `revised`: the shots whose own text was changed, cut or added to, rather than only moved. */
+export type Followed = { marks: Mark[]; check: MarkToCheck[]; moved: number; revised: string[] };
 
 type PageSize = { heightPt: number };
 /** A line of text with its place in points. */
@@ -40,6 +41,16 @@ const STILL_PT = 0.75;
 /** At least this much of a line's text has to be found. */
 const MOST = 0.4;
 
+/** What a page break puts in: (MORE), a name with (CONT'D), CONTINUED. */
+const PAGE_BREAK = /\(CONT['’]?D\.?\)\W*$|^\W*\(?(\d+[A-Z]?\W+)?(MORE|CONTINUED)\b[\W\d]*$/i;
+/** The words of some lines of a draft, however they wrap and wherever the pages end. */
+const wordsOf = (draft: Draft, rows: number[]): string =>
+  rows
+    .map((i) => draft.rows[i]!)
+    .filter((row) => !PAGE_BREAK.test(draft.pages[row.page]!.lines[row.line]!.text))
+    .flatMap((row) => draft.words.slice(row.from, row.to).map((word) => word.key))
+    .join("");
+
 const before = (a: { page: number; y: number }, b: { page: number; y: number }) => a.page - b.page || a.y - b.y;
 
 export function followText(project: Project, match: TextMatch, oldPages: PageSize[], newPages: PageSize[], pageMap: number[]): Followed {
@@ -55,6 +66,14 @@ export function followText(project: Project, match: TextMatch, oldPages: PageSiz
   const hasText = new Set(was.map((place) => place.page));
   const check: MarkToCheck[] = [];
   let moved = 0;
+  const revised = new Set<string>();
+
+  /** Whether lines of the old draft now read differently, or have others in between. */
+  const readsNew = (rows: number[]): boolean => {
+    const [first, last] = [match.rows[rows[0]!], match.rows[rows[rows.length - 1]!]];
+    if (!first || !last || last.to < first.from) return true;
+    return wordsOf(match.old, rows) !== wordsOf(match.now, Array.from({ length: last.to - first.from + 1 }, (_, i) => first.from + i));
+  };
 
   /** Room above and below a line of text, up to the next text or the edge of the page. */
   const room = (places: Place[], i: number, height: number) => {
@@ -126,6 +145,7 @@ export function followText(project: Project, match: TextMatch, oldPages: PageSiz
       return before({ ...top, y: top.y - SLACK_PT }, middle) <= 0 && before(middle, { ...bottom, y: bottom.y + SLACK_PT }) <= 0 ? [i] : [];
     });
     if (beside.length === 0) return { stays: hasText.has(first.page) ? REASON.noText : REASON.scan };
+    if (first.shotId && !revised.has(first.shotId) && readsNew(beside)) revised.add(first.shotId);
     const found = beside.filter((i) => match.rows[i]?.sure);
     if (found.length === 0) return { stays: REASON.notFound };
     if (found.length < beside.length * MOST) return { stays: REASON.rewritten };
@@ -257,5 +277,5 @@ export function followText(project: Project, match: TextMatch, oldPages: PageSiz
     if (next.length !== 1 || next[0] !== mark) moved += 1;
     return next;
   });
-  return { marks, check, moved };
+  return { marks, check, moved, revised: [...revised] };
 }

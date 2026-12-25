@@ -4,7 +4,7 @@
  * scene number ("2." or "2"), and may end with the number again.
  */
 import { createScene } from "./defaults";
-import { sceneNumber as sceneNumberOf, sceneNumbers as sceneNumbersOf } from "./numbering";
+import { insertSceneAt, numberBetween, sceneNumber as sceneNumberOf, sceneNumbers as sceneNumbersOf } from "./numbering";
 import type { Project, Scene, SceneHeading } from "./types";
 
 export type FoundHeading = {
@@ -70,7 +70,7 @@ export function findHeadings(pages: string[][]): FoundHeading[] {
   return found;
 }
 
-const headingKey = (h: SceneHeading) => [h.indicator, h.location, h.time].map((s) => s.trim().toUpperCase().replace(/\s+/g, " ")).join("|");
+export const headingKey = (h: SceneHeading) => [h.indicator, h.location, h.time].map((s) => s.trim().toUpperCase().replace(/\s+/g, " ")).join("|");
 
 /**
  * The script page a scene starts on: the heading with the same text (the nth
@@ -101,6 +101,8 @@ export type ScenePlan = {
   project: Project;
   /** Scenes given a heading. */
   filled: number;
+  /** Of those, scenes that weren't in the list yet. */
+  added: number;
   /** Blank scenes made to keep the numbering (a "2." with no scene 1). */
   blanks: number;
   /** Headings left alone because that scene already has one. */
@@ -109,6 +111,48 @@ export type ScenePlan = {
   used: FoundHeading[];
 };
 
+/** Headings of one draft matched with the scenes in the list: the scene's place, or undefined for one that isn't there. */
+export function scenesOfHeadings(project: Project, heads: Pick<FoundHeading, "label" | "heading">[]): (number | undefined)[] {
+  const byNumber = new Map(sceneNumbersOf(project).map((n, i) => [n.toUpperCase(), i]));
+  const out = heads.map((head) => (head.label ? byNumber.get(head.label) : undefined));
+  // Headings without a number go by their words and their order, so one put in between shifts none of the others.
+  const free = heads.flatMap((head, i) => (head.label ? [] : [i]));
+  const taken = new Set(out);
+  const open = project.scenes.flatMap((_, i) => (taken.has(i) ? [] : [i]));
+  const score = free.map((h) => open.map((s) => likeness(project.scenes[s]!, heads[h]!.heading)));
+  const best = Array.from({ length: free.length + 1 }, () => new Array<number>(open.length + 1).fill(0));
+  for (let h = free.length - 1; h >= 0; h -= 1) {
+    for (let s = open.length - 1; s >= 0; s -= 1) best[h]![s] = Math.max(score[h]![s]! + best[h + 1]![s + 1]!, best[h + 1]![s]!, best[h]![s + 1]!);
+  }
+  for (let h = 0, s = 0; h < free.length && s < open.length; ) {
+    if (best[h]![s] === score[h]![s]! + best[h + 1]![s + 1]!) out[free[h++]!] = open[s++];
+    else if (best[h]![s] === best[h]![s + 1]) s += 1;
+    else h += 1;
+  }
+  return out;
+}
+
+/** How well a scene goes with a heading in the same place: the same words best, then a blank scene, then one with its own heading. */
+function likeness(scene: Scene, heading: SceneHeading): number {
+  if (headingKey(scene.heading) === headingKey(heading)) return 3;
+  if (isBlank(scene)) return 1;
+  const words = (h: SceneHeading) => new Set(`${h.location} ${h.time}`.toUpperCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+  const [a, b] = [words(scene.heading), words(heading)];
+  return 0.2 + (1.6 * [...a].filter((word) => b.has(word)).length) / Math.max(1, a.size + b.size);
+}
+
+/**
+ * Puts a scene from the script in the list. With no number of its own it counts
+ * on, unless that would change the numbers of scenes that already have shots.
+ */
+export function addScriptScene(project: Project, head: Pick<FoundHeading, "label" | "heading">, at: number): Project {
+  const scene = createScene({ ...head.heading });
+  const taken = head.label !== undefined && sceneNumbersOf(project).some((n) => n.toUpperCase() === head.label);
+  if (head.label && !taken) return insertSceneAt(project, scene, head.label, at);
+  if (head.label || project.scenes.slice(at).some((one) => one.shots.length > 0 || one.setups?.length)) return insertSceneAt(project, scene, numberBetween(project, at), at);
+  return { ...project, scenes: [...project.scenes.slice(0, at), scene, ...project.scenes.slice(at)] };
+}
+
 export function usableHeadings(found: FoundHeading[]): FoundHeading[] {
   const numbered = found.filter((h) => h.number !== undefined);
   return numbered.length > 0 && numbered.length * 2 >= found.length ? numbered : found;
@@ -116,13 +160,14 @@ export function usableHeadings(found: FoundHeading[]): FoundHeading[] {
 
 /**
  * Puts found headings into the scene list. Numbered headings go to that scene
- * number, making blank scenes for any gap; unnumbered ones follow in order.
- * A scene that already has a heading keeps it. With `useScriptNumbers`, each
- * numbered heading becomes the scene with that number as printed (12, 12A),
- * typed onto the scene, with no blank scenes for gaps.
+ * number, making blank scenes for any gap; unnumbered ones follow in order,
+ * with new ones put in after the scene before them. A scene that already has a
+ * heading keeps it. With `useScriptNumbers`, each numbered heading becomes the
+ * scene with that number as printed (12, 12A), typed onto the scene, with no
+ * blank scenes for gaps.
  */
 export function planScenes(project: Project, found: FoundHeading[], useScriptNumbers = false): ScenePlan {
-  if (useScriptNumbers) return planByScriptNumbers(project, found);
+  if (useScriptNumbers || !usableHeadings(found).some((hit) => hit.number !== undefined)) return planInOrder(project, usableHeadings(found));
   const scenes = [...project.scenes];
   let filled = 0;
   let blanks = 0;
@@ -143,29 +188,28 @@ export function planScenes(project: Project, found: FoundHeading[], useScriptNum
     } else kept += 1;
     next = index + 1;
   }
-  return { project: { ...project, scenes }, filled, blanks, kept, used };
+  return { project: { ...project, scenes }, filled, added: scenes.length - project.scenes.length - blanks, blanks, kept, used };
 }
 
-function planByScriptNumbers(project: Project, found: FoundHeading[]): ScenePlan {
-  const scenes = [...project.scenes];
-  const byNumber = new Map(sceneNumbersOf(project).map((n, i) => [n.toUpperCase(), i]));
-  let filled = 0;
-  let kept = 0;
-  let next = 0;
-  const used = usableHeadings(found);
-  for (const hit of used) {
-    let index = hit.label ? byNumber.get(hit.label) : next < scenes.length ? next : undefined;
-    if (index === undefined) {
-      scenes.push({ ...createScene(), ...(hit.label ? { number: hit.label } : {}) });
-      index = scenes.length - 1;
-      if (hit.label) byNumber.set(hit.label, index);
-    }
-    const scene = scenes[index]!;
-    if (isBlank(scene)) {
-      scenes[index] = { ...scene, heading: { ...hit.heading } };
+/** Each heading to its own scene; those that have none go in where the script has them. */
+function planInOrder(project: Project, used: FoundHeading[]): ScenePlan {
+  const places = scenesOfHeadings(project, used).map((i) => (i === undefined ? undefined : project.scenes[i]!.id));
+  let next = project;
+  let [filled, added, kept, at] = [0, 0, 0, 0];
+  used.forEach((hit, i) => {
+    const id = places[i];
+    if (id === undefined) {
+      next = addScriptScene(next, hit, at);
+      added += 1;
       filled += 1;
-    } else kept += 1;
-    next = index + 1;
-  }
-  return { project: { ...project, scenes }, filled, blanks: 0, kept, used };
+    } else {
+      at = next.scenes.findIndex((scene) => scene.id === id);
+      if (isBlank(next.scenes[at]!)) {
+        next = { ...next, scenes: next.scenes.map((scene) => (scene.id === id ? { ...scene, heading: { ...hit.heading } } : scene)) };
+        filled += 1;
+      } else kept += 1;
+    }
+    at += 1;
+  });
+  return { project: next, filled, added, blanks: 0, kept, used };
 }

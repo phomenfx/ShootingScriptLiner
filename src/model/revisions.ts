@@ -36,7 +36,6 @@ const content = (value: object) => JSON.stringify(Object.entries(value).filter((
 export function stampRevisions(prev: Project, next: Project): Project {
   const tracking = next.settings.revisions;
   if (!tracking?.enabled || prev === next) return next;
-  const current = tracking.current;
 
   const touched = new Set<string>();
   // Marks added, changed or removed: their shots count as changed.
@@ -63,13 +62,19 @@ export function stampRevisions(prev: Project, next: Project): Project {
       }
     }
   }
-  let stamped = false;
-  const scenes = next.scenes.map((scene) => {
-    if (!scene.shots.some((s) => touched.has(s.id) && s.revision !== current)) return scene;
-    stamped = true;
-    return { ...scene, shots: scene.shots.map((s) => (touched.has(s.id) && s.revision !== current ? { ...s, revision: current } : s)) };
-  });
-  return stamped ? { ...next, scenes } : next;
+  return tagShots(next, touched);
+}
+
+/** Tags these shots with the current revision, while tracking is on. */
+export function tagShots(project: Project, shotIds: ReadonlySet<string>): Project {
+  const tracking = project.settings.revisions;
+  if (!tracking?.enabled) return project;
+  const wants = (s: Shot) => shotIds.has(s.id) && s.revision !== tracking.current;
+  if (!project.scenes.some((scene) => scene.shots.some(wants))) return project;
+  return {
+    ...project,
+    scenes: project.scenes.map((scene) => (scene.shots.some(wants) ? { ...scene, shots: scene.shots.map((s) => (wants(s) ? { ...s, revision: tracking.current } : s)) } : scene)),
+  };
 }
 
 /** Removes every revision tag. */

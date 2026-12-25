@@ -48,4 +48,10 @@ describe("comparing an updated script", () => {
       ["More", "Blue draft", "u", "v"],
     ]);
   });
+
+  it("keeps a character's name that lands at the top of several pages", () => {
+    const body = ["ANNA", "Lorem ipsum.", "BEN", "Dolor sit.", "ANNA", "Amet."];
+    const last = ["Elit.", "Magna.", "Tempor."];
+    expect(withoutHeaders(last.map((line, i) => ["Blue draft", ...body, line, `${i + 1}.`]))).toEqual(last.map((line) => [...body, line]));
+  });
 });

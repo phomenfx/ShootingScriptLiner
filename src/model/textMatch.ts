@@ -9,14 +9,15 @@
  */
 import type { PageText } from "./findText";
 import { isPageHeader } from "./scriptCompare";
-import { parseSceneHeading } from "./sceneDetect";
+import { parseSceneHeading, type FoundHeading } from "./sceneDetect";
 
 /** A line of text in a draft: its page (from 0) and its place on it. */
 export type TextPlace = { page: number; line: number };
 
 type Word = { key: string; row: number };
 type Row = TextPlace & { from: number; to: number };
-type Scene = { heading: string; from: number; to: number };
+export type DraftScene = { heading: string; from: number; to: number; found?: FoundHeading };
+type Scene = DraftScene;
 /** A draft as one run of words, with the text line of each. `rows` leaves out page numbers and running headers. */
 export type Draft = { pages: PageText[]; rows: Row[]; words: Word[]; scenes: Scene[]; rowAt: Map<string, number> };
 
@@ -47,7 +48,7 @@ export function readDraft(pages: PageText[]): Draft {
       const found = parseSceneHeading(line.text);
       if (found) {
         scenes[scenes.length - 1]!.to = words.length;
-        scenes.push({ heading: keyOf(`${found.heading.indicator}${found.heading.location}${found.heading.time}`), from: words.length, to: 0 });
+        scenes.push({ heading: keyOf(`${found.heading.indicator}${found.heading.location}${found.heading.time}`), from: words.length, to: 0, found: { ...found, page: p + 1 } });
       }
       const from = words.length;
       for (const key of keys) words.push({ key, row: rows.length });
@@ -274,6 +275,8 @@ export type TextMatch = {
   now: Draft;
   /** For each row of the old draft. Undefined: its text is gone. */
   rows: (LineMatch | undefined)[];
+  /** The same scene in the old draft and in the new one. */
+  scenes: [DraftScene, DraftScene][];
 };
 
 /** This much of a line has to be there still. */
@@ -284,7 +287,8 @@ const SHORT = 2;
 
 export function matchText(old: Draft, now: Draft): TextMatch {
   const out: Pairs = new Int32Array(old.words.length).fill(-1);
-  for (const [x, y] of pairScenes(old, now)) pairStretch(old.words, x.from, x.to, now.words, y.from, y.to, out);
+  const scenes = pairScenes(old, now);
+  for (const [x, y] of scenes) pairStretch(old.words, x.from, x.to, now.words, y.from, y.to, out);
   findMoved(old.words, now.words, out);
 
   const rows = old.rows.map((row): LineMatch | undefined => {
@@ -310,5 +314,5 @@ export function matchText(old: Draft, now: Draft): TextMatch {
     });
     return nextTo ? match : { ...match, sure: false };
   });
-  return { old, now, rows: settled };
+  return { old, now, rows: settled, scenes };
 }

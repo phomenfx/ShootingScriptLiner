@@ -5,7 +5,7 @@
  * Undo steps are grouped: changes that follow each other quickly (a drag,
  * typing in a field) make one step. `breakUndoGroup` ends a group early.
  */
-import { stampRevisions } from "../model/revisions";
+import { stampRevisions, tagShots } from "../model/revisions";
 import { create } from "zustand";
 import { temporal } from "zundo";
 import { createProject } from "../model/defaults";
@@ -22,7 +22,8 @@ type ProjectState = {
   project: Project;
   /** The project as last saved or opened. The project is unsaved when it differs. */
   savedProject: Project;
-  apply: (edit: Edit) => void;
+  /** With `revised`, those shots count as changed for the revision, not the ones the edit touches. */
+  apply: (edit: Edit, revised?: string[]) => void;
 };
 
 let groupTimer: ReturnType<typeof setTimeout> | undefined;
@@ -61,10 +62,11 @@ export const useProjectStore = create<ProjectState>()(
       return {
         project,
         savedProject: project,
-        apply: (edit) =>
+        apply: (edit, revised) =>
           set((state) => {
             // While revisions are tracked, changed shots get the current revision's tag.
-            const next = stampRevisions(state.project, edit(state.project));
+            const edited = edit(state.project);
+            const next = revised ? tagShots(edited, new Set(revised)) : stampRevisions(state.project, edited);
             return next === state.project ? state : { project: next };
           }),
       };

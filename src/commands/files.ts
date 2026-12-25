@@ -2,6 +2,7 @@
 import { restoreView, withCurrentView } from "../lib/projectView";
 import type { PageText } from "../model/findText";
 import { followText } from "../model/followText";
+import { addNewScenes } from "../model/scriptScenes";
 import { compareScripts } from "../model/scriptCompare";
 import { matchText, readDraft } from "../model/textMatch";
 import { placeUnplacedV1Marks } from "../io/migrateV1";
@@ -29,7 +30,7 @@ import { freshProject,
 import { startChecking } from "./checking";
 import { scriptFileForExport } from "./exporting";
 import { scriptLayout } from "./find";
-import { choose, confirm, confirmWithOption, errorText, notify, pickFile, project, session } from "./shared";
+import { choose, confirm, confirmWithOption, confirmWithOptions, errorText, notify, pickFile, project, session } from "./shared";
 
 /** Key of a project's script in the browser's PDF cache. */
 export function cacheKey(name: string, scriptFileName: string | undefined): string {
@@ -185,9 +186,13 @@ export async function detectScenes(): Promise<void> {
       .map((h) => `${h.label !== undefined ? `${h.label}. ` : ""}${h.heading.indicator} ${h.heading.location}${h.heading.time ? ` - ${h.heading.time}` : ""}`)
       .join("; ");
     const parts = [`Found ${used.length} scene ${used.length === 1 ? "heading" : "headings"} (${sample}${used.length > 3 ? "; …" : ""}).`];
-    parts.push(`This fills ${plan.filled} ${plan.filled === 1 ? "scene" : "scenes"}`);
-    if (plan.blanks) parts[1] += ` and adds ${plan.blanks} blank ${plan.blanks === 1 ? "scene" : "scenes"} so the numbers line up`;
-    parts[1] += ".";
+    const filled = plan.filled - plan.added;
+    const does = [
+      plan.added && `adds ${some(plan.added, "scene")}`,
+      filled && `fills in ${some(filled, "scene")}`,
+      plan.blanks && `makes ${some(plan.blanks, "blank scene")} so the numbers line up`,
+    ].filter(Boolean);
+    parts.push(`This ${does.join(does.length > 2 ? ", " : " and ")}.`);
     if (plan.kept) parts.push(`${plan.kept} ${plan.kept === 1 ? "scene keeps its" : "scenes keep their"} own heading.`);
     let useNumbers = false;
     if (numbered) {
@@ -319,7 +324,7 @@ export async function importPdf(file: File): Promise<void> {
     const current = project();
     // A script is already in use: compare the text, so marks can follow it.
     const oldFile = current.script ? await scriptFileForExport() : null;
-    if (oldFile && current.marks.length > 0) {
+    if (oldFile && (current.marks.length > 0 || current.scenes.length > 0)) {
       await updateScript(oldFile, file, script);
       return;
     }
@@ -344,8 +349,8 @@ const some = (count: number, one: string, many = `${one}s`) => `${count} ${count
 
 /**
  * Swaps in an updated script: says which pages changed, were added or were
- * removed, and (when chosen) moves each mark to where its text is now. Marks
- * that need a look go on the check list.
+ * removed, and (when chosen) moves each mark to where its text is now and adds
+ * the scenes that are new. Marks that need a look go on the check list.
  */
 async function updateScript(oldFile: File, newFile: File, script: ScriptInfo): Promise<void> {
   const [oldLayout, newLayout] = await Promise.all([scriptLayout(oldFile), scriptLayout(newFile)]);
@@ -364,6 +369,7 @@ async function updateScript(oldFile: File, newFile: File, script: ScriptInfo): P
   const oldPages = project().script!.pages;
   const follow = (p: Project) => followText(p, match, oldPages, script.pages, c.pageMap);
   const ahead = follow(project());
+  const { added } = addNewScenes(project(), match);
 
   const list = (pages: number[]) => (pages.length > 8 ? `${pages.slice(0, 8).join(", ")}…` : pages.join(", "));
   const parts = [`Compared with the script in use (${oldLayout.length} → ${newLayout.length} pages).`];
@@ -375,28 +381,36 @@ async function updateScript(oldFile: File, newFile: File, script: ScriptInfo): P
     if (c.removed.length) parts.push(`Gone: old ${c.removed.length === 1 ? "page" : "pages"} ${list(c.removed)}.`);
   }
   if (ahead.moved) parts.push(`The text beside ${some(ahead.moved, "line or other mark", "lines and other marks")} is somewhere else now.`);
-  const move = ahead.moved
-    ? await confirmWithOption(parts.join(" "), "Use updated script", { label: "Move marks to follow their text", checked: true })
-    : (await confirm(parts.join(" "), "Use updated script"))
-      ? false
-      : null;
-  if (move === null) return;
+  if (added.length) parts.push(`New ${added.length === 1 ? "scene" : "scenes"}: ${added.slice(0, 5).join("; ")}${added.length > 5 ? "; …" : ""}.`);
+  const options = [
+    ...(ahead.moved ? [{ label: "Move marks to follow their text", checked: true }] : []),
+    ...(added.length ? [{ label: `Add the new ${added.length === 1 ? "scene" : "scenes"} to the scene list`, checked: true }] : []),
+  ];
+  const answer = await confirmWithOptions(parts.join(" "), "Use updated script", options);
+  if (!answer) return;
+  const move = ahead.moved > 0 && answer[0]!;
+  const add = added.length > 0 && answer[answer.length - 1]!;
   await adoptScript(newFile, script);
+
   let check = ahead.check;
-  if (move) {
-    breakUndoGroup();
-    useProjectStore.getState().apply((p) => {
+  breakUndoGroup();
+  useProjectStore.getState().apply((p) => {
+    let next = p;
+    if (move) {
       const followed = follow(p);
       check = followed.check;
-      return { ...p, marks: followed.marks };
-    });
-    breakUndoGroup();
-  }
+      next = { ...next, marks: followed.marks };
+    }
+    return add ? addNewScenes(next, match).project : next;
+  }, ahead.revised);
+  breakUndoGroup();
+
+  const did = [move && `moved ${some(ahead.moved, "mark")} to where the text is now`, add && `added ${some(added.length, "scene")}`].filter(Boolean).join(" and ");
+  if (did) session().flashNotice(`${did[0]!.toUpperCase()}${did.slice(1)}. Undo reverses it.`);
   if (!move && ahead.moved) {
     if (c.changed.length) notify(`Your marks stayed where they were. Check them on changed ${c.changed.length === 1 ? "page" : "pages"} ${list(c.changed)}.`);
     return;
   }
-  if (move) session().flashNotice(`Moved ${some(ahead.moved, "mark")} to where the text is now. Undo puts ${ahead.moved === 1 ? "it" : "them"} back.`);
   if (check.length) startChecking(check);
 }
 
