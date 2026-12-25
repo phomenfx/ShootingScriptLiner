@@ -47,7 +47,10 @@ import { labelDragPatch } from "../../gestures/labelDrag";
 import { useShapeGestures } from "./useShapeGestures";
 import * as edits from "../../model/edits";
 import type { GuideLine, Mark } from "../../model/types";
-import { openContextMenu, type ContextMenuItem } from "../ContextMenu";
+import { openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
+import { inkLine } from "../../lib/ink";
+import { isFrameSheet } from "../../model/sheets";
+import { boardLinks, cropMenu } from "../boardMenus";
 import { hiddenItems } from "../../model/rooms";
 import { planActions } from "../planMenu";
 import { clonedLinePoints, closestOnLine, dragLinePoints, drawPreviewEnd, finishDrawEnd, type LineHandle } from "../../gestures/lineDrag";
@@ -123,6 +126,8 @@ function pickImageFile(): Promise<File | null> {
   });
 }
 
+/** A box smaller than this on a storyboard page was a click. */
+const MIN_CROP_PT = 12;
 const NO_IDS: string[] = [];
 const NOTHING: ReadonlySet<string> = new Set();
 
@@ -137,7 +142,9 @@ const planItems = (marks: Mark[]): ContextMenuItem[] => {
 export function AnnotationLayer({ pageNum, width, height }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const drawn = useDrawing();
-  const onScript = useSheetRef() === null;
+  const ref = useSheetRef();
+  const onScript = ref === null;
+  const onFrame = isFrameSheet(ref);
   // While the eraser is down, what it crossed is out of sight; letting go removes it as one step.
   const eraseFrom = useRef<NormalizedPoint | null>(null);
   const [erased, setErased] = useState<ReadonlySet<string>>(NOTHING);
@@ -149,7 +156,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
   // One mark: its handles, action bar and form. Several: they highlight and move together.
   const selectedId = selectedIds.length === 1 ? selectedIds[0] : undefined;
   const cursorClass =
-    activeTool === "line" || activeTool === "shape" || activeTool === "pen" || activeTool === "polygon" || activeTool === "image" || activeTool === "eraser" || activeTool === "plan"
+    activeTool === "line" || activeTool === "shape" || activeTool === "pen" || activeTool === "polygon" || activeTool === "image" || activeTool === "eraser" || activeTool === "plan" || activeTool === "arrow" || activeTool === "push" || activeTool === "pull" || activeTool === "crop"
       ? "tool-draw"
       : activeTool === "text"
         ? "tool-text"
@@ -157,9 +164,10 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
   const scriptHeightPt = useSessionStore((s) => s.scriptPageHeightPt);
   // A sheet knows its own size; on the script it is the active page's.
   const pageHeightPt = onScript ? scriptHeightPt : (v2Project.script?.pages[0]?.heightPt ?? 612);
+  // Arrows on a storyboard frame point anywhere; Shift still straightens them.
   const snapDegrees = activeSnapDegrees(
     v2Project.settings.drawing.angleSnapDegrees,
-    useSessionStore((s) => s.snapEnabled)
+    useSessionStore((s) => s.snapEnabled) && !onFrame
   );
   const lineHitTolerancePx = usePrefsStore((s) => s.lineHitTolerancePx);
   const showActionBar = usePrefsStore((s) => s.showActionBar);
@@ -322,7 +330,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       capture(e);
       return;
     }
-    if (activeTool === "shape") {
+    if (activeTool === "shape" || activeTool === "push" || activeTool === "pull") {
       shapeGestures.startDraw(pu, e);
       return;
     }
@@ -347,6 +355,12 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       return;
     }
 
+    if (activeTool === "crop") {
+      const startPx = eventPx(e);
+      marqueeRef.current = { start: startPx, end: startPx, add: false };
+      capture(e);
+      return;
+    }
     if (activeTool === "text") {
       addText({
         id: newId(),
@@ -355,7 +369,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
         x: p.x,
         y: p.y,
         text: "Note",
-        color: v2Project.settings.markDefaults.text.color,
+        color: onFrame ? useSessionStore.getState().ink.color : v2Project.settings.markDefaults.text.color,
         fontSize: project.defaultLine.fontSizePt,
         fontFamily: project.defaultLine.fontFamily,
         labelBold: project.defaultLine.labelBold,
@@ -363,7 +377,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       return;
     }
 
-    const isDrawTool = activeTool === "line";
+    const isDrawTool = activeTool === "line" || activeTool === "arrow";
 
     if (activeTool === "select") {
       // The selected shape's handles come first; other shapes sit under lines and notes.
@@ -783,7 +797,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       { label: "Duplicate", shortcut: keysFor("duplicate"), onSelect: commands.duplicateSelection },
       { label: mark?.locked ? "Unlock position" : "Lock in place", shortcut: keysFor("lock"), onSelect: commands.toggleLockSelection },
       ...arrangeItems(1),
-      ...(mark && mark.kind !== "image" && !(mark.kind === "shape" && mark.plan) ? [{ label: "Set as default", onSelect: commands.setSelectionAsDefault }] : []),
+      ...(mark && mark.kind !== "image" && !(mark.kind === "shape" && mark.plan) && (!onFrame || mark.kind === "text") ? [{ label: "Set as default", onSelect: commands.setSelectionAsDefault }] : []),
       ...(isLine
         ? [
             "separator" as const,
@@ -799,6 +813,8 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
             { label: `Hide shot ${linkedShot.label}`, shortcut: keysFor("hideShot"), onSelect: commands.hideSelectedShot },
             { label: `Hide scene ${linkedShot.sceneNumber}`, shortcut: keysFor("hideScene"), onSelect: commands.hideSelectedScene },
             { label: `Go to start of scene ${linkedShot.sceneNumber}`, onSelect: () => void commands.jumpToScene(found!.scene.id) },
+            "separator" as const,
+            ...boardLinks(v2Project, linkedShot.id),
           ]
         : []),
       "separator",
@@ -886,6 +902,16 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       marqueeRef.current = null;
       setMarquee(null);
       const tiny = Math.abs(m.end.x - m.start.x) < 3 && Math.abs(m.end.y - m.start.y) < 3;
+      if (activeTool === "crop") {
+        const box = {
+          x: Math.min(m.start.x, m.end.x) * ptPerPx,
+          y: Math.min(m.start.y, m.end.y) * ptPerPx,
+          widthPt: Math.abs(m.end.x - m.start.x) * ptPerPx,
+          heightPt: Math.abs(m.end.y - m.start.y) * ptPerPx,
+        };
+        if (box.widthPt >= MIN_CROP_PT && box.heightPt >= MIN_CROP_PT) openMenuAt(e.clientX, e.clientY, cropMenu(v2Project, box));
+        return;
+      }
       if (tiny) {
         if (!m.add) useSessionStore.getState().clearSelection();
         return;
@@ -906,7 +932,16 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       const pu = drawEnd.current ?? getPointUnclamped(e);
       const end = finishDrawEnd(current.start, pu, snapDegrees, e.shiftKey);
 
-      if (onScript && (e.ctrlKey || e.metaKey)) {
+      if (onFrame) {
+        const at = (n: NormalizedPoint) => ({ x: n.x * width * ptPerPx, y: n.y * height * ptPerPx });
+        const line = inkLine(drawing(), [at(current.start), at(end)], useSessionStore.getState().ink, activeTool === "arrow");
+        if (distance(normalizedToPx(current.start, width, height), normalizedToPx(end, width, height)) >= 3) {
+          breakUndoGroup();
+          applyDrawing(edits.addMarks([line]));
+          breakUndoGroup();
+          useSessionStore.getState().select("mark", line.id);
+        }
+      } else if (onScript && (e.ctrlKey || e.metaKey)) {
         // Ctrl+drag: a new shot for this line, in one undo step.
         const shotId = commands.newShotForLine();
         const line = createLineFromShot(pageNum, [current.start, end], toLegacyProject(drawing()), shotId);
@@ -974,6 +1009,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
 
   return (
     <>
+    {shapeGestures.pictureLayer}
     {shapeGestures.highlightLayer}
     <svg
       ref={svgRef}

@@ -5,14 +5,15 @@
 import { createContext, useContext, useRef } from "react";
 import type { Edit } from "../model/edits";
 import { findSetup } from "../model/setups";
-import { boardSheet, onSheet, setupSheet, sheetView, type SheetRef } from "../model/sheets";
+import { findFrame } from "../model/frames";
+import { boardSheet, frameSheet, onSheet, setupSheet, sheetView, type SheetRef } from "../model/sheets";
 import { fieldOn } from "../model/shotFields";
 import type { Project } from "../model/types";
 import { applyIntoLastStep, useProjectStore } from "./projectStore";
 import { usePrefsStore } from "./prefsStore";
 import { useSessionStore, type StageTab } from "./sessionStore";
 
-type Where = { tab: StageTab; planId: string | null; boardId: string | null };
+type Where = { tab: StageTab; planId: string | null; boardId: string | null; boardView: "frames" | "pages"; frameId: string | null };
 
 /** The tab in front. Setups turned off in Settings have no tab. */
 export const shownTab = (project: Project, tab: StageTab): StageTab => (tab === "setups" && !fieldOn(project, "setup") ? "script" : tab);
@@ -25,10 +26,18 @@ export const openSetupId = (project: Project, planId: string | null): string | u
 export const openBoardId = (project: Project, boardId: string | null): string | undefined =>
   (project.boards?.find((board) => board.id === boardId) ?? project.boards?.[0])?.id;
 
-function refFor(project: Project, { tab, planId, boardId }: Where): SheetRef {
+/** The frame being drawn on, if it is still there. */
+export const openFrameId = (project: Project, { boardView, frameId }: Pick<Where, "boardView" | "frameId">): string | undefined =>
+  boardView === "frames" ? findFrame(project, frameId)?.frame.id : undefined;
+
+function refFor(project: Project, { tab, planId, boardId, ...board }: Where): SheetRef {
   const shown = shownTab(project, tab);
   if (shown === "setups") return setupSheet(openSetupId(project, planId) ?? "");
-  if (shown === "storyboards") return boardSheet(openBoardId(project, boardId) ?? "");
+  if (shown === "storyboards") {
+    if (board.boardView === "pages") return boardSheet(openBoardId(project, boardId) ?? "");
+    // With all frames showing there is no page to draw on, and nothing is drawn.
+    return frameSheet(openFrameId(project, board) ?? "");
+  }
   return null;
 }
 
@@ -60,7 +69,9 @@ export function useSheetRef(): SheetRef {
   const tab = useSessionStore((s) => s.tab);
   const planId = useSessionStore((s) => s.planId);
   const boardId = useSessionStore((s) => s.boardId);
-  const front = useProjectStore((s) => refFor(s.project, { tab, planId, boardId }));
+  const boardView = useSessionStore((s) => s.boardView);
+  const frameId = useSessionStore((s) => s.frameId);
+  const front = useProjectStore((s) => refFor(s.project, { tab, planId, boardId, boardView, frameId }));
   return around === undefined ? front : around;
 }
 

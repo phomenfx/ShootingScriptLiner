@@ -272,6 +272,10 @@ export function setPlanScale(scale: PlanScale | undefined): void {
   );
 }
 
+/** Changes how long one foot or meter is on the page. Goes on one undo step while a slider moves or a number is typed. */
+export const setScaleLength = (pt: number): void =>
+  useProjectStore.getState().apply(updateSheet(currentSheet(), (sheet) => (sheet.scale && sheet.scale.pt !== pt ? { ...sheet, scale: { ...sheet.scale, pt } } : sheet)));
+
 /**
  * Before something is put on a blank plan: gives it the scale the project's
  * other plans have. When there are none yet, asks for one first.

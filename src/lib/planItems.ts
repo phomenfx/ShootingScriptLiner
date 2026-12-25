@@ -7,6 +7,7 @@
 import type { Mark, PlanInfo, PlanScale, ShapeMark, Sheet } from "../model/types";
 import type { Point } from "./geometry";
 import { newId } from "./ids";
+import { hasFront, lightLook } from "./planLights";
 import { sizeFactor } from "./planSizes";
 import { rotateAround, shapeCenter, toLocal } from "./shapeGeometry";
 
@@ -207,6 +208,8 @@ export type PlanHandle = { kind: "end"; index: 0 | 1 } | { kind: "cone"; side: -
 
 export const MAX_CONE_DEGREES = 170;
 export const coneOf = (shape: ShapeMark) => (shape.shape === "camera" || (shape.shape === "light" && !shape.plan?.beam) ? shape.plan?.cone : undefined);
+/** Whether turning a light shows. */
+export const lightTurns = (shape: ShapeMark): boolean => shape.shape === "light" && (!!coneOf(shape) || !shape.plan?.beam || hasFront(lightLook(shape.plan.light, false)));
 const DEFAULT_RADIUS_PT = 80;
 export const radiusOf = (shape: ShapeMark): number | undefined => (shape.shape === "light" && shape.plan?.beam === "circle" ? (shape.plan.radius ?? DEFAULT_RADIUS_PT) : undefined);
 const halfFar = ({ angle, length, base }: NonNullable<PlanInfo["cone"]>) => base / 2 + Math.tan((Math.min(angle, MAX_CONE_DEGREES) * Math.PI) / 360) * length;
@@ -225,7 +228,7 @@ export function planHandles(shape: ShapeMark, turnGapPt: number): { handle: Plan
     for (const side of [1, -1] as const) out.push({ handle: { kind: "base", side }, at: place(side * (cone.base / 2 + turnGapPt / 2), front) });
   }
   if (radius) out.push({ handle: { kind: "radius" }, at: place(0, radius) }); // below: the action bar opens to the right
-  if (shape.shape === "camera" || shape.shape === "north" || cone) out.push({ handle: { kind: "turn" }, at: place(0, front - turnGapPt) });
+  if (shape.shape === "camera" || shape.shape === "north" || cone || (shape.plan?.beam && lightTurns(shape))) out.push({ handle: { kind: "turn" }, at: place(0, front - turnGapPt) });
   return out;
 }
 
@@ -293,7 +296,7 @@ function arrow(a: Point, b: Point, color: string, from: number, to: number): Pla
   ];
 }
 
-/** A light bulb, 20 units tall, for a light that falls all around. It has no front, so it is always upright. */
+/** A light bulb, 20 units tall. It has no front, so it is always upright. */
 function bulb(c: Point, unit: number, color: string): PlanPart[] {
   const at = (x: number, y: number) => ({ x: c.x + x * unit, y: c.y + y * unit });
   // The glass, from its lower left over the top to its lower right, then down to the socket.
@@ -303,6 +306,44 @@ function bulb(c: Point, unit: number, color: string): PlanPart[] {
     { points: [at(-3, 3.5), at(3, 3.5)], stroke: color, widthPt: 1.5 },
     { points: [at(-1.8, 9.5), at(1.8, 9.5)], stroke: color, widthPt: 2.25 },
   ];
+}
+
+/** The sun: a disk with rays around it. */
+function sun(c: Point, r: number, color: string): PlanPart[] {
+  const rays = Array.from({ length: 8 }, (_, i) => (i / 8) * Math.PI * 2).map((a) => [0.7, 1].map((k) => ({ x: c.x + Math.cos(a) * r * k, y: c.y + Math.sin(a) * r * k })));
+  return [{ points: ring(c, r * 0.48), closed: true, fill: PAPER, stroke: color, widthPt: 2.25 }, ...rays.map((points) => ({ points, stroke: color, widthPt: 2 }))];
+}
+
+/**
+ * A light seen from above, with its front at the top: `at` places a point given
+ * in halves of its width and depth. Flat ones stand on a pole behind them.
+ */
+function lightParts(shape: ShapeMark, at: (x: number, y: number) => Point, color: string): PlanPart[] {
+  const c = shapeCenter(shape);
+  const half = shape.heightPt / 2;
+  const board = (...points: [number, number][]) => ({ points: points.map(([x, y]) => at(x, y)), closed: true, stroke: color });
+  const flat = (x: number, y1: number, y2: number) => board([-x, y1], [x, y1], [x, y2], [-x, y2]);
+  const pole = (from: number): PlanPart[] => [
+    { points: [at(0, from), at(0, 0.55)], stroke: color, widthPt: 1.5 },
+    { points: ring(at(0, 0.55), half * 0.2, 16), closed: true, fill: color },
+  ];
+  const look = lightLook(shape.plan?.light, !shape.plan?.beam);
+  switch (look) {
+    case "bulb":
+      return bulb(c, half / 10, color);
+    case "sun":
+      return sun(c, half, color);
+    case "panel":
+      return [...pole(-0.3), { ...flat(1.1, -1, -0.3), fill: PAPER, widthPt: 2 }, ...[-0.55, 0, 0.55].map((x) => ({ points: [at(x, -1), at(x, -0.3)], stroke: color, widthPt: 1 }))];
+    case "tube":
+      return [{ ...flat(1.35, -1, -0.62), fill: PAPER, widthPt: 1.5 }, ...[-1, 1].map((side) => ({ ...board([side * 1.35, -1], [side * 1.1, -1], [side * 1.1, -0.62], [side * 1.35, -0.62]), fill: color, widthPt: 1.5 }))];
+    case "bounce":
+      return [...pole(-0.1), { ...board([-1.1, -1], [0, -0.45], [1.1, -1], [1.1, -0.65], [0, -0.1], [-1.1, -0.65]), fill: PAPER, widthPt: 1.5 }];
+    case "flag":
+      return [...pole(-0.65), { ...flat(1.1, -1, -0.65), fill: color, widthPt: 1 }];
+    default:
+      return [{ ...board([-1, -1], [1, -1], [0.5, 0.1], [0.5, 1], [-0.5, 1], [-0.5, 0.1]), fill: PAPER, widthPt: 2.5 }];
+  }
 }
 
 /** How an item is drawn, back to front. `caption` goes under a camera; `over` marks one that crosses a 180° line. */
@@ -347,8 +388,7 @@ export function planParts(shape: ShapeMark, color: string, { caption, over }: { 
       const radius = radiusOf(shape);
       if (radius && !plan.noFill) parts.push({ points: ring(c, radius, 72), closed: true, fill: color, opacity: 0.16 });
       if (radius && plan.sides) parts.push({ points: ring(c, radius, 72), closed: true, stroke: color, widthPt: 1.5 });
-      if (radius) parts.push(...bulb(c, h / 10, color));
-      else parts.push({ points: [at(-w, -h), at(w, -h), at(w * 0.5, h * 0.1), at(w * 0.5, h), at(-w * 0.5, h), at(-w * 0.5, h * 0.1)], closed: true, fill: PAPER, stroke: color, widthPt: 2.5 });
+      parts.push(...lightParts(shape, (x, y) => at(x * w, y * h), color));
       under([plan.label, plan.light].filter(Boolean).join(" · "), "#6B5600");
       break;
     }

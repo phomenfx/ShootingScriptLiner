@@ -10,6 +10,7 @@ import { listScenes } from "../../model/shotList";
 import type { Ending, LineMark, Mark, PatternTune, Project, TextAlign, TextMark, TextStyle } from "../../model/types";
 import { patternFields, tuneLabel, type TuneField } from "../../lib/strokeGeometry";
 import { segmentLook, editSegmentTune, editStrokeTune, setSegmentPattern, setSegmentWidth, tunePercent } from "../../model/segments";
+import { isFrameSheet } from "../../model/sheets";
 import { applyDrawing, useSheetRef } from "../../stores/drawing";
 import { breakUndoGroup } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -203,6 +204,7 @@ export function LineInspector({ project, line }: { project: Project; line: LineM
   };
   const update = (recipe: (line: LineMark) => LineMark) =>
     apply(edits.updateMark(line.id, (m) => (m.kind === "line" ? recipe(m) : m)));
+  const onFrame = isFrameSheet(useSheetRef());
   const caption = (patch: Partial<LineMark["caption"]>) => update((l) => ({ ...l, caption: { ...l.caption, ...patch } }));
 
   const useAsDefault = commands.setSelectionAsDefault;
@@ -451,7 +453,7 @@ export function LineInspector({ project, line }: { project: Project; line: LineM
 
         <p className="pf-summary">This line: {describeLength(lineLength(project, line)).replace(/^1 line · /, "")}</p>
       </div>
-      <MarkFooter onUseAsDefault={useAsDefault} />
+      <MarkFooter onUseAsDefault={onFrame ? undefined : useAsDefault} />
     </>
   );
 }

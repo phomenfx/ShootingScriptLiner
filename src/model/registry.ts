@@ -88,6 +88,8 @@ const BUILT_IN: Record<ChoiceField, ListEntry[]> = {
     { key: "star", label: "Star" },
     { key: "bracket", label: "Bracket" },
     { key: "stamp", label: "Stamp" },
+    { key: "push", label: "Push in" },
+    { key: "pull", label: "Pull out" },
   ],
   // Tags have no built-in entries; each project carries its own list.
   tags: [],

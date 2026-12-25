@@ -1,5 +1,6 @@
 /* Sizes on a floor plan that is drawn to scale: how they are written, typed and used for new items. */
 import type { PlanScale } from "../model/types";
+import { toPoints, type LengthUnit } from "./units";
 
 /** What a scale starts at: a quarter inch to the foot, or half an inch to the meter. */
 export const PLAN_SCALES: Record<PlanScale["unit"], PlanScale> = { ft: { unit: "ft", pt: 18 }, m: { unit: "m", pt: 36 } };
@@ -8,6 +9,13 @@ const FEET_PER_METER = 1 / 0.3048;
 
 /** How much bigger the set is drawn than at a quarter inch to the foot, which its usual sizes are for. */
 export const sizeFactor = (scale?: PlanScale): number => (scale ? (scale.unit === "ft" ? scale.pt : scale.pt / FEET_PER_METER) / PLAN_SCALES.ft.pt : 1);
+
+/** The slider for how long one foot or meter is on the page, in points. It stops at round lengths of the unit that lengths are shown in. */
+export function scaleSlider(unit: PlanScale["unit"], shownIn: LengthUnit): { min: number; max: number; step: number } {
+  const step = shownIn === "in" ? toPoints(1 / 32, "in") : toPoints(1, shownIn);
+  const [least, most] = unit === "ft" ? [4.5, 72] : [9, 180];
+  return { min: Math.ceil(least / step) * step, max: Math.floor(most / step) * step, step };
+}
 
 /** A length on the plan as people write it: 10' 6" or 3.20 m. */
 export function formatSize(pt: number, scale: PlanScale): string {

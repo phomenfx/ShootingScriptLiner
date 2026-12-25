@@ -209,6 +209,7 @@ function readImage(raw: Raw, ctx: MarkContext): ImageMark {
   const assetId = need(nonEmpty(raw.assetId), "it has no image file");
   if (!ctx.assetIds.has(assetId)) throw new Skip("its image file is not in the project");
   return {
+    ...(raw.picture === "fill" || raw.picture === "fit" ? { picture: raw.picture } : {}),
     id: need(nonEmpty(raw.id), "it has no id"),
     kind: "image",
     page: readPage(raw),

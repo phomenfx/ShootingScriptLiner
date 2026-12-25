@@ -1,6 +1,6 @@
 /** Copy, cut, paste and delete, for marks and for shots and scenes. */
 import { CLONE_NUDGE_PT, cloneMark, deleteMarks, deleteScene, deleteShot, findShot, shiftMarks } from "../model/edits";
-import { insertOutline, outlineClipOf, type OutlineAnchor, type OutlineClip } from "../model/outlineClipboard";
+import { insertOutline, outlineClipOf, type OutlineAnchor, type ListClip } from "../model/outlineClipboard";
 import { markBounds } from "../lib/markBounds";
 import { withOpenings } from "../lib/planWalls";
 import { unionBox } from "../model/arrange";
@@ -12,6 +12,8 @@ import {
 } from "../stores/projectStore";
 import { usePrefsStore } from "../stores/prefsStore";
 import { addAndSelect, pageInUse, selectedMarks } from "./marks";
+import { findFrame } from "../model/frames";
+import { framesIn, pasteFrames, removeFrame } from "./frames";
 import { removeSetup } from "./setups";
 import { confirm, notify, project, session } from "./shared";
 
@@ -24,6 +26,10 @@ export function deleteSelection(): void {
   const selected = session().selection;
   if (selected?.kind === "setup") {
     void removeSetup(selected.ids[0]!);
+    return;
+  }
+  if (selected?.kind === "frame") {
+    void removeFrame(selected.ids[0]!);
     return;
   }
   const outline = selectedOutline();
@@ -46,7 +52,7 @@ export function selectedOutline(): { kind: "shot" | "scene"; ids: string[] } | n
 }
 
 /** Puts copies of shots or scenes after the anchor and selects the last copy. */
-export function pasteOutline(clip: OutlineClip, anchor: OutlineAnchor): void {
+export function pasteOutline(clip: ListClip, anchor: OutlineAnchor): void {
   let ids: string[] = [];
   breakUndoGroup();
   useProjectStore.getState().apply((p) => {
@@ -61,6 +67,9 @@ export function pasteOutline(clip: OutlineClip, anchor: OutlineAnchor): void {
 }
 
 export function copy(): void {
+  const { selection } = session();
+  const frame = selection?.kind === "frame" ? findFrame(project(), selection.ids[0])?.frame : undefined;
+  if (frame) return session().setOutlineClipboard({ kind: "frames", frames: [structuredClone(frame)] });
   const outline = selectedOutline();
   if (outline) {
     const clip = outlineClipOf(project(), outline.kind, outline.ids);
@@ -78,13 +87,15 @@ export function copy(): void {
  */
 export function paste(page: number = pageInUse(), inPlace = false): void {
   const outlineClip = session().outlineClipboard;
+  if (outlineClip?.kind === "frames") return pasteFrames(outlineClip.frames);
   if (outlineClip) {
     const outline = selectedOutline();
     pasteOutline(outlineClip, outline ? { kind: outline.kind, id: outline.ids[outline.ids.length - 1]! } : null);
     return;
   }
   const copied = session().clipboard;
-  if (!copied?.length) return;
+  // With all storyboard frames showing there is no page to paste on.
+  if (!copied?.length || (currentSheet() && !drawing().script)) return;
   // The script keeps to script marks: plan symbols belong to setups and storyboards.
   const clipboard = currentSheet() === null ? copied.filter((mark) => mark.kind !== "shape" || !mark.plan) : copied;
   if (clipboard.length === 0) {
@@ -129,7 +140,7 @@ export function cut(): void {
     void removeOutline(outline, "Cut");
     return;
   }
-  if (selectedMarks().length === 0) return;
+  if (selectedMarks().length === 0 && session().selection?.kind !== "frame") return;
   copy();
   deleteSelection();
 }
@@ -142,9 +153,11 @@ async function removeOutline(outline: { kind: "shot" | "scene"; ids: string[] },
       ? outline.ids
       : p.scenes.filter((scene) => outline.ids.includes(scene.id)).flatMap((scene) => scene.shots.map((shot) => shot.id));
   const lineCount = p.marks.filter((mark) => mark.kind !== "image" && mark.shotId && shotIds.includes(mark.shotId)).length;
-  if (lineCount > 0 && usePrefsStore.getState().confirmDeletes) {
+  const frames = framesIn(outline.kind === "scene" ? p.scenes.filter((scene) => outline.ids.includes(scene.id)) : []);
+  if ((lineCount > 0 || frames.drawn > 0) && usePrefsStore.getState().confirmDeletes) {
     const what = outline.kind === "shot" ? (outline.ids.length === 1 ? "this shot" : "these shots") : outline.ids.length === 1 ? "this scene" : "these scenes";
-    const message = `${verb} ${what}? ${lineCount} ${lineCount === 1 ? "line" : "lines"} will stay on the script, unlinked.`;
+    const lines = lineCount > 0 ? ` ${lineCount} ${lineCount === 1 ? "line" : "lines"} will stay on the script, unlinked.` : "";
+    const message = `${verb} ${what}${frames.text ? `, with ${frames.text}` : ""}?${lines}`;
     if (!(await confirm(message, verb, true))) return;
   }
   if (verb === "Cut") copy();
@@ -156,5 +169,5 @@ async function removeOutline(outline: { kind: "shot" | "scene"; ids: string[] },
 
 /** Whether Delete has something to act on: marks, shots or scenes. */
 export function hasDeletableSelection(): boolean {
-  return selectedOutline() !== null || session().selection?.kind === "setup" || selectedMarks().length > 0;
+  return selectedOutline() !== null || session().selection?.kind === "setup" || session().selection?.kind === "frame" || selectedMarks().length > 0;
 }

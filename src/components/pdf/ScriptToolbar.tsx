@@ -1,5 +1,6 @@
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { Brackets, ChevronDown, Circle, Copy, Eraser, Hexagon, Highlighter, Magnet, MousePointer2, ImagePlus, Pencil, PenTool, Slash, Square, Stamp, Star, Type } from "lucide-react";
+import type { ReactNode } from "react";
 import * as commands from "../../commands";
 import { formatToolKeyDisplay } from "../../lib/toolKeybinds";
 import { useSheetRef } from "../../stores/drawing";
@@ -40,7 +41,7 @@ const PATH_TOOLS: { id: ScriptTool; Icon: typeof MousePointer2 }[] = [
 const SHEET_TOOLS: typeof PATH_TOOLS = [...PATH_TOOLS, { id: "eraser", Icon: Eraser }];
 
 /** Icon tools, matching the script card in the mockup. Image comes later. */
-export function ScriptToolbar() {
+export function ScriptToolbar({ lead, tail }: { lead?: ReactNode; tail?: ReactNode }) {
   useShortcutKeys(); // redraw when a key changes
   const onSheet = useSheetRef() !== null;
   const activeTool = useSessionStore((s) => s.activeTool);
@@ -56,6 +57,7 @@ export function ScriptToolbar() {
 
   return (
     <div className="script-toolbar" role="toolbar" aria-label="Script tools">
+      {lead}
       {TOOLS.map(({ id, Icon }) => {
         const key = formatToolKeyDisplay(toolKeybinds[id]);
         const label = TOOL_KEYBIND_LABELS[id];
@@ -120,6 +122,7 @@ export function ScriptToolbar() {
           </button>
         );
       })}
+      {tail}
       <span className="script-spacer" />
       <button
         type="button"

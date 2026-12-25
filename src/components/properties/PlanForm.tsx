@@ -1,6 +1,6 @@
 /* The form of a floor plan item: a camera, an actor, a light, a wall… */
 import * as commands from "../../commands";
-import { camerasOver, coneOf, isTwoEnded, itemName, lineActors, MAX_CONE_DEGREES, PLAN_NAMES, radiusOf, withEnds, endsOf, type PlanKind } from "../../lib/planItems";
+import { camerasOver, coneOf, isTwoEnded, lightTurns, itemName, lineActors, MAX_CONE_DEGREES, PLAN_NAMES, radiusOf, withEnds, endsOf, type PlanKind } from "../../lib/planItems";
 import { carrying, isJoined, wallSizes } from "../../lib/planWalls";
 import * as edits from "../../model/edits";
 import { shapeCenter, shapeColor } from "../../lib/shapeGeometry";
@@ -12,7 +12,7 @@ import type { PlanInfo, PlanScale, Project, ShapeMark } from "../../model/types"
 import { applyDrawing, useSheetRef } from "../../stores/drawing";
 import { ColorField, Field, Footer, FooterButton, Group, NumberInput, Segmented, Select, TextInput } from "./parts";
 
-const LIGHTS = ["LED panel", "Fresnel", "HMI", "Tube", "Practical", "Sunlight", "Bounce", "Flag"];
+const LIGHTS = ["LED panel", "Softbox", "Fresnel", "HMI", "Tube", "Practical", "China ball", "Sunlight", "Bounce", "Flag"];
 
 const LABELS: Partial<Record<PlanKind, string>> = { camera: "Camera", actor: "Name", light: "Name", furniture: "Name" };
 
@@ -62,7 +62,7 @@ export function PlanInspector({ project, shape }: { project: Project; shape: Sha
             </Field>
           )}
           {kind === "light" && (
-            <Field label="Type">
+            <Field label="Type" hint="How it is drawn on the plan follows from this.">
               <TextInput label="Type of light" value={plan.light ?? ""} placeholder="HMI" suggestions={LIGHTS} onChange={(light) => set({ light })} />
             </Field>
           )}
@@ -206,7 +206,7 @@ export function PlanInspector({ project, shape }: { project: Project; shape: Sha
               <NumberInput label="Symbol size" value={Math.round(shape.widthPt)} min={8} max={300} unit="len" onChange={(w) => w && resize(w, (shape.heightPt * w) / shape.widthPt)} />
             </Field>
           )}
-          {kind !== "actor" && radius === undefined && !tied && !joined && (
+          {kind !== "actor" && (kind !== "light" || lightTurns(shape)) && !tied && !joined && (
             <Field label="Rotation">
               <NumberInput label="Rotation" value={Math.round(shape.rotation)} min={-360} max={360} step={5} unit="°" onChange={(r) => r !== undefined && update((s) => ({ ...s, rotation: ((r % 360) + 360) % 360 }))} />
             </Field>

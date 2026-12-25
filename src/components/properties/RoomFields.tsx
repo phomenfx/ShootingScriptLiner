@@ -1,12 +1,43 @@
 /* A setup's floor plan in its form: the room it is in, what is hidden, and the scale. */
 import * as commands from "../../commands";
-import { PLAN_SCALES } from "../../lib/planSizes";
+import { formatSize, PLAN_SCALES, scaleSlider } from "../../lib/planSizes";
 import { emptyRooms, hiddenItems, roomOf, setupsInRoom } from "../../model/rooms";
 import { setupsInScript } from "../../model/setups";
 import { findSheet, setupSheet } from "../../model/sheets";
 import type { PlanScale, Project, Setup } from "../../model/types";
 import { useSheetRef } from "../../stores/drawing";
+import { usePrefsStore } from "../../stores/prefsStore";
+import { breakUndoGroup } from "../../stores/projectStore";
 import { CommitInput, Field, FooterButton, Group, NumberInput, Select } from "./parts";
+
+/** How long one foot or meter is on the page: a slider, and a field for any other length. */
+function ScaleLength({ scale, page }: { scale: PlanScale; page: { widthPt: number; heightPt: number } }) {
+  const { min, max, step } = scaleSlider(
+    scale.unit,
+    usePrefsStore((s) => s.lengthUnit)
+  );
+  const name = scale.unit === "ft" ? "1 foot is" : "1 meter is";
+  return (
+    <Field label={name} hint="How long it is on the page. What is drawn stays put, and its sizes change." wide>
+      <div className="pf-slider">
+        <input
+          type="range"
+          aria-label={`${name}, on the page`}
+          min={min}
+          max={max}
+          step={step}
+          value={scale.pt}
+          onPointerDown={breakUndoGroup}
+          onChange={(e) => commands.setScaleLength(Math.round(Number(e.target.value) / step) * step)}
+        />
+        <NumberInput label="Length on the page" value={scale.pt} min={0.5} max={720} unit="len" onChange={(pt) => pt && commands.setScaleLength(pt)} />
+      </div>
+      <p className="pf-none">
+        The page covers {formatSize(page.widthPt, scale)} by {formatSize(page.heightPt, scale)}.
+      </p>
+    </Field>
+  );
+}
 
 export function RoomFields({ project, setup }: { project: Project; setup: Setup }) {
   const open = useSheetRef() === setupSheet(setup.id);
@@ -14,7 +45,8 @@ export function RoomFields({ project, setup }: { project: Project; setup: Setup 
   const inRoom = room ? setupsInRoom(project, room.id).length : 0;
   const hidden = hiddenItems(project, setup);
   const unused = emptyRooms(project).length;
-  const scale = findSheet(project, setupSheet(setup.id))?.scale;
+  const sheet = findSheet(project, setupSheet(setup.id));
+  const scale = sheet?.scale;
   const others = setupsInScript(project).filter((found) => found.setup !== setup && !roomOf(project, found.setup) && !!found.setup.plan?.marks.length);
   const options = [
     { value: "", label: "Its own plan" },
@@ -46,11 +78,7 @@ export function RoomFields({ project, setup }: { project: Project; setup: Setup 
           />
         </Field>
       )}
-      {open && scale && (
-        <Field label={scale.unit === "ft" ? "1 foot is" : "1 meter is"} hint="How long it is on the page.">
-          <NumberInput label="Length on the page" value={scale.pt} min={0.5} max={720} unit="len" onChange={(pt) => pt && commands.setPlanScale({ ...scale, pt })} />
-        </Field>
-      )}
+      {open && scale && <ScaleLength scale={scale} page={sheet} />}
       {(inRoom > 1 || (open && hidden.length > 0) || unused > 0) && (
         <div className="pf-wide pf-row-buttons pf-wraps">
           {inRoom > 1 && (

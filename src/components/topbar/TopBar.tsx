@@ -36,6 +36,7 @@ export function TopBar() {
   const onScript = useSheetRef() === null;
   const stageTab = useSessionStore((s) => (onScript ? "script" : s.tab));
   const setupsOn = useProjectStore((s) => fieldOn(s.project, "setup"));
+  const hasFrames = useProjectStore((s) => s.project.scenes.some((scene) => !!scene.frames?.length));
   const openSettings = useSessionStore((s) => s.setSettingsOpen);
   const prefs = usePrefsStore();
   const firstPageAlone = useProjectStore((s) => s.project.settings.drawing.firstPageAlone);
@@ -93,6 +94,7 @@ export function TopBar() {
 
   const viewEntries: MenuEntry[] = [
     ...STAGE_TABS.filter((t) => t.id !== "setups" || setupsOn).map((t): MenuEntry => ({ kind: "radio", label: t.label, checked: stageTab === t.id, onSelect: () => commands.showTab(t.id) })),
+    { label: "Present storyboard", hint: "Shows the frames full screen, one at a time", disabled: !hasFrames, onSelect: () => commands.present() },
     SEPARATOR,
     { kind: "radio", label: "Single page", checked: prefs.viewerLayoutMode === "single", onSelect: () => commands.setViewMode("single") },
     { kind: "radio", label: "Continuous scroll", checked: prefs.viewerLayoutMode === "scroll", onSelect: () => commands.setViewMode("scroll") },

@@ -30,6 +30,10 @@ export function toolHint({ tool, planKind = "camera", drawing, selected, pointPi
   }
   if (tool === "line") return sheet ? "Drag to draw a line. Hold Shift to keep it straight." : "Drag to draw a line. Hold Ctrl to give it a new shot.";
   if (tool === "eraser") return "Drag across lines and shapes to remove them. Notes, pictures and locked marks stay.";
+  if (tool === "arrow") return "Drag to where the arrow should point. Hold Shift to keep it straight.";
+  if (tool === "push") return "Drag a box around what the camera ends on. It keeps the shape of the frame.";
+  if (tool === "pull") return "Drag a box around where the camera starts. It keeps the shape of the frame.";
+  if (tool === "crop") return "Drag a box around one drawing to make it a frame, then choose its shot.";
   if (tool === "text") return "Click where the note should go.";
   if (tool === "shape") return "Drag to draw the shape, or click for the usual size. Hold Shift for equal sides.";
   if (tool === "pen") return "Drag to draw freely. Hold Shift for a straight piece.";

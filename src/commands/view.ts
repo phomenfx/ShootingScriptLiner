@@ -1,5 +1,6 @@
 /** Moving around: jumping, zoom, layouts, Scenes views and undo. */
 import { findShot, updateSettings } from "../model/edits";
+import { findFrame } from "../model/frames";
 import { findSetup } from "../model/setups";
 import { findHeadings, scenePage, type FoundHeading } from "../model/sceneDetect";
 import {
@@ -11,10 +12,12 @@ import {
 import { currentSheet, drawing, setStageZoom, stageZoom } from "../stores/drawing";
 import { usePrefsStore } from "../stores/prefsStore";
 import { useSessionStore } from "../stores/sessionStore";
+import { isFrameSheet } from "../model/sheets";
 import type { ViewerLayoutMode } from "../types/viewerLayout";
 import { scriptFileForExport } from "./exporting";
 import { notify, project, session } from "./shared";
 import { forgetSharedChange } from "./rooms";
+import { closeFrame, drawnFrameId } from "./frames";
 import { followChange } from "./sheets";
 
 /** Opens the page of a shot's first line and keeps the shot selected. Returns false when it has none. */
@@ -89,16 +92,31 @@ export function toggleScenesView(): void {
 }
 
 export function deselect(): void {
-  session().clearSelection();
+  const s = session();
+  if (s.selection || s.pathDrawing > 0) return s.clearSelection();
+  // With nothing picked, Escape puts the tool down, then goes back to all frames.
+  if (drawnFrameId()) {
+    if (s.activeTool !== "select") s.setActiveTool("select");
+    else closeFrame();
+  }
 }
 
 const ZOOM_STEP_PERCENT = 10;
 
+/** With all storyboard frames showing, zooming changes how many go across. */
+function zoomFrames(by: 1 | -1): boolean {
+  if (!isFrameSheet(currentSheet()) || drawing().script) return false;
+  session().setFrameColumns(session().frameColumns - by);
+  return true;
+}
+
 export function zoomIn(): void {
+  if (zoomFrames(1)) return;
   setStageZoom(stageZoom() + ZOOM_STEP_PERCENT);
 }
 
 export function zoomOut(): void {
+  if (zoomFrames(-1)) return;
   setStageZoom(stageZoom() - ZOOM_STEP_PERCENT);
 }
 
@@ -137,6 +155,8 @@ function dropStaleSelection(): void {
         ? !!findShot(p, id)
         : selection.kind === "setup"
           ? !!findSetup(p, id)
+          : selection.kind === "frame"
+            ? !!findFrame(p, id)
           : p.scenes.some((s) => s.id === id);
   if (!selection.ids.every(exists)) session().clearSelection();
 }

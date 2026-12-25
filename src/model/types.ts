@@ -97,6 +97,17 @@ export type PlanScale = { unit: "ft" | "m"; pt: number };
 /** A storyboard page. */
 export type Board = { id: string; name: string; sheet: Sheet };
 
+/** One storyboard frame. Every frame is as big as the project's frame shape says. */
+export type Frame = {
+  id: string;
+  /** The shot it draws. Missing: not linked. */
+  shotId?: string;
+  /** What happens in it. Missing: what the shot says. */
+  caption?: string;
+  marks: Mark[];
+  guides?: GuideLine[];
+};
+
 /**
  * Setup or scene values a shot overrides. A field that is present is unlocked, even when
  * empty (an empty list means "deliberately none"). A missing field inherits.
@@ -185,6 +196,8 @@ export type Scene = {
   defaults: SceneDefaults;
   /** Its setups, in script order. */
   setups?: Setup[];
+  /** Its storyboard frames, in their own order. */
+  frames?: Frame[];
   shots: Shot[];
 };
 
@@ -405,6 +418,8 @@ export type ImageMark = {
   /** Height follows the image's proportions. */
   widthPt: number;
   assetId: string;
+  /** The page's own picture, under everything drawn: covers the page, or shows whole in it. It is not picked by clicking. */
+  picture?: "fill" | "fit";
   /** Locked in place: can be selected and edited, but not dragged on the page. */
   locked?: boolean;
   /** Floor plans: the room's item this is one setup's own version of. */
@@ -533,6 +548,8 @@ export type ProjectSettings = {
   fieldsOff?: string[];
   /** Columns added to this project (Settings > Columns). */
   customFields?: CustomField[];
+  /** Storyboards: the shape of the frames, and what is written under them. Missing ones use the defaults. */
+  storyboard?: { shape?: string; fields?: string[] };
   /** Export choices saved with the project (lined PDF and shot list PDF dialogs). */
   exportChoices?: { linedPdf?: PdfExportOptions; shotListPdf?: ShotListPdfOptions };
 };

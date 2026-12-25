@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Mark, PlanScale, ShapeMark } from "../model/types";
 import type { Point } from "./geometry";
 import { alongWall, endsOf, newPlanItem, withEnds } from "./planItems";
-import { formatSize, parseSize } from "./planSizes";
+import { formatSize, parseSize, PLAN_SCALES, scaleSlider } from "./planSizes";
 import { createProject } from "../model/defaults";
 import { carry, closedWalls, cornerNear, isJoined, pushWall, removeCorner, replaceWalls, resizeWall, splitWall, roomWalls, usualRoom, wallOf, wallSizes, withOpenings } from "./planWalls";
 import { shapeCenter } from "./shapeGeometry";
@@ -199,6 +199,21 @@ describe("corners added on a wall", () => {
     expect(ends(cutOff, "top")).toEqual([[100, 100], [300, 260]]);
     // Where a third wall meets there is nothing to take out.
     expect(cornerNear([...all, wall("third", at(200, 100), at(200, 200))], get(all, "top"), at(200, 100), 5)).toBeNull();
+  });
+});
+
+describe("the scale slider", () => {
+  it("stops at round lengths, the starting scales among them", () => {
+    for (const unit of ["ft", "m"] as const) {
+      const { min, max, step } = scaleSlider(unit, "in");
+      const start = PLAN_SCALES[unit].pt;
+      expect(start).toBeGreaterThan(min);
+      expect(start).toBeLessThan(max);
+      expect((start - min) % step).toBe(0);
+    }
+    expect(scaleSlider("ft", "pt")).toEqual({ min: 5, max: 72, step: 1 });
+    const metric = scaleSlider("m", "mm");
+    expect([metric.min / metric.step, metric.max / metric.step].map(Math.round)).toEqual([4, 63]);
   });
 });
 

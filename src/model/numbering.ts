@@ -4,6 +4,7 @@
  * project nobody has numbered reads 1A, 1B, 2A… by position. Typed numbers
  * allow gaps (1A, 1C) and inserts (5A, 12B).
  */
+import { framesFollowShots } from "./frameLinks";
 import type { Project, Scene, Shot } from "./types";
 
 type Style = Project["settings"]["general"]["shotIdStyle"];
@@ -248,7 +249,7 @@ export function renumberShot(project: Project, shotId: string, sceneText: string
         ...scene,
         shots: scene.shots.map((s) => (s.id === mine.id ? { ...theirs, number: mine.number } : s.id === theirs.id ? { ...mine, number: theirs.number } : s)),
       }));
-      return { kind: "done", project: { ...project, scenes: next } };
+      return { kind: "done", project: framesFollowShots({ ...project, scenes: next }) };
     }
   } else if (toScene === from.sceneIndex) {
     // Blank in the same scene: count on from the shot before.
@@ -281,7 +282,7 @@ export function renumberShot(project: Project, shotId: string, sceneText: string
   const shots = [...target.shots];
   shots.splice(index, 0, moved);
   scenes[toScene] = { ...target, shots };
-  return { kind: "done", project: { ...project, scenes } };
+  return { kind: "done", project: framesFollowShots({ ...project, scenes }) };
 }
 
 function replaceShot(project: Project, sceneIndex: number, shotIndex: number, shot: Shot): Project {

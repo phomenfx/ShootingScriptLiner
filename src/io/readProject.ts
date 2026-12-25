@@ -9,6 +9,7 @@
 import { DATA_REVISION } from "../model/defaults";
 import type {
   Board,
+  Frame,
   GuideLine,
   Asset,
   Mark,
@@ -20,6 +21,7 @@ import type {
 } from "../model/types";
 import { isClockTime } from "../model/setups";
 import { blankSheet } from "../model/rooms";
+import { framesFollowShots } from "../model/frameLinks";
 import { migrateV1 } from "./migrateV1";
 import { ProjectReadError, type ReadResult, Skip, isRecord, nonEmpty, num, optString } from "./readValues";
 import { readScene } from "./readScenes";
@@ -204,6 +206,28 @@ function readPlans(rawScenes: unknown, scenes: Scene[], ctx: MarkContext, notice
   }
 }
 
+/** Frames too: their drawings need the pictures, and their links the shots. */
+function readFrames(rawScenes: unknown, scenes: Scene[], ctx: MarkContext, notices: string[]): void {
+  const seen = new Set<string>();
+  const byScene = new Map((Array.isArray(rawScenes) ? rawScenes : []).filter(isRecord).map((scene) => [scene.id, scene.frames] as const));
+  for (const scene of scenes) {
+    const list = byScene.get(scene.id);
+    const frames = (Array.isArray(list) ? list : []).flatMap((raw: unknown, index): Frame[] => {
+      const id = isRecord(raw) ? nonEmpty(raw.id) : undefined;
+      if (!isRecord(raw) || !id || seen.has(id)) {
+        notices.push(`Skipped storyboard frame ${index + 1} of a scene: it has no id of its own.`);
+        return [];
+      }
+      seen.add(id);
+      const { marks, guides } = readSheet(raw, ctx, notices, `in storyboard frame ${index + 1}`);
+      const shotId = nonEmpty(raw.shotId);
+      const caption = optString(raw.caption);
+      return [{ id, ...(shotId && ctx.shotIds.has(shotId) ? { shotId } : {}), ...(caption !== undefined ? { caption } : {}), marks, ...(guides ? { guides } : {}) }];
+    });
+    if (frames.length > 0) scene.frames = frames;
+  }
+}
+
 function readBoards(raw: unknown, ctx: MarkContext, notices: string[]): Board[] {
   const boards: Board[] = [];
   (Array.isArray(raw) ? raw : []).forEach((rawBoard, index) => {
@@ -251,6 +275,7 @@ function readV2(input: unknown): ReadResult {
   };
   const marks = readMarkList(raw.marks, ctx, seenIds, notices);
   readPlans(raw.scenes, scenes, ctx, notices);
+  readFrames(raw.scenes, scenes, ctx, notices);
   const rooms = readRooms(raw.rooms, ctx, notices);
   checkRoomLinks(scenes, rooms);
   const boards = readBoards(raw.boards, ctx, notices);
@@ -292,7 +317,8 @@ function readV2(input: unknown): ReadResult {
       scenesView: v.scenesView === "table" ? "table" : "list",
     };
   }
-  return { project, notices };
+  // A linked frame is kept with its shot.
+  return { project: framesFollowShots(project), notices };
 }
 
 /**

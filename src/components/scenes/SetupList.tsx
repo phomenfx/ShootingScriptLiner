@@ -3,13 +3,14 @@ import { Copy, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, type MouseEvent } from "react";
 import * as commands from "../../commands";
 import { keysFor } from "../../hooks/useShortcutKeys";
-import { shotsOf } from "../../model/setups";
+import { findSetup, shotsOf } from "../../model/setups";
 import { listScenes } from "../../model/shotList";
 import type { Setup } from "../../model/types";
 import { openSetupId } from "../../stores/drawing";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { openContextMenu } from "../ContextMenu";
+import { setupLinks } from "../boardMenus";
 import { NewSetupMenu } from "./NewSetupMenu";
 
 const ICON = { size: 14, strokeWidth: 1.75 } as const;
@@ -32,6 +33,8 @@ export function SetupList() {
     openContextMenu(e, [
       { label: "New shot in this setup", onSelect: () => commands.newShotInSetup(setup.id) },
       { label: "Duplicate setup", shortcut: keysFor("duplicate"), onSelect: () => commands.copySetup(setup.id) },
+      "separator",
+      ...setupLinks(project, findSetup(project, setup.id)!.scene, setup.id),
       "separator",
       { label: "Delete setup", shortcut: "Del", danger: true, onSelect: () => void commands.removeSetup(setup.id) },
     ]);

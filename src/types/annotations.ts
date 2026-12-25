@@ -157,7 +157,8 @@ export type Annotation = LineAnnotation | TextAnnotation;
 /** "pen" is the Freehand tool and "polygon" the point-by-point Pen: saved shortcuts use these ids. */
 export type ScriptTool = "select" | "line" | "text" | "shape" | "pen" | "polygon" | "image" | "eraser";
 /** "plan" places floor plan items on the Setups tab. It has no key of its own. */
-export type ActiveTool = ScriptTool | "plan";
+/** The rest belong to one tab: floor plan items; arrows and camera moves on frames; boxing a drawing on a storyboard page. */
+export type ActiveTool = ScriptTool | "plan" | "arrow" | "push" | "pull" | "crop";
 
 export function isLineAnnotation(a: Annotation): a is LineAnnotation {
   return a.kind === "line";

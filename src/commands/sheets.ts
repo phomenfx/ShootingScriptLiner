@@ -4,12 +4,14 @@ import { addScene, type Edit } from "../model/edits";
 import { newId } from "../lib/ids";
 import { addSetup, createSetup, findSetup, nextSetupName, setupOf } from "../model/setups";
 import { findShot } from "../model/edits";
-import { addBoard, changedDrawing, createBoard, deleteBoard, duplicateBoard, renameBoard, updateSheet, type SheetRef } from "../model/sheets";
+import { findFrame } from "../model/frames";
+import { addBoard, changedDrawing, createBoard, deleteBoard, duplicateBoard, frameIdOf, renameBoard, updateSheet, type SheetRef } from "../model/sheets";
 import type { Project, Scene } from "../model/types";
 import { currentSheet, openBoardId, openSetupId, shownTab } from "../stores/drawing";
 import { breakUndoGroup, useProjectStore } from "../stores/projectStore";
 import { usePrefsStore } from "../stores/prefsStore";
 import type { StageTab } from "../stores/sessionStore";
+import { drawnFrameId, openFrame } from "./frames";
 import { confirm, project, session } from "./shared";
 
 function step(edit: Edit): void {
@@ -24,7 +26,7 @@ function selectedSetupId(p: Project): string | undefined {
   const id = selection?.ids[0];
   if (selection?.kind === "setup") return id;
   if (selection?.kind === "scene") return p.scenes.find((scene) => scene.id === id)?.setups?.[0]?.id;
-  const found = selection?.kind === "shot" ? findShot(p, id) : null;
+  const found = selection?.kind === "shot" ? findShot(p, id) : selection?.kind === "frame" ? findShot(p, findFrame(p, id)?.frame.shotId) : null;
   return found ? setupOf(found.scene, found.shot)?.id : undefined;
 }
 
@@ -42,7 +44,10 @@ export function showTab(tab: StageTab): void {
     if (session().selection?.kind !== "shot") s.select("setup", id);
     return;
   }
+  // From a frame to the script: its shot stays in hand.
+  const shot = s.selection?.kind === "frame" ? findShot(p, findFrame(p, s.selection.ids[0])?.frame.shotId)?.shot : undefined;
   s.setTab(shownTab(p, tab));
+  if (shot && !session().selection) s.select("shot", shot.id);
 }
 
 /** Opens the page a sheet belongs to. */
@@ -53,8 +58,16 @@ function showSheet(ref: SheetRef): void {
   if (ref.startsWith("setup:")) {
     s.setTab("setups");
     s.setPlanId(id);
+  } else if (frameIdOf(ref)) {
+    // Among all frames a change shows as it is; only a frame being drawn on gives way to it.
+    if (drawnFrameId()) return openFrame(id);
+    s.setTab("storyboards");
+    s.setBoardView("frames");
+    s.setFrameId(null);
+    s.select("frame", id);
   } else {
     s.setTab("storyboards");
+    s.setBoardView("pages");
     s.setBoardId(id);
   }
 }
@@ -70,7 +83,7 @@ export function sceneInUse(p: Project): Scene | undefined {
   const { selection, planId } = session();
   const id = selection?.ids[0];
   return (
-    (selection?.kind === "scene" ? p.scenes.find((one) => one.id === id) : selection?.kind === "shot" ? findShot(p, id)?.scene : undefined) ??
+    (selection?.kind === "scene" ? p.scenes.find((one) => one.id === id) : selection?.kind === "shot" ? findShot(p, id)?.scene : selection?.kind === "frame" ? findFrame(p, id)?.scene : undefined) ??
     findSetup(p, openSetupId(p, planId))?.scene ??
     p.scenes[p.scenes.length - 1]
   );

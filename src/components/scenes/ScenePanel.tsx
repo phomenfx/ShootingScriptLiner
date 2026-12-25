@@ -13,6 +13,7 @@ import { useMemo, useState, useRef } from "react";
 import * as commands from "../../commands";
 import { confirm } from "../../commands";
 import { openContextMenu } from "../ContextMenu";
+import { boardLinks } from "../boardMenus";
 import { outlinerCollisionDetection } from "../../lib/dndCollision";
 import { createScene, createShot } from "../../model/defaults";
 import * as edits from "../../model/edits";
@@ -146,8 +147,10 @@ export function ScenePanel() {
   const deleteScene = async (scene: Scene, number: string) => {
     const counts = lineCountsByShot(project);
     const lines = scene.shots.reduce((sum, shot) => sum + (counts.get(shot.id) ?? 0), 0);
-    if (lines > 0 && usePrefsStore.getState().confirmDeletes) {
-      const message = `Delete scene ${number} and its ${plural(scene.shots.length, "shot")}? Its ${plural(lines, "line")} will stay on the script, unlinked.`;
+    const frames = commands.framesIn([scene]);
+    if ((lines > 0 || frames.drawn > 0) && usePrefsStore.getState().confirmDeletes) {
+      const its = [plural(scene.shots.length, "shot"), frames.text].filter(Boolean).join(" and ");
+      const message = `Delete scene ${number} and its ${its}?${lines > 0 ? ` Its ${plural(lines, "line")} will stay on the script, unlinked.` : ""}`;
       if (!(await confirm(message, "Delete", true))) return;
     }
     if (selection && (selectedId === scene.id || scene.shots.some((shot) => shot.id === selectedId))) {
@@ -200,7 +203,8 @@ export function ScenePanel() {
     if (shotId) session().select("shot", shotId);
     else if (sceneId) session().select("scene", sceneId);
     const what = shotId ? "shot" : "scene";
-    const hasClip = !!session().outlineClipboard;
+    const clip = session().outlineClipboard;
+    const hasClip = !!clip && clip.kind !== "frames";
     const visible = shotId ? (edits.findShot(project, shotId)?.shot.visible ?? true) : (project.scenes.find((sc) => sc.id === sceneId)?.visible ?? true);
     openContextMenu(e, [
       { label: "Cut", shortcut: keysFor("cut"), onSelect: commands.cut },
@@ -212,6 +216,7 @@ export function ScenePanel() {
       shotId
         ? { label: "Show on script", onSelect: () => void commands.jumpToShot(shotId) }
         : { label: "Go to scene on script", onSelect: () => void commands.jumpToScene(sceneId!) },
+      ...(shotId ? boardLinks(project, shotId) : []),
       {
         label: visible ? `Hide ${what} on the script` : `Show ${what} on the script`,
         shortcut: visible ? keysFor(shotId ? "hideShot" : "hideScene") : undefined,

@@ -9,7 +9,8 @@ import { carrying, isJoined, isWall, pushWall, replaceWalls, resizeWall, withOpe
 import { CLONE_NUDGE_PT, addMarks, cloneMark, findShot, unlinkMark, updateMark, updateSettings } from "../model/edits";
 import { outlineClipOf, } from "../model/outlineClipboard";
 import { markAsDefaults } from "../model/markDefaults";
-import type { Mark, } from "../model/types";
+import type { Asset, Mark, } from "../model/types";
+import { isFrameSheet } from "../model/sheets";
 import { alignShifts, distributeShifts, type AlignTo, type Placed, type Shift } from "../model/arrange";
 import { restack } from "../model/stacking";
 import { markBounds, shownMarks } from "../lib/markBounds";
@@ -18,40 +19,51 @@ import { breakUndoGroup } from "../stores/projectStore";
 import { usePrefsStore } from "../stores/prefsStore";
 import { pasteOutline, selectedOutline } from "./clipboard";
 import { settleWalls } from "./rooms";
+import { copyFrame, frameWantingPicture, setFramePicture } from "./frames";
 import { copySetup } from "./setups";
 import { notify, project, session } from "./shared";
 
-/**
- * Places a JPG or PNG on a page: centered on `at` (page points), or in the
- * middle of the page. It starts at most 40% of the page wide.
- */
-export async function addImage(file: Blob & { name?: string }, page: number = pageInUse(), at?: { x: number; y: number }): Promise<void> {
+/** Keeps a JPG or PNG file with the project's pictures. Null, with a notice, when it can't be one. */
+export async function storePicture(file: Blob & { name?: string }): Promise<Asset | null> {
   const type = file.type === "image/png" ? "image/png" : file.type === "image/jpeg" || file.type === "image/jpg" ? "image/jpeg" : null;
   if (!type) {
     notify("Only JPG and PNG images can be placed.");
-    return;
-  }
-  const sheet = drawing().script?.pages[page - 1];
-  if (!sheet) {
-    notify(currentSheet() ? "Add a page first, then add images." : "Import the script PDF first, then add images.");
-    return;
+    return null;
   }
   try {
     const size = await imageSize(file);
     const id = newId();
     putAsset(id, file);
-    const widthPt = Math.min(sheet.widthPt * 0.4, size.width * 0.75);
-    const heightPt = widthPt * (size.height / Math.max(1, size.width));
-    const center = at ?? { x: sheet.widthPt / 2, y: sheet.heightPt / 2 };
-    const asset = { id, name: file.name ?? "image", type, widthPx: size.width, heightPx: size.height } as const;
-    const mark = { id: newId(), kind: "image" as const, page, x: center.x - widthPt / 2, y: center.y - heightPt / 2, widthPt, assetId: id };
-    breakUndoGroup();
-    applyDrawing((current) => addMarks([mark])({ ...current, assets: [...current.assets, asset] }));
-    breakUndoGroup();
-    session().select("mark", mark.id);
+    return { id, name: file.name ?? "image", type, widthPx: size.width, heightPx: size.height };
   } catch {
     notify("Could not read this image.");
+    return null;
   }
+}
+
+/**
+ * Places a JPG or PNG on a page: centered on `at` (page points), or in the
+ * middle of the page. It starts at most 40% of the page wide. On a storyboard
+ * frame without a picture it becomes the frame's picture.
+ */
+export async function addImage(file: Blob & { name?: string }, page: number = pageInUse(), at?: { x: number; y: number }): Promise<void> {
+  const frameId = frameWantingPicture();
+  if (frameId) return setFramePicture(frameId, file);
+  const sheet = drawing().script?.pages[page - 1];
+  if (!sheet) {
+    notify(isFrameSheet(currentSheet()) ? "Pick a frame first, then add its picture." : currentSheet() ? "Add a page first, then add images." : "Import the script PDF first, then add images.");
+    return;
+  }
+  const asset = await storePicture(file);
+  if (!asset) return;
+  const widthPt = Math.min(sheet.widthPt * 0.4, asset.widthPx * 0.75);
+  const heightPt = widthPt * (asset.heightPx / Math.max(1, asset.widthPx));
+  const center = at ?? { x: sheet.widthPt / 2, y: sheet.heightPt / 2 };
+  const mark = { id: newId(), kind: "image" as const, page, x: center.x - widthPt / 2, y: center.y - heightPt / 2, widthPt, assetId: asset.id };
+  breakUndoGroup();
+  applyDrawing((current) => addMarks([mark])({ ...current, assets: [...current.assets, asset] }));
+  breakUndoGroup();
+  session().select("mark", mark.id);
 }
 
 /** The page new things go on. A sheet has only one. */
@@ -196,6 +208,7 @@ export function toggleLockSelection(): void {
 export function duplicateSelection(): void {
   const selected = session().selection;
   if (selected?.kind === "setup") return copySetup(selected.ids[0]!);
+  if (selected?.kind === "frame") return copyFrame(selected.ids[0]!);
   const outline = selectedOutline();
   if (outline) {
     const clip = outlineClipOf(project(), outline.kind, outline.ids);

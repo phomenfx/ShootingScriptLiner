@@ -109,6 +109,11 @@ export function readSettings(raw: unknown): ProjectSettings {
     const off = raw.fieldsOff;
     settings.fieldsOff = [...cleanFieldsOff(off), ...custom.map((f) => f.id).filter((id) => off.includes(id))];
   }
+  if (isRecord(raw.storyboard)) {
+    const shape = nonEmpty(raw.storyboard.shape);
+    const fields = Array.isArray(raw.storyboard.fields) ? raw.storyboard.fields.filter((id): id is string => typeof id === "string") : undefined;
+    if (shape || fields) settings.storyboard = { ...(shape ? { shape } : {}), ...(fields ? { fields } : {}) };
+  }
   if (isRecord(raw.exportChoices)) {
     const choices: NonNullable<ProjectSettings["exportChoices"]> = {};
     if (isRecord(raw.exportChoices.linedPdf)) choices.linedPdf = { ...DEFAULT_PDF_OPTIONS, ...(raw.exportChoices.linedPdf as Partial<PdfExportOptions>) };

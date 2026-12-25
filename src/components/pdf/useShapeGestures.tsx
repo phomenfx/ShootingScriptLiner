@@ -38,7 +38,7 @@ import {
 import { POINT_KINDS } from "../../lib/pointKinds";
 import { alongWall, camerasOver, dragPlanHandle, endsOf, goodSide, isTwoEnded, lineActors, newPlanItem, ontoWall, planHandles, stopAt, withEnds, type PlanHandle } from "../../lib/planItems";
 import { carryingFrom, cornerNear, isJoined, isWall, lineUpCorner, lineUpLength, meetingAt, pushWall, replaceWalls, roomWalls, usualRoom, wallOf, wallSizes } from "../../lib/planWalls";
-import { findSheet } from "../../model/sheets";
+import { findSheet, frameIdOf, isFrameSheet } from "../../model/sheets";
 import { SizeInput, SizeLabels, type SizeLabel } from "./PlanSizes";
 import { cameraCaption } from "../../model/cameraCaption";
 import { roomOf, setupsInRoom, whereIs } from "../../model/rooms";
@@ -59,6 +59,9 @@ import { levelOf, stackOrder } from "../../model/stacking";
 import { ShapeGraphic } from "./ShapeGraphic";
 import { pointBox, type AlignGuides } from "./useAlignGuides";
 import { useAssetStore } from "../../lib/assetStore";
+import { inkShape, isMoveBox } from "../../lib/ink";
+import { allFrames, pictureOf } from "../../model/frames";
+import { FrameMarks, PictureGraphic } from "./SheetMarks";
 
 type Pt = { x: number; y: number };
 
@@ -179,7 +182,9 @@ export function useShapeGestures({
 
   /* Images: an unrotated box whose height follows the picture's proportions. */
   const urls = useAssetStore((s) => s.urls);
-  const images = project.marks.filter((m): m is ImageMark => m.kind === "image" && m.page === pageNum);
+  const images = project.marks.filter((m): m is ImageMark => m.kind === "image" && m.page === pageNum && !m.picture);
+  /** The page's own picture, under everything. Clicks go through it. */
+  const picture = pictureOf(project.marks);
   const imageBox = (img: ImageMark): ShapeMark => {
     return { id: img.id, kind: "shape", page: img.page, shape: "rectangle", x: img.x, y: img.y, widthPt: img.widthPt, heightPt: imageHeightPt(project, img), rotation: 0 };
   };
@@ -241,16 +246,29 @@ export function useShapeGestures({
   // The point just pressed: dragging pulls its handles out. `closing` finishes the path on release.
   const pullRef = useRef<{ index: number; added: boolean; closing: boolean } | null>(null);
 
+  /** Frames are drawn on in the ink picked there. */
+  const onFrame = isFrameSheet(ref);
+  const ink = useSessionStore((s) => s.ink);
+  const drawnShape = (box: { x: number; y: number; widthPt: number; heightPt: number }, kind: string, freehand = false): ShapeMark => {
+    const shape = newShape(project, pageNum, box, kind, linkedShotId);
+    return onFrame ? inkShape(shape, ink, freehand) : shape;
+  };
+  /** The box of a camera move has the shape of the frame. */
+  const drawKind = activeTool === "push" || activeTool === "pull" ? activeTool : shapeKind;
+  const sideways = isMoveBox({ shape: drawKind }) ? widthPt / heightPt : 1;
+
   // When the Pen last finished a path or added a point, so the rest of a double-click changes nothing more.
   const finishedAt = useRef(0);
 
-  const addPath = (points: PathPoint[], closed: boolean) => {
-    const blank = newShape(project, pageNum, { x: 0, y: 0, widthPt: 1, heightPt: 1 }, "path", linkedShotId);
+  const addPath = (points: PathPoint[], closed: boolean, freehand = false) => {
+    const blank = drawnShape({ x: 0, y: 0, widthPt: 1, heightPt: 1 }, "path", freehand);
     const shape = withPagePath(blank, { points, closed });
     breakUndoGroup();
     applyDrawing(edits.addMarks([shape]));
     breakUndoGroup();
-    useSessionStore.getState().select("mark", shape.id);
+    // Sketching a frame is one stroke after another: none is picked.
+    if (freehand && onFrame) useSessionStore.getState().clearSelection();
+    else useSessionStore.getState().select("mark", shape.id);
   };
 
   /** Snaps the edge from `from` to the usual angles, as lines do (Shift snaps when Snap is off). */
@@ -470,8 +488,8 @@ export function useShapeGestures({
     let w = b.x - a.x;
     let h = b.y - a.y;
     if (square) {
-      const side = Math.max(Math.abs(w), Math.abs(h));
-      w = Math.sign(w || 1) * side;
+      const side = Math.max(Math.abs(w) / sideways, Math.abs(h));
+      w = Math.sign(w || 1) * side * sideways;
       h = Math.sign(h || 1) * side;
     }
     return { x: Math.min(a.x, a.x + w), y: Math.min(a.y, a.y + h), widthPt: Math.abs(w), heightPt: Math.abs(h) };
@@ -814,8 +832,9 @@ export function useShapeGestures({
       const stops = drag.origin.plan!.stops!.map((stop, i) => (i === drag.index ? { x: stop.x + p.x - drag.start.x, y: stop.y + p.y - drag.start.y } : stop));
       replace({ ...drag.origin, plan: { ...drag.origin.plan, stops } });
     } else if (drag.type === "draw") {
-      drawEnd.current = e.shiftKey ? p : lineUp(p, [], e);
-      setPreview(newShape(project, pageNum, boxFrom(drag.start, drawEnd.current, e.shiftKey), shapeKind, linkedShotId));
+      const even = e.shiftKey || isMoveBox({ shape: drawKind });
+      drawEnd.current = even ? p : lineUp(p, [], e);
+      setPreview(drawnShape(boxFrom(drag.start, drawEnd.current, even), drawKind));
     } else if (drag.type === "image-move") {
       replaceImage(dropAt(drag.origin, drag.start, p, e));
     } else if (drag.type === "image-resize") {
@@ -835,8 +854,9 @@ export function useShapeGestures({
       replace(dropAt(drag.origin, drag.start, p, e));
     } else if (drag.type === "resize") {
       // Only a straight, freely sized box has edges that follow the pointer exactly.
-      const free = !e.shiftKey && drag.origin.rotation % 360 === 0;
-      replace(resizeShape(drag.origin, drag.handle, free ? lineUp(p, [drag.origin.id], e, { x: drag.handle.sx !== 0, y: drag.handle.sy !== 0 }) : p, e.shiftKey));
+      const even = e.shiftKey || isMoveBox(drag.origin);
+      const free = !even && drag.origin.rotation % 360 === 0;
+      replace(resizeShape(drag.origin, drag.handle, free ? lineUp(p, [drag.origin.id], e, { x: drag.handle.sx !== 0, y: drag.handle.sy !== 0 }) : p, even));
     } else if (drag.type === "corner") {
       replace(moveCorner(drag.origin, drag.index, lineUp(p, [drag.origin.id], e)));
     } else if (drag.type === "handle" || drag.type === "pull") {
@@ -858,7 +878,7 @@ export function useShapeGestures({
       setDraft(null);
       const start = pen.points[0]!;
       // A stray click draws nothing.
-      if (Math.max(...pen.points.map((p) => Math.hypot(p.x - start.x, p.y - start.y))) >= DRAG_PX / k) addPath(fitStroke(pen.points, Math.max(0.75, FREEHAND_FIT_PX / k)), false);
+      if (Math.max(...pen.points.map((p) => Math.hypot(p.x - start.x, p.y - start.y))) >= DRAG_PX / k) addPath(fitStroke(pen.points, Math.max(0.75, FREEHAND_FIT_PX / k)), false, true);
       return true;
     }
     if (pathRef.current) {
@@ -902,14 +922,15 @@ export function useShapeGestures({
       useSessionStore.getState().select("mark", shape.id);
     } else if (drag.type === "draw") {
       const p = drawEnd.current ?? toPt(n);
-      let box = boxFrom(drag.start, p, e.shiftKey);
+      let box = boxFrom(drag.start, p, e.shiftKey || isMoveBox({ shape: drawKind }));
       if (box.widthPt < MIN_SHAPE_PT && box.heightPt < MIN_SHAPE_PT) {
         // A click makes a shape of the usual size centered on the pointer.
-        box = { x: drag.start.x - DEFAULT_BOX.widthPt / 2, y: drag.start.y - DEFAULT_BOX.heightPt / 2, ...DEFAULT_BOX };
+        const usual = isMoveBox({ shape: drawKind }) ? { widthPt: widthPt / 2, heightPt: heightPt / 2 } : DEFAULT_BOX;
+        box = { x: drag.start.x - usual.widthPt / 2, y: drag.start.y - usual.heightPt / 2, ...usual };
       }
       box.widthPt = Math.max(MIN_SHAPE_PT, box.widthPt);
       box.heightPt = Math.max(MIN_SHAPE_PT, box.heightPt);
-      const shape = newShape(project, pageNum, box, shapeKind, linkedShotId);
+      const shape = drawnShape(box, drawKind);
       breakUndoGroup();
       applyDrawing(edits.addMarks([shape]));
       breakUndoGroup();
@@ -994,6 +1015,13 @@ export function useShapeGestures({
    * multiplies with the page, so the script text stays dark under the color.
    */
   const highlights = stackOrder(shapes.filter(isHighlight)) as ShapeMark[];
+  /** Under the highlights, so they show on it, and cut off at the edges of the page. */
+  const pictureLayer: ReactNode = picture ? (
+    <svg className="picture-layer" width={width} height={width * (heightPt / widthPt)} aria-hidden="true">
+      <PictureGraphic project={project} image={picture} k={k} />
+    </svg>
+  ) : null;
+
   const highlightLayer: ReactNode =
     highlights.length > 0 || (preview && isHighlight(preview)) ? (
       <svg className="highlight-layer" width={width} height={width * (heightPt / widthPt)} aria-hidden="true">
@@ -1037,7 +1065,15 @@ export function useShapeGestures({
 
   /* What the other setups in the room have of their own, faintly, under this plan. */
   const room = found && roomOf(project, found.setup);
-  const ghostLayer: ReactNode =
+  const traced = useSessionStore((s) => onFrame && s.traceFrame);
+  const frames = traced ? allFrames(project) : [];
+  const before = frames[frames.findIndex((frame) => frame.id === frameIdOf(ref)) - 1];
+  const ghostLayer: ReactNode = before ? (
+    // The frame before, to trace.
+    <g opacity={0.25} pointerEvents="none" transform={`scale(${k})`}>
+      <FrameMarks project={project} frame={before} />
+    </g>
+  ) :
     others && found && room ? (
       <g className="plan-others" opacity={0.3} pointerEvents="none">
         {setupsInRoom(project, room.id)
@@ -1229,5 +1265,5 @@ export function useShapeGestures({
     setPreview(null);
   };
 
-  return { startDraw, startPlan, ghostLayer, startFreehand, pathDown, finishPath, drawingPath: () => !!pathRef.current, doubleClick, pathMenu, grabHandle, grabShape, shapeAt, erasableAt, shapesInBox, move, up, cancel, shapesAt, drawingLayer, sizesLayer, sizeInput, highlightLayer, handlesLayer: multiLayer ?? handlesLayer ?? imageHandles };
+  return { startDraw, startPlan, ghostLayer, startFreehand, pathDown, finishPath, drawingPath: () => !!pathRef.current, doubleClick, pathMenu, grabHandle, grabShape, shapeAt, erasableAt, shapesInBox, move, up, cancel, shapesAt, drawingLayer, sizesLayer, sizeInput, pictureLayer, highlightLayer, handlesLayer: multiLayer ?? handlesLayer ?? imageHandles };
 }

@@ -4,10 +4,12 @@
  * A mark locked to its shot's color recolors the shot.
  */
 import { Lock, LockOpen, Pipette } from "lucide-react";
+import * as commands from "../../commands";
 import * as edits from "../../model/edits";
+import { frameIdOf } from "../../model/sheets";
 import { recolor } from "../../model/recolor";
 import type { ImageMark, Mark, Project } from "../../model/types";
-import { applyDrawing, useDrawing } from "../../stores/drawing";
+import { applyDrawing, useDrawing, useSheetRef } from "../../stores/drawing";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 
@@ -28,11 +30,12 @@ export const SWATCHES = [
 
 /** The default color, and the selection recolored to match. */
 export function applyColor(color: string, dragging = false): void {
+  if (commands.drawnFrameId()) return commands.drawWith({ ...useSessionStore.getState().ink, color }, dragging);
   const selection = useSessionStore.getState().selection;
   const edit: edits.Edit = (project: Project) => {
     const next = edits.updateSettings((s) => ({ ...s, general: { ...s.general, newShotColor: color } }))(project);
     // Marks locked to their shot recolor the shot, like any other locked field.
-    return selection && selection.kind !== "setup" ? recolor(next, { kind: selection.kind, ids: selection.ids }, color) : next;
+    return selection && selection.kind !== "setup" && selection.kind !== "frame" ? recolor(next, { kind: selection.kind, ids: selection.ids }, color) : next;
   };
   // While dragging in the picker, the changes merge into one undo step.
   if (!dragging) breakUndoGroup();
@@ -69,7 +72,11 @@ function setFollowsShot(follow: boolean): void {
 }
 
 export function ColorBar() {
-  const current = useProjectStore((s) => s.project.settings.general.newShotColor);
+  const newShotColor = useProjectStore((s) => s.project.settings.general.newShotColor);
+  // On a storyboard frame it is the color drawn with.
+  const onFrame = !!frameIdOf(useSheetRef());
+  const ink = useSessionStore((s) => s.ink.color);
+  const current = onFrame ? ink : newShotColor;
   const project = useDrawing();
   const selection = useSessionStore((s) => s.selection);
   const linked = linkedMarks(project, selection);
@@ -81,7 +88,7 @@ export function ColorBar() {
         ? "Follows the shot's color (swatches recolor the shot). Click to give it its own color."
         : "Has its own color. Click to follow the shot's color again.";
   const target = selection?.kind === "shot" ? "the selected shot" : selection?.kind === "scene" ? "the scene's shots" : selection?.kind === "mark" ? "the selection" : null;
-  const hint = (color: string) => `${color}: default for new shots and marks${target ? `, and recolors ${target}` : ""}`;
+  const hint = (color: string) => onFrame ? `${color}: draws on this frame${selection?.kind === "mark" ? ", and recolors the selection" : ""}` : `${color}: default for new shots and marks${target ? `, and recolors ${target}` : ""}`;
   return (
     <div className="color-bar" role="toolbar" aria-label="Color">
       <button

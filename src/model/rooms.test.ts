@@ -160,12 +160,14 @@ describe("rooms", () => {
     expect(cone({ noFill: true })).toHaveLength(0);
   });
 
-  it("draws a light that falls in a circle as an upright bulb", () => {
+  it("draws a light without a cone as an upright bulb", () => {
     const light = item("light", "L");
     const round = (rotation: number) => planParts({ ...light, rotation, plan: { beam: "circle", radius: 50 } }, "#000000");
     expect(round(0)).toHaveLength(4);
     expect(round(90)).toEqual(round(0));
-    expect(planParts({ ...light, plan: { beam: "none" } }, "#000000")).toHaveLength(1);
+    // Not shown: the same bulb, without the circle around it.
+    expect(planParts({ ...light, rotation: 90, plan: { beam: "none" } }, "#000000")).toEqual(round(0).slice(1));
+    expect(planParts({ ...light, plan: {} }, "#000000")).toHaveLength(1);
   });
 
   it("saves and reads back the same, and drops links to what isn't there", () => {

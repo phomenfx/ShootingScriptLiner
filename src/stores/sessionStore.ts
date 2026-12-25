@@ -16,10 +16,13 @@ import { clampViewerZoomPercent } from "../lib/appPreferences";
 import { usePrefsStore } from "./prefsStore";
 
 /** One or more things of one kind. A single ID until multi-select exists. */
-type Selection = { kind: "scene" | "shot" | "setup" | "mark"; ids: string[] } | null;
+type Selection = { kind: "scene" | "shot" | "setup" | "frame" | "mark"; ids: string[] } | null;
 
 /** The tabs above the page. */
 export type StageTab = "script" | "setups" | "storyboards";
+
+/** What frames are drawn with: a shade is wide, light, and lies behind the lines. */
+export type Ink = { color: string; widthPt: number; shade?: boolean };
 
 /** A message in the page, with a button when there is something to do about it. */
 export type Notice =
@@ -59,6 +62,23 @@ type SessionState = {
   setSheetZoom: (tab: "setups" | "storyboards", percent: number) => void;
   /** Which tab a linked mark shows in Properties: its own form or its shot's. */
   markTab: "own" | "shot";
+  /** The Storyboards tab: frames in order, or the pages for free drawing. */
+  boardView: "frames" | "pages";
+  setBoardView: (view: "frames" | "pages") => void;
+  /** The frame being drawn on. Null: all of them show. */
+  frameId: string | null;
+  setFrameId: (id: string | null) => void;
+  /** How many frames go across. */
+  frameColumns: number;
+  setFrameColumns: (columns: number) => void;
+  /** Shows the frame before faintly under the one being drawn. */
+  traceFrame: boolean;
+  setTraceFrame: (on: boolean) => void;
+  ink: Ink;
+  setInk: (ink: Ink) => void;
+  /** The frame shown full screen. */
+  presenting: string | null;
+  setPresenting: (frameId: string | null) => void;
   /** One segment of the selected line. Cleared with the selection. Not saved. */
   lineSegment: { lineId: string; index: number } | null;
   /** One point of the selected pen path. Cleared with the selection. Not saved. */
@@ -151,7 +171,7 @@ type SessionState = {
   scriptPageHeightPt: number;
   scriptPdfFile: File | null;
 
-  select: (kind: "scene" | "shot" | "setup" | "mark", id: string) => void;
+  select: (kind: "scene" | "shot" | "setup" | "frame" | "mark", id: string) => void;
   /** Several marks at once (a drag box or Shift/Ctrl-click). An empty list clears. */
   selectMarks: (ids: string[]) => void;
   /** Several shots or scenes (Ctrl- or Shift-click in the Scenes list). */
@@ -203,13 +223,19 @@ function clampPage(page: number, pageCount: number): number {
   return Math.max(1, Math.min(max, Math.floor(page)));
 }
 
+/** Tools only one tab has. */
+const isTabTool = (tool: ActiveTool) => tool === "plan" || tool === "arrow" || tool === "push" || tool === "pull" || tool === "crop";
+
+const DEFAULT_INK: Ink = { color: "#212121", widthPt: 2.5 };
+const MAX_COLUMNS = 6;
+
 /** Marks picked on one page are let go when another comes up. A setup is too, by leaving its tab. */
 const withoutMarks = (s: SessionState): Partial<SessionState> => (s.selection?.kind === "mark" ? { selection: null, lineSegment: null, pathPoint: null } : {});
 
 export const useSessionStore = create<SessionState>((set, get) => ({
   selection: null,
   tab: "script",
-  setTab: (tab) => set((s) => (s.tab === tab ? s : { tab, ...withoutMarks(s), ...(s.selection?.kind === "setup" ? { selection: null } : {}), ...((tab === "script" && s.activeTool === "eraser") || s.activeTool === "plan" ? { activeTool: "select" as const } : {}) })),
+  setTab: (tab) => set((s) => (s.tab === tab ? s : { tab, ...withoutMarks(s), ...(s.selection?.kind === "setup" || s.selection?.kind === "frame" ? { selection: null } : {}), ...((tab === "script" && s.activeTool === "eraser") || isTabTool(s.activeTool) ? { activeTool: "select" as const } : {}) })),
   planId: null,
   setPlanId: (planId) => set((s) => (s.planId === planId ? s : { planId, ...withoutMarks(s) })),
   boardId: null,
@@ -217,6 +243,21 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   sheetZoom: { setups: 100, storyboards: 100 },
   setSheetZoom: (tab, percent) => set((s) => ({ sheetZoom: { ...s.sheetZoom, [tab]: clampViewerZoomPercent(percent) } })),
   markTab: "own",
+  boardView: "frames",
+  setBoardView: (boardView) =>
+    set((s) => (s.boardView === boardView ? s : { boardView, frameId: null, ...withoutMarks(s), ...(s.selection?.kind === "frame" ? { selection: null } : {}), activeTool: "select" as const })),
+  frameId: null,
+  // Drawing is on the frame's marks, so the frame itself is let go: Delete must not remove it.
+  setFrameId: (frameId) =>
+    set((s) => (s.frameId === frameId ? s : { frameId, selection: null, lineSegment: null, pathPoint: null, ...(frameId ? {} : { activeTool: "select" as const }) })),
+  frameColumns: 3,
+  setFrameColumns: (columns) => set({ frameColumns: Math.max(1, Math.min(MAX_COLUMNS, columns)) }),
+  traceFrame: false,
+  setTraceFrame: (traceFrame) => set({ traceFrame }),
+  ink: DEFAULT_INK,
+  setInk: (ink) => set({ ink }),
+  presenting: null,
+  setPresenting: (presenting) => set({ presenting }),
   lineSegment: null, pathPoint: null, pathDrawing: 0,
   tableSearch: "",
   tableFilters: [],
@@ -353,6 +394,9 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       tab: "script",
       planId: null,
       boardId: null,
+      boardView: "frames",
+      frameId: null,
+      presenting: null,
       sheetZoom: { setups: 100, storyboards: 100 },
       lineSegment: null, pathPoint: null,
       pathDrawing: 0,

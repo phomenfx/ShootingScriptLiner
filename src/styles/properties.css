@@ -249,6 +249,23 @@ textarea.pf-input {
   gap: 1.25rem;
 }
 
+/* A slider with a field for the exact number. */
+.pf-slider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.pf-slider input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  min-height: 1.75rem;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+.pf-slider .pf-number {
+  flex: 0 0 6rem;
+}
+
 .pf-readonly {
   margin: 0;
   padding: 0.3125rem 0.5rem;

@@ -8,6 +8,7 @@ import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronRight, Circle, Columns3, Plus, RotateCcw, Search, Square, SquareCheck, Star, Check, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import * as commands from "../../commands";
+import { boardLinks } from "../boardMenus";
 import { MenuRows, openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
 import { createScene, createShot } from "../../model/defaults";
 import * as edits from "../../model/edits";
@@ -188,6 +189,7 @@ export function ShotTable() {
       SHOW_ALL,
       "separator",
       { label: "Show on script", onSelect: () => commands.jumpToShot(shot.id) },
+      ...boardLinks(project, shot.id),
       { label: "Hide shot on the script", shortcut: keysFor("hideShot"), onSelect: commands.hideSelectedShot },
       { label: "Duplicate shot", shortcut: keysFor("duplicate"), onSelect: () => commands.duplicateSelection() },
       { label: "Delete shot", danger: true, onSelect: () => commands.deleteSelection() },

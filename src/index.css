@@ -9,6 +9,7 @@
 @import "./styles/properties.css";
 @import "./styles/dialogs.css";
 @import "./styles/pdf.css";
+@import "./styles/storyboard.css";
 
 /* Shot table: dragging a header to move its column. */
 .shot-table-scroll th.th-move {

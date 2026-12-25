@@ -50,5 +50,5 @@ export function shownMarks(project: Project, page: number, legacy: LegacyProject
     ...annotationsForPage(legacy, page).filter((line) => isAnnotationVisible(legacy, line)).map((line) => line.id),
     ...textAnnotationsForPage(legacy, page).filter((text) => isTextShown(legacy, text)).map((text) => text.id),
   ]);
-  return project.marks.filter((mark) => mark.page === page && (mark.kind === "image" || (mark.kind === "shape" ? isShapeShown(project, mark) : ids.has(mark.id))));
+  return project.marks.filter((mark) => mark.page === page && (mark.kind === "image" ? !mark.picture : (mark.kind === "shape" ? isShapeShown(project, mark) : ids.has(mark.id))));
 }

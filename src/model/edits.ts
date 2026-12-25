@@ -3,6 +3,7 @@
  * parts shared with the old one, so unchanged scenes and marks keep their
  * identity. Stores, commands and tests all go through these.
  */
+import { framesFollowShots, unlinkFrames } from "./frameLinks";
 import { newId } from "../lib/ids";
 import { onTop } from "./stacking";
 import type { Shift } from "./arrange";
@@ -169,10 +170,10 @@ export const moveShot =
       }
       return shots === scene.shots ? scene : { ...scene, shots };
     });
-    return { ...project, scenes };
+    return framesFollowShots({ ...project, scenes });
   };
 
-/** Removes the shot. Marks linked to it stay, unlinked. */
+/** Removes the shot. Marks and frames linked to it stay, unlinked. */
 export const deleteShot =
   (shotId: string): Edit =>
   (project) => {
@@ -200,8 +201,9 @@ export function unlinkMark<M extends Mark>(project: Project, mark: M, shotColor?
   return next;
 }
 
-/** Unlinks every mark of the given shots. */
-function unlinkShots(project: Project, shots: Shot[]): Project {
+/** Unlinks every mark and storyboard frame of the given shots. */
+function unlinkShots(whole: Project, shots: Shot[]): Project {
+  const project = unlinkFrames(whole, shots);
   const colors = new Map(shots.map((shot) => [shot.id, shot.color]));
   if (colors.size === 0) return project;
   let changed = false;

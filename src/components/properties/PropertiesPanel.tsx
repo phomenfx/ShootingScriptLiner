@@ -1,6 +1,9 @@
 import { MultiShotInspector } from "./MultiShotForm";
 import { captionFieldText } from "../../model/captions";
+import { findFrame } from "../../model/frames";
 import { findSetup } from "../../model/setups";
+import { frameIdOf } from "../../model/sheets";
+import { FrameInspector } from "./FrameForm";
 import * as edits from "../../model/edits";
 import { useDrawing, useSheetRef } from "../../stores/drawing";
 import { useProjectStore } from "../../stores/projectStore";
@@ -113,6 +116,11 @@ function PropertiesBody() {
       );
     }
   }
+
+  // A frame picked among the others, or the one being drawn on while nothing on it is picked.
+  const openFrame = frameIdOf(sheet);
+  const frame = findFrame(whole, selection?.kind === "frame" ? id : selection ? undefined : openFrame);
+  if (frame) return <div className="pf" key={frame.frame.id}><FrameInspector project={whole} found={frame} open={frame.frame.id === openFrame} /></div>;
 
   // On the Setups tab the open setup's form stays while nothing else is picked.
   const open = !selection && sheet?.startsWith("setup:") ? findSetup(whole, sheet.slice("setup:".length)) : null;

@@ -18,6 +18,8 @@ import { SHAPE_ICONS } from "../pdf/ScriptToolbar";
 import { EndingPicker } from "./EndingPicker";
 import { ColorField, Field, Footer, FooterButton, Group, NumberInput, Segmented, Select } from "./parts";
 import { PatternPicker } from "./PatternPicker";
+import { isMoveBox } from "../../lib/ink";
+import { isFrameSheet } from "../../model/sheets";
 
 const apply = applyDrawing;
 function step(edit: edits.Edit) {
@@ -78,6 +80,11 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
     );
 
   const useAsDefault = commands.setSelectionAsDefault;
+  // Frames are drawn on in the ink picked there, not in the styles marks on the script start with.
+  const onFrame = isFrameSheet(useSheetRef());
+  const paper = project.script?.pages[shape.page - 1];
+  /** The box of a camera move keeps the shape of the page. */
+  const across = isMoveBox(shape) && paper ? paper.widthPt / paper.heightPt : 0;
 
   return (
     <>
@@ -131,7 +138,17 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
           {shape.shape === "path" && shape.path && !shape.locked && shape.path.points.length <= MAX_CORNER_HANDLES && (
             <PathPointFields shape={shape} />
           )}
-          {shape.shape !== "path" && (
+          {isMoveBox(shape) && (
+            <Field label="Camera" wide>
+              <Segmented
+                label="Camera move"
+                value={shape.shape}
+                options={["push", "pull"].map((value) => ({ value, label: choiceLabel("shape", value) }))}
+                onChange={setKind}
+              />
+            </Field>
+          )}
+          {shape.shape !== "path" && !isMoveBox(shape) && (
           <div className="pf-wide pf-shape-kinds" role="radiogroup" aria-label="Shape">
             {SHAPE_KINDS.map((kind) => {
               const Icon = SHAPE_ICONS[kind]!;
@@ -308,10 +325,10 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
 
         <Group name="shape-box" title="Size">
           <Field label="Width">
-            <NumberInput label="Width" value={Math.round(shape.widthPt)} min={4} unit="len" onChange={(widthPt) => widthPt && update((s) => ({ ...s, widthPt }))} />
+            <NumberInput label="Width" value={Math.round(shape.widthPt)} min={4} unit="len" onChange={(widthPt) => widthPt && update((s) => ({ ...s, widthPt, ...(across ? { heightPt: widthPt / across } : {}) }))} />
           </Field>
           <Field label="Height">
-            <NumberInput label="Height" value={Math.round(shape.heightPt)} min={4} unit="len" onChange={(heightPt) => heightPt && update((s) => ({ ...s, heightPt }))} />
+            <NumberInput label="Height" value={Math.round(shape.heightPt)} min={4} unit="len" onChange={(heightPt) => heightPt && update((s) => ({ ...s, heightPt, ...(across ? { widthPt: heightPt * across } : {}) }))} />
           </Field>
           <Field label="Rotation">
             <NumberInput
@@ -327,9 +344,11 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
         </Group>
       </div>
       <Footer>
-        <FooterButton title="New shapes start with this style (Settings > Mark defaults)" onClick={useAsDefault}>
-          Set as default
-        </FooterButton>
+        {!onFrame && (
+          <FooterButton title="New shapes start with this style (Settings > Mark defaults)" onClick={useAsDefault}>
+            Set as default
+          </FooterButton>
+        )}
         <FooterButton onClick={commands.duplicateSelection}>Duplicate</FooterButton>
         <FooterButton danger onClick={commands.deleteSelection}>
           Delete

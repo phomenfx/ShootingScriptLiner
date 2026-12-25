@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { isMoveBox, moveArrows } from "../../lib/ink";
 import { planParts } from "../../lib/planItems";
 import { renderLineCap } from "../../lib/lineCaps";
 import {
@@ -96,7 +97,15 @@ export const ShapeGraphic = memo(function ShapeGraphic({ project, shape, k, capt
       {fill && outline.closed && <polygon points={points} fill={fill.color} fillOpacity={fill.opacity} stroke="none" />}
       {halo && drawStrands(halo.color, halo.widthPt * 2, "halo")}
       {drawStrands(color, 0, "stroke")}
+      {isMoveBox(shape) &&
+        project.script?.pages[shape.page - 1] &&
+        moveArrows(shape, project.script.pages[shape.page - 1]!).map(({ from, to, head }, i) => (
+          <g key={`move-${i}`}>
+            <line x1={from.x * k} y1={from.y * k} x2={to.x * k} y2={to.y * k} stroke={color} strokeWidth={(stroke?.widthPt ?? 2) * k} strokeLinecap="round" />
+            <polygon points={head.map((p) => `${p.x * k},${p.y * k}`).join(" ")} fill={color} />
+          </g>
+        ))}
     </g>
   );
 },
-(a, b) => a.shape === b.shape && a.k === b.k && a.caption === b.caption && a.over === b.over && a.project.scenes === b.project.scenes && a.project.settings === b.project.settings);
+(a, b) => a.shape === b.shape && a.k === b.k && a.caption === b.caption && a.over === b.over && a.project.scenes === b.project.scenes && a.project.settings === b.project.settings && (!isMoveBox(a.shape) || a.project.script === b.project.script));

@@ -13,6 +13,8 @@ import { createShot } from "../../model/defaults";
 import { cameraLabel as cameraName, findSetup, sceneMinutes, setFollowedCameras, setSetupValue, setupMinutes, setupOf, shotsOf } from "../../model/setups";
 import { renameSetup, setSetupInfo } from "../../model/setupTable";
 import * as edits from "../../model/edits";
+import { framesOf } from "../../model/frames";
+import { FrameChips } from "./FrameForm";
 import { describeLength, formatEighths, formatPageRange, sceneLength, shotLength } from "../../model/pageLength";
 import { shotIdLabel } from "../../model/shotList";
 import { choiceEntries, choiceLabel, keyForText, keyForTypedText } from "../../model/registry";
@@ -604,6 +606,12 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
           </Group>
         )}
 
+        <Group name="shot-frames" title="Storyboard" note={mark ? `for all of shot ${id}` : undefined}>
+          <Field label="Frames" wide>
+            <FrameChips project={project} frames={framesOf(project, shot.id)} addTo={shot.id} />
+          </Field>
+        </Group>
+
         <p className="pf-summary">{describeLength(length)}</p>
       </div>
       <Footer>
@@ -775,6 +783,9 @@ export function SetupInspector({ project, scene, setup }: { project: Project; sc
               {scene.shots.length === 0 && <span className="pf-none">No shots in this scene yet</span>}
             </div>
           </Field>
+          <Field label="Frames" wide>
+            <FrameChips project={project} frames={commands.framesOfSetup(project, scene, setup.id)} />
+          </Field>
         </Group>
         <RoomFields project={project} setup={setup} />
         <Group name="setup-defaults" title="Values for its shots">
@@ -823,8 +834,10 @@ export function SceneInspector({ project, scene }: { project: Project; scene: Sc
   };
 
   const deleteScene = async () => {
-    if (length.lineCount > 0 && usePrefsStore.getState().confirmDeletes) {
-      const message = `Delete scene ${number} and its ${plural(scene.shots.length, "shot")}? Its ${plural(length.lineCount, "line")} will stay on the script, unlinked.`;
+    const frames = commands.framesIn([scene]);
+    if ((length.lineCount > 0 || frames.drawn > 0) && usePrefsStore.getState().confirmDeletes) {
+      const its = [plural(scene.shots.length, "shot"), frames.text].filter(Boolean).join(" and ");
+      const message = `Delete scene ${number} and its ${its}?${length.lineCount > 0 ? ` Its ${plural(length.lineCount, "line")} will stay on the script, unlinked.` : ""}`;
       if (!(await commands.confirm(message, "Delete", true))) return;
     }
     useSessionStore.getState().clearSelection();

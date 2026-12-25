@@ -15,6 +15,7 @@ import type { Project, Scene, Setup } from "../../model/types";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
+import { setupLinks } from "../boardMenus";
 import { openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
 import { GridCell, TableSwitch, TableZoom, useColumnWidths } from "./GridParts";
 import { useGridCells } from "./useGridCells";
@@ -105,6 +106,7 @@ export function SetupTable() {
     const moveBy = (by: -1 | 1) => step(shooting ? moveInShooting(setup.id, place + by) : moveInScene(setup.id, by));
     openContextMenu(e, [
       { label: "Shots", sub: shotsMenu(project, scene, setup) },
+      ...setupLinks(project, scene, setup.id),
       "separator",
       { label: "Move up", disabled: at <= 0, onSelect: () => moveBy(-1) },
       { label: "Move down", disabled: at >= last, onSelect: () => moveBy(1) },
