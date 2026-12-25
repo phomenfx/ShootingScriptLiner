@@ -8,7 +8,7 @@ const base: FileSettings = {
   colorTheme: "dark", uiScale: 100, lengthUnit: "pt", viewerLayoutMode: "spread", viewerZoomPercent: 100,
   showActionBar: true, actionBarSwatches: "above", alignmentGuides: false, rulers: false, rulerUnit: "in", toolHints: true, confirmDeletes: true, lineHitTolerancePx: 12, touchFingers: "auto",
   autosave: true, autosaveSeconds: 3, restorePoints: 5, maxMountedPdfPages: 10, tableGroupBy: "scene", tableZoom: 1,
-  toolKeybinds: { ...DEFAULT_TOOL_KEYBINDS }, shortcuts: {}, suggestionDefaults: {},
+  toolKeybinds: { ...DEFAULT_TOOL_KEYBINDS }, shortcuts: {}, suggestionDefaults: {}, fieldsOffDefaults: [],
   linedPdf: DEFAULT_PDF_OPTIONS, shotListPdf: DEFAULT_SHOT_LIST_PDF,
 };
 
@@ -29,7 +29,7 @@ describe("settings file", () => {
       tableZoom: 1.3,
       toolKeybinds: { ...DEFAULT_TOOL_KEYBINDS, line: "l" },
       shortcuts: { scenesView: ["Ctrl+K"] },
-      suggestionDefaults: { movement: ["Pan", "Tilt"] },
+      suggestionDefaults: { movement: ["Pan", "Tilt"] }, fieldsOffDefaults: ["lut", "stunts"],
       linedPdf: { ...DEFAULT_PDF_OPTIONS, include: { ...DEFAULT_PDF_OPTIONS.include, notes: false } },
     };
     const back = readSettingsFile(writeSettingsFile(changed), base);

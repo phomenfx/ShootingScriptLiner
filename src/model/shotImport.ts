@@ -7,9 +7,9 @@ import { createScene, createShot } from "./defaults";
 import * as edits from "./edits";
 import { parseSceneHeading } from "./sceneDetect";
 import { parseCellBlock, TABLE_COLUMNS } from "./shotTable";
-import { findSceneByNumber, sceneNumber } from "./numbering";
-import { shotIdLabel } from "./shotList";
-import type { Project, SceneHeading, Shot, ShotOwn } from "./types";
+import { findSceneByNumber, findShotBySuffix, insertScene, insertShot, sceneNumber, sceneNumbers, shotNumber, toShotIdStyle } from "./numbering";
+import { EXTRA_FIELDS, SCENE_LISTS, SCENE_TEXTS, type ExtraField } from "./shotFields";
+import type { Project, SceneHeading } from "./types";
 
 export type ImportField =
   | "skip"
@@ -37,10 +37,14 @@ export type ImportField =
   | "fps"
   | "sync"
   | "date"
-  | "notes";
+  | "notes"
+  | ExtraField;
+
+/** Loose names for System, which give way to a proper system column. */
+const GEAR_NAMES = ["equipment", "gear", "camera equipment"];
 
 /** Every field a column can go to, with the header names that match it. */
-export const IMPORT_FIELDS: { id: ImportField; label: string; names: string[] }[] = [
+const IMPORT_FIELDS: { id: ImportField; label: string; names: string[] }[] = [
   { id: "skip", label: "Don't import", names: ["pages", "eighths", "lines", "page count"] },
   { id: "scene", label: "Scene", names: ["scene", "scene #", "scene no", "scene no.", "scene number", "sc", "sc #", "sc#", "slugline", "scene heading"] },
   { id: "shot", label: "Shot", names: ["shot", "shot #", "shot no", "shot number", "shot id", "#"] },
@@ -58,7 +62,7 @@ export const IMPORT_FIELDS: { id: ImportField; label: string; names: string[] }[
   { id: "setup", label: "Setup", names: ["setup", "set up", "set-up", "setup #"] },
   { id: "estimatedMinutes", label: "Est. time", names: ["est. minutes", "est. time", "estimated time", "est time", "minutes", "duration", "time estimate"] },
   { id: "movement", label: "Movement", names: ["movement", "camera movement", "move", "moves"] },
-  { id: "system", label: "System", names: ["system", "system/movement", "camera system", "rig", "support", "camera support"] },
+  { id: "system", label: "System", names: ["system", "system/movement", "camera system", "rig", "support", "camera support", ...GEAR_NAMES] },
   { id: "camera", label: "Camera", names: ["camera", "cam", "cameras"] },
   { id: "lens", label: "Lens", names: ["lens", "lenses", "focal length", "mm"] },
   { id: "audio", label: "Audio", names: ["audio", "sound", "mic", "mics"] },
@@ -66,8 +70,11 @@ export const IMPORT_FIELDS: { id: ImportField; label: string; names: string[] }[
   { id: "sync", label: "Sync", names: ["sync", "sync sound"] },
   { id: "date", label: "Scheduled date", names: ["scheduled date", "day scheduled", "date", "shoot date", "scheduled", "schedule", "shoot day", "day"] },
   { id: "notes", label: "Notes", names: ["notes", "note", "comments", "comment", "description"] },
+  ...EXTRA_FIELDS.map((f) => ({ id: f.id, label: f.label, names: [...f.names] })),
   { id: "color", label: "Color", names: ["color", "colour"] },
 ];
+
+const HEADING_FIELDS = ["indicator", "location", "time"] as const;
 
 const norm = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -79,22 +86,41 @@ export function matchHeader(header: string): ImportField {
   return exact?.id ?? "skip";
 }
 
-/** Each header's field: the one chosen last time for that header name, else the best match. */
-export function guessMapping(header: string[], remembered: Record<string, string> = {}): ImportField[] {
+/** Scene headings are always read, even when a shot's own place is turned off. */
+const isOff = (field: ImportField, off: string[]) => off.includes(field) && !HEADING_FIELDS.includes(field as never);
+
+/** The fields a column can go to, without those the project has turned off. */
+export const importFields = (off: string[] = []) => IMPORT_FIELDS.filter((f) => !isOff(f.id, off));
+
+/** Each header's field: the one chosen last time for that header name, else the best match. Turned-off fields (`off`) are skipped. */
+export function guessMapping(header: string[], remembered: Record<string, string> = {}, off: string[] = []): ImportField[] {
+  const isGear = (h: string) => GEAR_NAMES.includes(norm(h));
+  const hasSystem = header.some((h) => !isGear(h) && matchHeader(h) === "system");
   return header.map((h) => {
     const saved = remembered[norm(h)];
-    return saved && IMPORT_FIELDS.some((f) => f.id === saved) ? (saved as ImportField) : matchHeader(h);
+    const field = saved && IMPORT_FIELDS.some((f) => f.id === saved) ? (saved as ImportField) : hasSystem && isGear(h) ? "skip" : matchHeader(h);
+    return isOff(field, off) ? "skip" : field;
   });
 }
 
+/** Headers left out only because their field is turned off. */
+export const turnedOffHeaders = (header: string[], remembered: Record<string, string> = {}, off: string[] = []): string[] => {
+  const all = guessMapping(header, remembered);
+  return header.filter((_, i) => isOff(all[i]!, off));
+};
+
 /** The remembered mapping after an import: only choices that differ from the best match are kept. */
-export function rememberMapping(remembered: Record<string, string> = {}, header: string[], mapping: ImportField[]): Record<string, string> {
+export function rememberMapping(remembered: Record<string, string> = {}, header: string[], mapping: ImportField[], off: string[] = []): Record<string, string> {
   const next = { ...remembered };
+  const usual = guessMapping(header, {}, off);
+  const offered = guessMapping(header, remembered, off);
   header.forEach((h, i) => {
     const key = norm(h);
     const field = mapping[i];
     if (!key || !field) return;
-    if (field === matchHeader(h)) delete next[key];
+    // A choice hidden only because its field is off comes back with the field.
+    if (field === "skip" && offered[i] === "skip" && remembered[key]) return;
+    if (field === usual[i]) delete next[key];
     else next[key] = field;
   });
   return next;
@@ -150,31 +176,72 @@ export type ImportMode = "update" | "add";
 export type ImportPlan = {
   project: Project;
   newScenes: number;
+  /** Shots already in the project that the file changes. */
   updatedShots: number;
+  /** Shots already in the project that match the file. */
+  unchangedShots: number;
   newShots: number;
+  /** Rows with a shot ID an earlier row had: the later one wins. */
+  repeatedRows: number;
   /** Header names set to "Don't import". */
   skippedColumns: string[];
 };
 
-const HEADING_FIELDS = ["indicator", "location", "time"] as const;
-const INHERITED: Partial<Record<ImportField, keyof ShotOwn>> = {
-  movement: "movement",
-  system: "system",
-  camera: "cameras",
-  lens: "cameras",
-  audio: "audio",
-  fps: "fps",
-  sync: "sync",
-  date: "date",
-};
+const INHERITED: ImportField[] = ["movement", "system", "camera", "lens", "audio", "fps", "sync", "date", ...SCENE_TEXTS, ...SCENE_LISTS];
 
-/** The part of a shot ID after the scene number: "1A" → "A", "1.2" → "2", "B" → "B". */
-function shotKey(text: string, sceneNumber: string): string {
-  const t = text.trim().toUpperCase();
-  const prefix = sceneNumber.toUpperCase();
-  if (t.startsWith(`${prefix}.`)) return t.slice(prefix.length + 1);
-  if (t.startsWith(prefix) && /[A-Z]/.test(t.slice(prefix.length))) return t.slice(prefix.length);
-  return t;
+const clean = (text: string) => text.trim().toUpperCase();
+
+/**
+ * The scene number a cell starts with, or undefined for a slugline: "5A",
+ * "Scene 5A", "5A. INT. KITCHEN", "A5", and "5.0" from a spreadsheet.
+ */
+function readSceneNumber(text: string): string | undefined {
+  const t = clean(text)
+    .replace(/^(?:SCENE|SC)(?![A-Z])[\s.]*/, "")
+    .replace(/^(?:#|NO\.)\s*/, "")
+    .replace(/^0+(?=\d)/, "");
+  if (/^\d+(?:ST|ND|RD|TH)\b/.test(t)) return undefined; // 2nd Street
+  if (/^\d+\.0+$/.test(t)) return t.replace(/\..*/, "");
+  const whole = /^(?:[A-Z]{1,2}\d+[A-Z]{0,2}|\d+(?:[A-Z][A-Z0-9]?|\.\d+)?)$/.exec(t);
+  if (whole) return whole[0];
+  return (/^\d+[A-Z]{1,2}(?![A-Z0-9])/.exec(t) ?? /^\d+/.exec(t))?.[0];
+}
+
+const cleanShotId = (text: string) => clean(text).replace(/^(?:SHOT(?![A-Z])|#)[\s.#]*/, "");
+
+/** The part of a shot ID after the scene number: "1A" → "A", "1.2" or "1-2" → "2", "B" → "B". */
+function shotKey(text: string, scene: string): string {
+  const t = cleanShotId(text);
+  const prefix = clean(scene);
+  if (!t.startsWith(prefix)) return t;
+  const rest = t.slice(prefix.length);
+  const parted = /^[\s.\-_/]+(.+)$/.exec(rest);
+  if (parted) return parted[1]!;
+  return /[A-Z]/.test(rest) ? rest : t;
+}
+
+/** The scene a full shot ID belongs to ("5AB" is scene 5A when there is one), or undefined. */
+function sceneOfShotId(project: Project, text: string): string | undefined {
+  const t = cleanShotId(text);
+  const isShot = (rest: string) => /^(?:[A-Z]+|[.-]\d+)$/.test(rest);
+  const known = sceneNumbers(project)
+    .map(clean)
+    .filter((n) => n && t.startsWith(n) && isShot(t.slice(n.length)))
+    .sort((a, b) => b.length - a.length)[0];
+  if (known) return known;
+  const digits = /^\d+/.exec(t)?.[0];
+  return digits && isShot(t.slice(digits.length)) ? digits : undefined;
+}
+
+/** Makes the scene with this number, in number order, with blank scenes for a gap at the end. */
+function addNumberedScene(project: Project, number: string): Project {
+  const wholes = sceneNumbers(project).map((n) => Number(/^\d+/.exec(n)?.[0] ?? 0));
+  const last = wholes[wholes.length - 1] ?? 0;
+  if (!/^\d+$/.test(number) || Number(number) <= Math.max(0, ...wholes) || last < Math.max(0, ...wholes))
+    return insertScene(project, createScene(), number);
+  let next = project;
+  for (let n = last; n < Number(number); n += 1) next = edits.addScene(createScene())(next);
+  return next;
 }
 
 /**
@@ -184,74 +251,19 @@ function shotKey(text: string, sceneNumber: string): string {
 export function planImport(project: Project, rows: string[][], mapping: ImportField[], mode: ImportMode): ImportPlan {
   const header = rows[0] ?? [];
   const body = rows.slice(1);
-  const col = (field: ImportField) => mapping.indexOf(field);
+  const style = project.settings.general.shotIdStyle;
+  const existing = new Set(project.scenes.flatMap((s) => s.shots.map((shot) => shot.id)));
+  const touched = new Set<string>();
   let next = project;
-  let newScenes = 0;
-  let updatedShots = 0;
   let newShots = 0;
+  let repeatedRows = 0;
   let sceneIndex = -1;
 
-  const sceneCol = col("scene");
-  const shotCol = col("shot");
-  for (const row of body) {
-    const cell = (field: ImportField) => {
-      const i = col(field);
-      return i >= 0 ? (row[i] ?? "").trim() : "";
-    };
-    const heading: Partial<SceneHeading> = {};
-    for (const f of HEADING_FIELDS) if (cell(f)) heading[f] = cell(f);
+  const sceneCol = mapping.indexOf("scene");
+  const shotCol = mapping.indexOf("shot");
 
-    // Which scene: a number, a slugline, or the scene above when blank.
-    const sceneText = sceneCol >= 0 ? (row[sceneCol] ?? "").trim() : "";
-    if (sceneText) {
-      const number = /^\d+/.exec(sceneText);
-      // A scene's own number first (12, 5A), then by position.
-      const byNumber = findSceneByNumber(next, sceneText);
-      if (byNumber >= 0) sceneIndex = byNumber;
-      else if (number) sceneIndex = Number(number[0]) - 1;
-      else {
-        const parsed = parseSceneHeading(sceneText)?.heading;
-        const wanted = norm(sceneText);
-        const found = next.scenes.findIndex(
-          (s) => norm([s.heading.indicator, s.heading.location].filter(Boolean).join(" ") + (s.heading.time ? ` - ${s.heading.time}` : "")) === wanted
-        );
-        if (found >= 0) sceneIndex = found;
-        else {
-          sceneIndex = next.scenes.length;
-          if (parsed) Object.assign(heading, { ...parsed, ...heading });
-          else heading.location ??= sceneText;
-        }
-      }
-    } else if (sceneIndex < 0) sceneIndex = Math.max(0, next.scenes.length - 1);
-    // Make any scenes the number needs; a new scene takes the row's heading.
-    while (next.scenes.length <= sceneIndex) {
-      next = edits.addScene(createScene())(next);
-      newScenes += 1;
-    }
-    const scene = next.scenes[sceneIndex]!;
-    const blankHeading = !scene.heading.indicator && !scene.heading.location && !scene.heading.time;
-    if (blankHeading && Object.keys(heading).length) {
-      next = edits.updateScene(scene.id, (s) => ({ ...s, heading: { ...s.heading, ...heading } }))(next);
-    }
-
-    // Which shot: the same ID in this scene when updating, else a new one.
-    const key = shotCol >= 0 ? shotKey(row[shotCol] ?? "", sceneNumber(next, sceneIndex)) : "";
-    let shot: Shot | undefined;
-    if (mode === "update" && key) {
-      const current = next.scenes[sceneIndex]!;
-      const index = current.shots.findIndex((_, i) => shotKey(shotIdLabel(next, sceneIndex, i), sceneNumber(next, sceneIndex)) === key);
-      if (index >= 0) shot = current.shots[index];
-    }
-    const rowHasShotData = mapping.some((f, i) => f !== "skip" && f !== "scene" && !HEADING_FIELDS.includes(f as never) && (row[i] ?? "").trim());
-    if (!shot) {
-      // A row with only scene cells adds a scene, not an empty shot.
-      if (!rowHasShotData && !key) continue;
-      shot = createShot(next);
-      next = edits.addShot(next.scenes[sceneIndex]!.id, shot)(next);
-      newShots += 1;
-    } else updatedShots += 1;
-    const shotId = shot.id;
-
+  /** Writes a row's cells to a shot. */
+  const writeRow = (row: string[], shotId: string) =>
     mapping.forEach((field, i) => {
       const text = (row[i] ?? "").trim();
       if (field === "skip" || field === "scene" || field === "shot" || !text) return;
@@ -260,7 +272,7 @@ export function planImport(project: Project, rows: string[][], mapping: ImportFi
       if (HEADING_FIELDS.includes(field as (typeof HEADING_FIELDS)[number])) {
         // A heading cell that differs from the scene becomes the shot's own value.
         const f = field as (typeof HEADING_FIELDS)[number];
-        if (norm(found.scene.heading[f]) !== norm(text)) next = edits.setShotOwn(shotId, f, text)(next);
+        if (norm(found.shot.own?.[f] ?? found.scene.heading[f]) !== norm(text)) next = edits.setShotOwn(shotId, f, text)(next);
         return;
       }
       if (field === "color") {
@@ -270,17 +282,103 @@ export function planImport(project: Project, rows: string[][], mapping: ImportFi
       const column = TABLE_COLUMNS.find((c) => c.id === field);
       if (!column?.write) return;
       const value = field === "status" || field === "priority" ? choiceWord(field, text) : text;
-      // A value the same as the scene's stays inherited.
-      const ownKey = INHERITED[field];
-      if (ownKey) {
-        const fresh = { ...found.shot };
-        delete fresh.own;
-        if (norm(column.read(next, found.scene, fresh).text) === norm(value)) return;
-      }
+      // A value the shot already shows, its own or the scene's, stays as it is.
+      if (INHERITED.includes(field) && norm(column.read(next, found.scene, found.shot).text) === norm(value)) return;
       next = column.write(next, found.shot, value)(next);
     });
+
+  /** Rows with no shot number, added after the numbered ones so they can't take a number a later row has. */
+  const unnumbered: { row: string[]; sceneId: string }[] = [];
+
+  for (const row of body) {
+    const heading: Partial<SceneHeading> = {};
+    for (const f of HEADING_FIELDS) {
+      const text = (row[mapping.indexOf(f)] ?? "").trim();
+      if (text) heading[f] = text;
+    }
+    const shotText = shotCol >= 0 ? (row[shotCol] ?? "").trim() : "";
+
+    // Which scene: a number, a slugline, the one in the shot ID when the file
+    // names no scenes, or the scene above when blank.
+    const sceneText = sceneCol >= 0 ? (row[sceneCol] ?? "").trim() : "";
+    if (sceneText) {
+      // A scene's own number as typed first, then the number read from the cell.
+      const number = findSceneByNumber(next, sceneText) >= 0 ? sceneText : readSceneNumber(sceneText);
+      const parsed = parseSceneHeading(sceneText)?.heading;
+      if (number) {
+        if (findSceneByNumber(next, number) < 0) next = addNumberedScene(next, number);
+        sceneIndex = findSceneByNumber(next, number);
+        if (parsed) Object.assign(heading, { ...parsed, ...heading });
+      } else {
+        const wanted = norm(sceneText);
+        sceneIndex = next.scenes.findIndex(
+          (s) => norm([s.heading.indicator, s.heading.location].filter(Boolean).join(" ") + (s.heading.time ? ` - ${s.heading.time}` : "")) === wanted
+        );
+        if (sceneIndex < 0) {
+          sceneIndex = next.scenes.length;
+          if (parsed) Object.assign(heading, { ...parsed, ...heading });
+          else heading.location ??= sceneText;
+        }
+      }
+    } else if (sceneIndex < 0 || sceneCol < 0) {
+      const number = sceneOfShotId(next, shotText);
+      if (number) {
+        if (findSceneByNumber(next, number) < 0) next = addNumberedScene(next, number);
+        sceneIndex = findSceneByNumber(next, number);
+      } else if (sceneIndex < 0) sceneIndex = Math.max(0, next.scenes.length - 1);
+    }
+    if (sceneIndex >= next.scenes.length) next = edits.addScene(createScene())(next);
+    // A blank scene takes the row's heading.
+    const scene = next.scenes[sceneIndex]!;
+    const blankHeading = !scene.heading.indicator && !scene.heading.location && !scene.heading.time;
+    if (blankHeading && Object.keys(heading).length) {
+      next = edits.updateScene(scene.id, (s) => ({ ...s, heading: { ...s.heading, ...heading } }))(next);
+    }
+
+    const key = shotText ? toShotIdStyle(shotKey(shotText, sceneNumber(next, sceneIndex)), style) : "";
+    if (!key) {
+      // A row with only scene cells adds a scene, not an empty shot.
+      const hasShotData = mapping.some((f, i) => f !== "skip" && f !== "scene" && !HEADING_FIELDS.includes(f as never) && (row[i] ?? "").trim());
+      if (hasShotData) unnumbered.push({ row, sceneId: scene.id });
+      continue;
+    }
+
+    // Which shot: the same ID in this scene when updating, else a new one.
+    const shots = next.scenes[sceneIndex]!.shots;
+    let at = findShotBySuffix(next, sceneIndex, key);
+    if (at < 0 && mode === "update") at = shots.findIndex((s, i) => existing.has(s.id) && clean(shotNumber(next, sceneIndex, i)) === clean(shotText));
+    let shot = mode === "update" ? shots[at] : undefined;
+    if (!shot) {
+      shot = createShot(next);
+      // Adding every row: a number that's taken counts on at the end instead.
+      next = at >= 0 ? edits.addShot(scene.id, shot)(next) : insertShot(next, sceneIndex, shot, key);
+      newShots += 1;
+    } else if (touched.has(shot.id)) repeatedRows += 1;
+    touched.add(shot.id);
+    writeRow(row, shot.id);
   }
 
-  const skippedColumns = header.filter((_, i) => mapping[i] === "skip" && header[i]!.trim());
-  return { project: next, newScenes, updatedShots, newShots, skippedColumns };
+  for (const { row, sceneId } of unnumbered) {
+    const shot = createShot(next);
+    const before = next;
+    const added = edits.addShot(sceneId, shot)(next);
+    next = added;
+    writeRow(row, shot.id);
+    // Only the scene's own values, as in this app's CSV for a scene with no shots: not a shot.
+    if (next === added && shotCol >= 0) next = before;
+    else newShots += 1;
+  }
+
+  const was = new Map(project.scenes.flatMap((s) => s.shots.map((shot) => [shot.id, JSON.stringify(shot)])));
+  const matched = next.scenes.flatMap((s) => s.shots).filter((s) => existing.has(s.id) && touched.has(s.id));
+  const updatedShots = matched.filter((s) => JSON.stringify(s) !== was.get(s.id)).length;
+  return {
+    project: next,
+    newScenes: next.scenes.length - project.scenes.length,
+    updatedShots,
+    unchangedShots: matched.length - updatedShots,
+    newShots,
+    repeatedRows,
+    skippedColumns: header.filter((_, i) => mapping[i] === "skip" && header[i]!.trim()),
+  };
 }

@@ -3,6 +3,7 @@ import { toLegacyProject } from "../../legacy/legacyView";
 import { getFontOptions, } from "../../lib/fonts";
 import { formatLineCaption } from "../../lib/lineCaption";
 import { updateSettings } from "../../model/edits";
+import { fieldOn } from "../../model/shotFields";
 import { isCaptionFieldId } from "../../model/registry";
 import type { LineDefaults, Outline, ProjectSettings, ShapeDefaults, TextDefaults, } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
@@ -42,8 +43,8 @@ export function useSettingsParts() {
       return { ...p, markDefaults: { ...p.markDefaults, line, shape: strip(p.markDefaults.shape), text: strip(p.markDefaults.text) } };
     });
 
-  // Every caption field the project stores, including Angle, Cast, Tags and Setup.
-  const captionFields = s.captions.fields.filter((field) => isCaptionFieldId(field.id));
+  // Every caption field the project stores, less those turned off in Columns.
+  const captionFields = s.captions.fields.filter((field) => isCaptionFieldId(field.id) && fieldOn(project, field.id));
   const moveField = (id: string, step: -1 | 1) => {
     const index = captionFields.findIndex((field) => field.id === id);
     const other = captionFields[index + step];

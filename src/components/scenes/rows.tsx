@@ -1,3 +1,4 @@
+import { fieldOn } from "../../model/shotFields";
 import { revisionColor, revisionLabel } from "../../model/revisions";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -19,6 +20,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fieldWithDivider } from "../../model/captions";
 import { choiceLabel } from "../../model/registry";
+import { useOptionList } from "../properties/ListFields";
 import type { ListedScene, ListedShot } from "../../model/shotList";
 import type { Project, Scene, Shot } from "../../model/types";
 
@@ -60,16 +62,26 @@ function InlineField({
 }: InlineFieldProps) {
   const [draft, setDraft] = useState(value);
   const done = useRef(false);
-  const listId = suggestions ? `scene-list-${label.replace(/\W+/g, "-")}` : undefined;
+  const [typed, setTyped] = useState("");
+  const options = useOptionList({ label, options: suggestions ?? [], typed, chosen: value, onPick: (option) => finish(true, undefined, option) });
 
   useEffect(() => {
     if (editing) {
       setDraft(value);
+      setTyped("");
       done.current = false;
     }
     // Only when editing starts; later changes to `value` must not reset the draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
+
+  const finish = (save: boolean, move?: 1 | -1, text = draft) => {
+    if (done.current) return;
+    done.current = true;
+    if (save && text !== value) onCommit(text);
+    options.show(false);
+    onEnd(move);
+  };
 
   if (!editing) {
     const start = (e: React.MouseEvent) => {
@@ -88,29 +100,30 @@ function InlineField({
     );
   }
 
-  const finish = (save: boolean, move?: 1 | -1) => {
-    if (done.current) return;
-    done.current = true;
-    if (save && draft !== value) onCommit(draft);
-    onEnd(move);
-  };
-
   return (
-    <>
+    <span className={`inline-suggest ${className}`}>
       <input
         className={`inline-input ${className}`}
+        {...options.inputProps}
         aria-label={label}
         autoFocus
         value={draft}
-        list={listId}
         size={Math.max(3, draft.length + 1)}
-        onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => setDraft(e.target.value)}
+        onFocus={(e) => {
+          e.currentTarget.select();
+          options.show(true);
+        }}
+        onChange={(e) => {
+          options.show(true);
+          setDraft(e.target.value);
+          setTyped(e.target.value);
+        }}
         onClick={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
         onBlur={() => finish(true)}
         onKeyDown={(e) => {
           e.stopPropagation();
+          if (options.onKeyDown(e)) return;
           if (e.key === "Enter") finish(true);
           else if (e.key === "Escape") finish(false);
           else if (e.key === "Tab") {
@@ -119,24 +132,19 @@ function InlineField({
           }
         }}
       />
-      {suggestions && (
-        <datalist id={listId}>
-          {suggestions.map((s) => (
-            <option key={s} value={s} />
-          ))}
-        </datalist>
-      )}
-    </>
+      {options.list}
+    </span>
   );
 }
 
-/** Tracks which of a row's fields is being edited, and moves between them with Tab. */
-function useRowEditing(fieldCount: number) {
+/** Which of a row's fields is being edited. Tab moves on, past fields that aren't `shown`. */
+function useRowEditing(fieldCount: number, shown: (index: number) => boolean = () => true) {
   const [editing, setEditing] = useState<number | null>(null);
   const end = (move?: 1 | -1) =>
     setEditing((current) => {
       if (current === null || !move) return null;
-      const next = current + move;
+      let next = current + move;
+      while (next >= 0 && next < fieldCount && !shown(next)) next += move;
       return next >= 0 && next < fieldCount ? next : null;
     });
   return { editing, setEditing, end };
@@ -183,6 +191,8 @@ const PRIORITY_ICONS: Record<string, ReactNode> = {
   low: <ArrowDown {...ICON} />,
 };
 
+const INLINE_FIELDS = ["type", "subject", "additionalInfo"] as const;
+
 export type ShotRowProps = {
   item: ListedShot;
   sceneId: string;
@@ -208,7 +218,8 @@ export function ShotRow({
 }: ShotRowProps) {
   const { shot, id } = item;
   const lists = project.settings.lists;
-  const { editing, setEditing, end } = useRowEditing(3);
+  const on = (id: string) => fieldOn(project, id);
+  const { editing, setEditing, end } = useRowEditing(3, (i) => on(INLINE_FIELDS[i]!));
   const sortable = useSortable({
     id: shot.id,
     data: { type: "shot" as const, sceneId },
@@ -283,7 +294,8 @@ export function ShotRow({
         if (e.target !== e.currentTarget) return;
         if (e.key === "F2") {
           e.preventDefault();
-          setEditing(0);
+          const first = INLINE_FIELDS.findIndex(on);
+          if (first >= 0) setEditing(first);
         } else if (e.key === "Enter") onSelect();
       }}
     >
@@ -296,26 +308,30 @@ export function ShotRow({
         <span className="revision-chip" style={{ background: revisionColor(shot.revision) }} title={`Changed in the ${revisionLabel(shot.revision)} revision`} />
       )}
       <span className="shot-fields">
-        {field(0, "type", "Shot type", "Type")}
-        {field(1, "subject", "Subject", "Subject")}
-        {field(2, "additionalInfo", "Additional info", "Info")}
+        {on("type") && field(0, "type", "Shot type", "Type")}
+        {on("subject") && field(1, "subject", "Subject", "Subject")}
+        {on("additionalInfo") && field(2, "additionalInfo", "Additional info", "Info")}
       </span>
-      <IconButton
-        label={`Status: ${statusLabel}. Click to change.`}
-        className={`slot status-${shot.status} ${shot.status === "planned" ? "slot-empty" : ""}`}
-        onClick={onCycleStatus}
-      >
-        {STATUS_ICONS[shot.status] ??
-          (shot.status === "planned" ? <Circle {...ICON} /> : <span className="slot-text">{statusLabel.slice(0, 2)}</span>)}
-      </IconButton>
-      <IconButton
-        label={`Priority: ${priorityLabel}. Click to change.`}
-        className={`slot priority-${shot.priority} ${shot.priority === "nice" ? "slot-empty" : ""}`}
-        onClick={onCyclePriority}
-      >
-        {PRIORITY_ICONS[shot.priority] ??
-          (shot.priority === "nice" ? <Star {...ICON} /> : <span className="slot-text">{priorityLabel.slice(0, 2)}</span>)}
-      </IconButton>
+      {on("status") && (
+        <IconButton
+          label={`Status: ${statusLabel}. Click to change.`}
+          className={`slot status-${shot.status} ${shot.status === "planned" ? "slot-empty" : ""}`}
+          onClick={onCycleStatus}
+        >
+          {STATUS_ICONS[shot.status] ??
+            (shot.status === "planned" ? <Circle {...ICON} /> : <span className="slot-text">{statusLabel.slice(0, 2)}</span>)}
+        </IconButton>
+      )}
+      {on("priority") && (
+        <IconButton
+          label={`Priority: ${priorityLabel}. Click to change.`}
+          className={`slot priority-${shot.priority} ${shot.priority === "nice" ? "slot-empty" : ""}`}
+          onClick={onCyclePriority}
+        >
+          {PRIORITY_ICONS[shot.priority] ??
+            (shot.priority === "nice" ? <Star {...ICON} /> : <span className="slot-text">{priorityLabel.slice(0, 2)}</span>)}
+        </IconButton>
+      )}
       <IconButton
         label={shot.visible ? `Hide shot ${id} on the script` : `Show shot ${id} on the script`}
         className={shot.visible ? "eye" : "eye eye-off"}

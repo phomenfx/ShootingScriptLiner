@@ -5,7 +5,9 @@
  */
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useMemo, useState } from "react";
-import { guessMapping, IMPORT_FIELDS, parseTable, planImport, rememberMapping, type ImportField, type ImportMode } from "../model/shotImport";
+import { guessMapping, importFields, parseTable, planImport, rememberMapping, turnedOffHeaders, type ImportField, type ImportMode } from "../model/shotImport";
+import { rememberingTags } from "../model/suggestions";
+import { usePrefsStore } from "../stores/prefsStore";
 import { breakUndoGroup, useProjectStore } from "../stores/projectStore";
 import { useSessionStore } from "../stores/sessionStore";
 
@@ -16,6 +18,7 @@ export function ImportDialog() {
   const setOpen = useSessionStore((s) => s.setImportOpen);
   const pending = useSessionStore((s) => s.importText);
   const project = useProjectStore((s) => s.project);
+  const off = project.settings.fieldsOff;
   const [text, setText] = useState("");
   const [mapping, setMapping] = useState<ImportField[]>([]);
   const [mode, setMode] = useState<ImportMode>("update");
@@ -33,14 +36,14 @@ export function ImportDialog() {
     setText(next);
     setSource(name);
     const header = parseTable(next)[0] ?? [];
-    setMapping(guessMapping(header, useProjectStore.getState().project.settings.importMapping));
+    setMapping(guessMapping(header, useProjectStore.getState().project.settings.importMapping, useProjectStore.getState().project.settings.fieldsOff));
   }
 
   const rows = useMemo(() => parseTable(text), [text]);
   const header = useMemo(() => rows[0] ?? [], [rows]);
   const plan = useMemo(
-    () => (rows.length > 1 ? planImport(project, rows, mapping.length === header.length ? mapping : guessMapping(header, project.settings.importMapping), mode) : null),
-    [project, rows, mapping, mode, header]
+    () => (rows.length > 1 ? planImport(project, rows, mapping.length === header.length ? mapping : guessMapping(header, project.settings.importMapping, off), mode) : null),
+    [project, rows, mapping, mode, header, off]
   );
 
   const close = () => {
@@ -63,18 +66,19 @@ export function ImportDialog() {
 
   const apply = () => {
     if (!plan) return;
-    const used = mapping.length === header.length ? mapping : guessMapping(header, project.settings.importMapping);
+    const used = mapping.length === header.length ? mapping : guessMapping(header, project.settings.importMapping, off);
     breakUndoGroup();
     // The column choices are remembered with the project for the next import.
     useProjectStore.getState().apply((current) => {
-      const next = planImport(current, rows, used, mode).project;
-      return { ...next, settings: { ...next.settings, importMapping: rememberMapping(current.settings.importMapping, header, used) } };
+      const next = rememberingTags((p) => planImport(p, rows, used, mode).project, usePrefsStore.getState().suggestionDefaults)(current);
+      return { ...next, settings: { ...next.settings, importMapping: rememberMapping(current.settings.importMapping, header, used, current.settings.fieldsOff) } };
     });
     breakUndoGroup();
     close();
   };
 
   const sample = rows[1] ?? [];
+  const turnedOff = turnedOffHeaders(header, project.settings.importMapping, off);
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && close()}>
       <Dialog.Portal>
@@ -117,7 +121,7 @@ export function ImportDialog() {
                             value={mapping[i] ?? "skip"}
                             onChange={(e) => setMapping(header.map((_, j) => (j === i ? (e.target.value as ImportField) : (mapping[j] ?? "skip"))))}
                           >
-                            {IMPORT_FIELDS.map((f) => (
+                            {importFields(off).map((f) => (
                               <option key={f.id} value={f.id}>
                                 {f.label}
                               </option>
@@ -141,8 +145,16 @@ export function ImportDialog() {
                 {plan && (
                   <p className="import-summary">
                     {plural(rows.length - 1, "row")}: {plural(plan.newScenes, "new scene")}, {plural(plan.updatedShots, "updated shot")},{" "}
-                    {plural(plan.newShots, "new shot")}.
-                    {plan.skippedColumns.length > 0 && <> Not imported: {plan.skippedColumns.join(", ")}.</>} Nothing is deleted, and lines on the
+                    {plural(plan.newShots, "new shot")}
+                    {plan.unchangedShots > 0 && <>, {plural(plan.unchangedShots, "shot")} already up to date</>}.
+                    {plan.repeatedRows > 0 && (
+                      <>
+                        {" "}
+                        {plural(plan.repeatedRows, "row")} {plan.repeatedRows === 1 ? "repeats" : "repeat"} a shot ID, so the last row with that ID wins.
+                      </>
+                    )}
+                    {plan.skippedColumns.length > 0 && <> Not imported: {plan.skippedColumns.join(", ")}.</>}
+                    {turnedOff.length > 0 && <> To import {turnedOff.join(", ")}, turn {turnedOff.length === 1 ? "that column" : "those columns"} on in Settings.</>} Nothing is deleted, and lines on the
                     script stay as they are. Undo takes it all back.
                   </p>
                 )}

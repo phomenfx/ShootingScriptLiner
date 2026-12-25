@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, } from "react";
 import { loadBundledFonts } from "../../lib/fonts";
 import { useSessionStore } from "../../stores/sessionStore";
 import type { Section } from "./fields";
-import { generalSection, shotsSection, suggestionsSection, scriptDrawingSection } from "./projectSections";
+import { columnsSection, generalSection, shotsSection, suggestionsSection, scriptDrawingSection } from "./projectSections";
 import { captionsSection, markDefaultsSection } from "./markSections";
 import { appearanceSection, interactionSection, performanceSection, shortcutsSection, settingsFileSection, aboutSection } from "./preferenceSections";
 import { useSettingsParts } from "./useSettingsParts";
@@ -29,6 +29,7 @@ export function SettingsDialog() {
   const sections: Section[] = [
     generalSection(parts),
     shotsSection(parts),
+    columnsSection(parts),
     suggestionsSection(parts),
     captionsSection(parts),
     markDefaultsSection(parts),
@@ -129,6 +130,7 @@ export function SettingsDialog() {
                   <h3>
                     {section.title} <span>{section.group}</span>
                   </h3>
+                  {section.intro && <p className="settings-intro">{section.intro}</p>}
                   {section.rows.map((row) => (
                     <div className={`set-row${row.stacked ? " set-row-stacked" : ""}`} key={row.label}>
                       <span className="set-label" title={row.hint}>

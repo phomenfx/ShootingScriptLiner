@@ -290,6 +290,14 @@
   font: inherit;
 }
 
+/* While a heading is edited, its list hangs below the row. */
+.inline-suggest {
+  position: relative;
+}
+.scene-heading:has(.inline-suggest) {
+  overflow: visible;
+}
+
 /* Row buttons: fold, status, priority, eye, delete */
 .row-btn {
   display: grid;

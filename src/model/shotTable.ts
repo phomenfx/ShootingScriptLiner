@@ -2,6 +2,7 @@
  * The shot-list table: its columns, how each cell reads and writes, pasting a
  * block of cells, and filters. Columns match the CSV export.
  */
+import { EXTRA_FIELDS, fieldOn, type ShotList } from "./shotFields";
 import { revisionLabel } from "./revisions";
 import { cameraNames, effectiveShot } from "./captions";
 import * as edits from "./edits";
@@ -61,6 +62,17 @@ function textColumn(id: keyof Shot & string, label: string, width: number): Tabl
     width,
     read: (_p, _scene, shot) => ({ text: String(shot[id] ?? "").trim() }),
     write: (_p, shot, text) => setField(id, text.trim() as Shot[typeof id])(shot.id),
+  };
+}
+
+/** A list of tags on the shot. */
+function listColumn(id: "cast" | ShotList, label: string, width: number): TableColumn {
+  return {
+    id,
+    label,
+    width,
+    read: (_p, _s, shot) => ({ text: joined(shot[id]), chips: shot[id] ?? [] }),
+    write: (_p, shot, text) => setField(id, splitList(text))(shot.id),
   };
 }
 
@@ -148,8 +160,9 @@ function camerasFromLenses(text: string, current: CameraRow[] = []): CameraRow[]
   );
 }
 
-/** The table's columns for this project: Revision only while revisions are tracked. */
-export const projectColumns = (project: Project) => (project.settings.revisions?.enabled ? TABLE_COLUMNS : TABLE_COLUMNS.filter((c) => c.id !== "revision"));
+/** The table's columns for this project: those turned on in Settings, and Revision only while revisions are tracked. */
+export const projectColumns = (project: Project) =>
+  TABLE_COLUMNS.filter((c) => (c.id === "revision" ? !!project.settings.revisions?.enabled : fieldOn(project, c.id)));
 
 const ALL_COLUMNS: TableColumn[] = [
   {
@@ -194,13 +207,7 @@ const ALL_COLUMNS: TableColumn[] = [
     write: (p, shot, text) => setField("angle", keyForTypedText("angle", text, p.settings.lists))(shot.id),
   },
   textColumn("subject", "Subject", 7),
-  {
-    id: "cast",
-    label: "Cast",
-    width: 8,
-    read: (_p, _s, shot) => ({ text: joined(shot.cast), chips: shot.cast ?? [] }),
-    write: (_p, shot, text) => setField("cast", splitList(text))(shot.id),
-  },
+  listColumn("cast", "Cast", 8),
   textColumn("additionalInfo", "Additional info", 8),
   {
     id: "tags",
@@ -244,6 +251,13 @@ const ALL_COLUMNS: TableColumn[] = [
   ),
   inheritedColumn("date", "Date", 6.5, (v) => v ?? "", (t) => t.trim()),
   textColumn("notes", "Notes", 10),
+  inheritedColumn("indicator", "INT/EXT", 5, (v) => v ?? "", (t) => t.trim()),
+  inheritedColumn("location", "Location", 9, (v) => v ?? "", (t) => t.trim()),
+  inheritedColumn("time", "Time of day", 6, (v) => v ?? "", (t) => t.trim()),
+  ...EXTRA_FIELDS.map((f): TableColumn => {
+    if (!f.list) return f.inherits ? inheritedColumn(f.id, f.label, f.width, (v) => v ?? "", (t) => t.trim()) : textColumn(f.id, f.label, f.width);
+    return f.inherits ? inheritedColumn(f.id, f.label, f.width, (v) => joined(v), (t) => splitList(t), true) : listColumn(f.id, f.label, f.width);
+  }),
   {
     id: "pages",
     label: "Pages",
@@ -273,7 +287,12 @@ const ALL_COLUMNS: TableColumn[] = [
 /** The table's starting column order. Columns not named here follow, in the order above. */
 const DEFAULT_COLUMN_ORDER = [
   "shot", "status", "priority", "type", "angle", "subject", "movement", "additionalInfo", "system", "cast", "tags",
-  "notes", "date", "pages", "eighths", "setup", "estimatedMinutes", "camera", "lens", "audio", "fps", "sync", "lines",
+  "notes", "date", "pages", "eighths", "setup", "estimatedMinutes", "camera", "lens",
+  ...EXTRA_FIELDS.filter((f) => f.group === "camera").map((f) => f.id),
+  "audio", "fps", "sync",
+  ...EXTRA_FIELDS.filter((f) => f.group === "sound").map((f) => f.id),
+  ...EXTRA_FIELDS.filter((f) => f.group === "departments").map((f) => f.id),
+  "indicator", "location", "time", "lines",
 ];
 const rank = (id: string) => {
   const at = DEFAULT_COLUMN_ORDER.indexOf(id);

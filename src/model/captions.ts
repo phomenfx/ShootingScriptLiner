@@ -5,18 +5,29 @@
 import { formatExcelDate } from "../lib/dateFormat";
 import type { FoundShot } from "./edits";
 import { CAPTION_FIELDS, choiceLabel } from "./registry";
+import { EXTRA_FIELDS, fieldOn, SCENE_LISTS, SCENE_TEXTS, type SceneExtras } from "./shotFields";
 import { joinShotNumber, sceneNumber, shotSuffixes } from "./numbering";
 import { shotIdLabel } from "./shotList";
 import type { CameraRow, CaptionDivider, CaptionField, MarkOwn, Project, Scene, Shot, ShotOwn } from "./types";
 
 export type EffectiveShot = Required<Pick<ShotOwn, "indicator" | "location" | "time" | "movement" | "system" | "cameras" | "audio">> &
-  Pick<ShotOwn, "fps" | "sync" | "date">;
+  Pick<ShotOwn, "fps" | "sync" | "date" | keyof SceneExtras>;
 
 /** Every inheritable value as the shot uses it: its override when unlocked, else the scene's. */
 export function effectiveShot(scene: Scene, shot: Shot): EffectiveShot {
   const own = shot.own ?? {};
   const d = scene.defaults;
+  const extras: SceneExtras = {};
+  for (const id of SCENE_TEXTS) {
+    const value = own[id] ?? d[id];
+    if (value !== undefined) extras[id] = value;
+  }
+  for (const id of SCENE_LISTS) {
+    const value = own[id] ?? d[id];
+    if (value !== undefined) extras[id] = value;
+  }
   return {
+    ...extras,
     indicator: own.indicator ?? scene.heading.indicator,
     location: own.location ?? scene.heading.location,
     time: own.time ?? scene.heading.time,
@@ -38,8 +49,9 @@ function cameraLenses(cameras: CameraRow[]): string[] {
   return cameras.flatMap((camera) => camera.lenses);
 }
 
-/** Whether a field prints for this shot: its own checkbox when set, else the project setting. */
+/** Whether a field prints for this shot: its own checkbox when set, else the project setting. A field that's turned off never does. */
 export function printsField(project: Project, shot: Shot, fieldId: string): boolean {
+  if (!fieldOn(project, fieldId)) return false;
   const own = shot.print?.[fieldId];
   if (typeof own === "boolean") return own;
   const field = project.settings.captions.fields.find((f) => f.id === fieldId);
@@ -85,6 +97,7 @@ function captionNumber(project: Project, found: FoundShot): string {
  * no checkbox of its own follows the field's setting.
  */
 export function cameraRowPrints(project: Project, shot: Shot, part: "camera" | "lens", index: number): boolean {
+  if (!fieldOn(project, part)) return false;
   const own = shot.print?.[`${part}:${index}`];
   return typeof own === "boolean" ? own : printsField(project, shot, part);
 }
@@ -170,8 +183,12 @@ export function captionFieldText(project: Project, found: FoundShot, fieldId: st
       return text(own?.notes, shot.notes);
     case "setup":
       return text(own?.setup, shot.setup);
-    default:
-      return "";
+    default: {
+      const extra = EXTRA_FIELDS.find((f) => f.id === fieldId);
+      if (!extra) return "";
+      const value = own?.[extra.id] ?? (extra.inherits ? e[extra.id] : shot[extra.id]);
+      return Array.isArray(value) ? list(value) : (value?.trim() ?? "");
+    }
   }
 }
 

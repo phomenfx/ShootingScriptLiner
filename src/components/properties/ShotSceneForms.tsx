@@ -1,5 +1,6 @@
-import { suggestionsFor, type SuggestionField } from "../../model/suggestions";
-import { TagPicker } from "./TagPicker";
+import { EXTRA_FIELDS, FIELD_GROUPS, fieldOn } from "../../model/shotFields";
+import { remembersTyped, SUGGESTION_FIELDS, suggestionsFor, type SuggestionField } from "../../model/suggestions";
+import { rememberTyped, TagInput, TagPicker } from "./ListFields";
 import { revisionColor, revisionLabel } from "../../model/revisions";
 import { sceneNumber, shotSuffixes } from "../../model/numbering";
 import { Plus, X } from "lucide-react";
@@ -9,12 +10,12 @@ import { cameraRowPrints, captionFieldText, printsField, printsSceneNumber, shot
 import { createShot } from "../../model/defaults";
 import * as edits from "../../model/edits";
 import { describeLength, formatEighths, formatPageRange, sceneLength, shotLength } from "../../model/pageLength";
-import { choiceEntries, choiceLabel, keyForTypedText } from "../../model/registry";
+import { choiceEntries, choiceLabel, keyForText, keyForTypedText } from "../../model/registry";
 import type {CameraRow, LineMark, MarkOwn, Project, Scene, Shot, ShotOwn, TextMark } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
-import { Chips, ColorField, CommitInput, Field, Footer, FooterButton, Group, Lockable, LockButton, NumberInput, Select, TextInput } from "./parts";
+import { ColorField, CommitInput, Field, Footer, FooterButton, Group, Lockable, LockButton, NumberInput, Select, TextInput } from "./parts";
 
 const INDICATORS = ["INT.", "EXT.", "INT./EXT."];
 const TIMES = ["DAY", "NIGHT", "DAWN", "DUSK", "MORNING", "EVENING", "LATER", "CONTINUOUS"];
@@ -39,12 +40,15 @@ type RowPrint = {
 
 function CameraRows({
   cameras,
-  disabled,
   print,
+  name: showName,
+  lens: showLens,
   onChange,
 }: {
   cameras: CameraRow[];
-  disabled?: boolean;
+  /** Whether camera names and lenses are in use (Settings > Columns). */
+  name: boolean;
+  lens: boolean;
   print?: RowPrint;
   onChange: (cameras: CameraRow[]) => void;
 }) {
@@ -65,46 +69,106 @@ function CameraRows({
     <div className="pf-cameras">
       {cameras.map((camera, index) => (
         <div className="pf-camera" key={index}>
-          {tick("camera", index, camera.name || `camera ${index + 1}`)}
-          <input
-            className="pf-input pf-camera-name"
-            aria-label={`Camera ${index + 1} name`}
-            placeholder="Cam"
-            value={camera.name}
-            disabled={disabled}
-            onChange={(e) => setRow(index, { name: e.target.value })}
-          />
-          {tick("lens", index, camera.name || `camera ${index + 1}`)}
-          <TagPicker
-            field="lenses"
-            values={camera.lenses}
-            label={`Lenses of camera ${camera.name || index + 1}`}
-            placeholder="Lens…"
-            disabled={disabled}
-            onChange={(lenses) => setRow(index, { lenses })}
-          />
-          {!disabled && (
-            <button type="button" className="pf-icon-btn" title="Remove camera" aria-label={`Remove camera ${camera.name || index + 1}`} onClick={() => {
-                print?.removed(index);
-                onChange(cameras.filter((_, i) => i !== index));
-              }}>
-              <X size={13} strokeWidth={1.75} />
-            </button>
+          {showName && (
+            <>
+              {tick("camera", index, camera.name || `camera ${index + 1}`)}
+              <input
+                className="pf-input pf-camera-name"
+                aria-label={`Camera ${index + 1} name`}
+                placeholder="Cam"
+                value={camera.name}
+                onChange={(e) => setRow(index, { name: e.target.value })}
+              />
+            </>
           )}
+          {showLens && (
+            <>
+              {tick("lens", index, camera.name || `camera ${index + 1}`)}
+              <TagPicker
+                field="lenses"
+                values={camera.lenses}
+                label={`Lenses of camera ${camera.name || index + 1}`}
+                placeholder="Lens…"
+                onChange={(lenses) => setRow(index, { lenses })}
+              />
+            </>
+          )}
+          <button type="button" className="pf-icon-btn" title="Remove camera" aria-label={`Remove camera ${camera.name || index + 1}`} onClick={() => {
+              print?.removed(index);
+              onChange(cameras.filter((_, i) => i !== index));
+            }}>
+            <X size={13} strokeWidth={1.75} />
+          </button>
         </div>
       ))}
-      {!disabled && (
-        <button type="button" className="pf-btn pf-btn-small" onClick={() => onChange([...cameras, { name: "", lenses: [] }])}>
-          <Plus size={12} strokeWidth={2} /> Camera
-        </button>
-      )}
-      {disabled && cameras.length === 0 && <span className="pf-none">None</span>}
+      <button type="button" className="pf-btn pf-btn-small" onClick={() => onChange([...cameras, { name: "", lenses: [] }])}>
+        <Plus size={12} strokeWidth={2} /> Camera
+      </button>
     </div>
   );
 }
 
-function syncOptions(project: Project) {
-  return [{ value: "", label: "—" }, ...choiceEntries("sync", project.settings.lists).map((e) => ({ value: e.key, label: e.label }))];
+const cameraLabel = (project: Project) => (!fieldOn(project, "camera") ? "Lens" : !fieldOn(project, "lens") ? "Camera" : "Camera and lens");
+
+/* ---------- fields ---------- */
+
+/** The fields both forms draw the same way: what they hold and how they look. */
+const FORM_FIELDS = [
+  { id: "type", label: "Shot type", inherits: false, list: false, placeholder: "WS, MS, CU…" },
+  { id: "angle", label: "Angle", inherits: false, list: false },
+  { id: "subject", label: "Subject", inherits: false, list: false, wide: true },
+  { id: "cast", label: "Cast", inherits: false, list: true, wide: true },
+  { id: "additionalInfo", label: "Additional info", inherits: false, list: false, wide: true },
+  { id: "setup", label: "Setup", inherits: false, list: false },
+  { id: "notes", label: "Notes", inherits: false, list: false, wide: true, multiline: true },
+  { id: "indicator", label: "Indicator", inherits: true, list: false },
+  { id: "location", label: "Location", inherits: true, list: false },
+  { id: "time", label: "Time", inherits: true, list: false },
+  { id: "movement", label: "Movement", inherits: true, list: true, wide: true },
+  { id: "system", label: "System", inherits: true, list: true, wide: true },
+  { id: "fps", label: "FPS", inherits: true, list: false },
+  { id: "audio", label: "Audio", inherits: true, list: true, wide: true },
+  { id: "sync", label: "Sync", inherits: true, list: false },
+  { id: "date", label: "Scheduled date", inherits: true, list: false, wide: true, type: "date" },
+  ...EXTRA_FIELDS,
+] as const;
+
+type AnyField = (typeof FORM_FIELDS)[number];
+/** Fields only the shot has. On a mark's Shot tab each can be that mark's own. */
+type MarkField = Extract<AnyField, { inherits: false }>["id"] | "tags";
+type FormField = { id: AnyField["id"]; label: string; inherits: boolean; list: boolean; wide?: boolean; placeholder?: string; multiline?: boolean; type?: "date" };
+type FieldValue = string | string[];
+
+const formField = (id: string): FormField | undefined => FORM_FIELDS.find((f) => f.id === id);
+const groupIds = (label: string) => FIELD_GROUPS.find((g) => g.label === label)!.ids;
+const hasSuggestions = (id: string): id is SuggestionField => SUGGESTION_FIELDS.some((f) => f.id === id);
+
+/** The input for one field: tags, a text field with a list, or plain text. */
+function FieldInput({ project, field: f, value, onChange, onBlur }: { project: Project; field: FormField; value: FieldValue | undefined; onChange: (value: FieldValue) => void; onBlur?: (text: string) => void }) {
+  const myDefaults = usePrefsStore((s) => s.suggestionDefaults);
+  if (f.list) return <TagPicker field={f.id as SuggestionField} values={(value as string[] | undefined) ?? []} label={`Add ${f.label}`} onChange={onChange} />;
+  const { lists } = project.settings;
+  const text = (value as string | undefined) ?? "";
+  const common = { label: f.label, placeholder: f.placeholder, multiline: f.multiline, type: f.type };
+  // Angle and sync keep a key for their usual values, and show its label.
+  if (f.id === "sync")
+    return <TextInput {...common} value={choiceLabel("sync", text, lists)} suggestions={choiceEntries("sync", lists).map((e) => e.label)} onChange={(t) => onChange(keyForText("sync", t, lists))} onBlur={onBlur} />;
+  if (f.id === "angle")
+    return <TextInput {...common} value={choiceLabel("angle", text, lists)} suggestions={suggestionsFor(project, "angle", myDefaults)} onChange={(t) => onChange(keyForTypedText("angle", t, lists))} onBlur={onBlur} />;
+  const id: string = f.id;
+  const suggestions = id === "indicator" ? INDICATORS : id === "time" ? TIMES : hasSuggestions(id) ? suggestionsFor(project, id, myDefaults) : undefined;
+  return (
+    <TextInput
+      {...common}
+      value={text}
+      suggestions={suggestions}
+      onChange={onChange}
+      onBlur={(t) => {
+        onBlur?.(t);
+        if (hasSuggestions(id) && remembersTyped(id)) rememberTyped(id, [t]);
+      }}
+    />
+  );
 }
 
 /* ---------- shot ---------- */
@@ -123,13 +187,9 @@ type ShotInspectorProps = {
   markId?: string;
 };
 
-type MarkField = "type" | "angle" | "subject" | "cast" | "tags" | "additionalInfo" | "setup" | "notes";
-
 export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspectorProps) {
   const { scene, shot, sceneIndex, shotIndex } = found;
-  const myDefaults = usePrefsStore((s) => s.suggestionDefaults);
-  /** The dropdown list for a field: the project's, else my defaults. */
-  const suggestions = (field: SuggestionField) => suggestionsFor(project, field, myDefaults);
+  const on = (id: string) => fieldOn(project, id);
   const style = project.settings.general.shotIdStyle;
   const sceneNo = sceneNumber(project, sceneIndex);
   const shotNo = shotSuffixes(scene, style)[shotIndex] ?? "";
@@ -178,7 +238,7 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
   const withMarkLock = (key: MarkField, field: ReactNode) => {
     if (!mark) return field;
     const locked = !isOwn(key);
-    const empty = key === "cast" || key === "tags" ? [] : "";
+    const empty = key === "tags" || formField(key)?.list ? [] : "";
     return (
       <Lockable
         locked={locked}
@@ -269,29 +329,39 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
   };
   const lockOf = (l: { locked: boolean; what: string; onToggle: () => void }) => ({ locked: l.locked, what: l.what, onToggle: l.onToggle });
 
-  const inheritText = (field: "indicator" | "location" | "time" | "fps" | "date", label: string, suggestions?: string[], type?: "date") => {
-    const l = inherit(field, "");
+  /** One field of the form, unless it's turned off. */
+  const field = (fieldId: string) => {
+    const f = formField(fieldId);
+    if (!f || !on(f.id)) return null;
+    let control: ReactNode;
+    if (f.inherits) {
+      const l = inherit(f.id as keyof ShotOwn, (f.list ? [] : "") as never);
+      control = (
+        <Lockable {...lockOf(l)}>
+          <FieldInput
+            project={project}
+            field={f}
+            value={l.value as FieldValue | undefined}
+            onChange={(value) => l.set(value as never)}
+            // An unlocked field left empty goes back to following.
+            onBlur={(text) => text.trim() === "" && !l.locked && l.onToggle()}
+          />
+        </Lockable>
+      );
+    } else {
+      const key = f.id as MarkField;
+      control = withMarkLock(key, <FieldInput project={project} field={f} value={shown(key)} onChange={(value) => write(key, value as never)} onBlur={relockMarkIfEmpty(key)} />);
+    }
     return (
-      <Lockable {...lockOf(l)}>
-        <TextInput
-          type={type}
-          label={label}
-          value={l.value ?? ""}
-          suggestions={suggestions}
-          onChange={(value) => l.set(value)}
-          // An unlocked field left empty goes back to following.
-          onBlur={(value) => {
-            if (value.trim() === "" && !l.locked) l.onToggle();
-          }}
-        />
-      </Lockable>
+      <Field key={f.id} label={f.label} wide={f.wide} {...print(f.id)}>
+        {control}
+      </Field>
     );
   };
 
-
   const tagLabel = (key: string) => choiceLabel("tags", key, lists);
   const setTags = (labels: string[]) => {
-    // Chips hand back keys for existing tags and typed text for new ones.
+    // The field hands back keys for existing tags and typed text for new ones.
     const known = lists.tags ?? [];
     const added = [...known];
     const keys = labels.map((value) => {
@@ -325,11 +395,7 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
     step(edits.deleteLinesForShot(shot.id));
   };
 
-  const movement = inherit("movement", []);
-  const system = inherit("system", []);
   const cameras = inherit("cameras", []);
-  const audio = inherit("audio", []);
-  const sync = inherit("sync", "");
   const rowPrint = {
     prints: (part: "camera" | "lens", index: number) => cameraRowPrints(project, printShot, part, index),
     set: (part: "camera" | "lens", index: number, on: boolean) =>
@@ -353,9 +419,33 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
       ),
   };
 
+  /** The fields of one group, in the order Settings lists them. Cameras and lenses share a control. */
+  const fieldsOf = (label: string) =>
+    groupIds(label).map((fieldId) =>
+      fieldId === "camera" && (on("camera") || on("lens")) ? (
+        <div className="pf-field pf-wide" key="camera">
+          <span className="pf-label">
+            {cameraLabel(project)}
+            <span className="pf-label-end">
+              <LockButton {...lockOf(cameras)} />
+            </span>
+          </span>
+          <CameraRows cameras={cameras.value ?? []} print={rowPrint} lens={on("lens")} name={on("camera")} onChange={cameras.set} />
+        </div>
+      ) : (
+        field(fieldId)
+      )
+    );
+  const section = (name: string, label: string) =>
+    groupIds(label).some(on) && (
+      <Group name={name} title={label}>
+        {fieldsOf(label)}
+      </Group>
+    );
+
   return (
     <>
-      <div className="pf-scroll">
+      <div className="pf-scroll pf-fill">
         <div className="pf-shot-top">
           <ColorField color={shot.color} label={`Color of shot ${id}`} onChange={(color) => patch({ color })} />
           {shot.revision && project.settings.revisions?.enabled && (
@@ -390,127 +480,50 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
           >
             <CommitInput label="Shot number" value={shotNo} auto={shot.number === undefined} onCommit={(text) => commands.renumberShot(shot.id, sceneNo, text, linkId)} />
           </Field>
-          <Field label="Shot type" {...print("type")}>
-            {withMarkLock(
-              "type",
-              <TextInput
-                label="Shot type"
-                value={shown("type") ?? ""}
-                placeholder="WS, MS, CU…"
-                suggestions={suggestions("type")}
-                onChange={(type) => write("type", type)}
-                onBlur={relockMarkIfEmpty("type")}
-              />
-            )}
-          </Field>
-          <Field label="Angle" {...print("angle")}>
-            {withMarkLock(
-              "angle",
-              <TextInput
-                label="Angle"
-                value={choiceLabel("angle", shown("angle"), lists)}
-                suggestions={suggestions("angle")}
-                onChange={(text) => write("angle", keyForTypedText("angle", text, lists))}
-                onBlur={relockMarkIfEmpty("angle")}
-              />
-            )}
-          </Field>
-          <Field label="Subject" wide {...print("subject")}>
-            {withMarkLock(
-              "subject",
-              <TextInput label="Subject" value={shown("subject") ?? ""} onChange={(subject) => write("subject", subject)} onBlur={relockMarkIfEmpty("subject")} />
-            )}
-          </Field>
-          <Field label="Cast" wide {...print("cast")}>
-            {withMarkLock("cast", <TagPicker field="cast" values={shown("cast") ?? []} label="Add cast" onChange={(cast) => write("cast", cast)} />)}
-          </Field>
-          <Field label="Tags" wide {...print("tags")}>
-            {withMarkLock(
-              "tags",
-              <Chips values={shown("tags") ?? []} label="Add tag" display={tagLabel} suggestions={(lists.tags ?? []).map((t) => t.label)} onChange={setTags} />
-            )}
-          </Field>
-          <Field label="Additional info" wide {...print("additionalInfo")}>
-            {withMarkLock(
-              "additionalInfo",
-              <TextInput
-                label="Additional info"
-                value={shown("additionalInfo") ?? ""}
-                onChange={(additionalInfo) => write("additionalInfo", additionalInfo)}
-                onBlur={relockMarkIfEmpty("additionalInfo")}
-              />
-            )}
-          </Field>
+          {field("type")}
+          {field("angle")}
+          {field("subject")}
+          {field("cast")}
+          {on("tags") && (
+            <Field label="Tags" wide {...print("tags")}>
+              {withMarkLock(
+                "tags",
+                <TagInput values={shown("tags") ?? []} label="Add Tags" display={tagLabel} suggestions={(lists.tags ?? []).map((t) => t.label)} onChange={setTags} />
+              )}
+            </Field>
+          )}
+          {field("additionalInfo")}
         </Group>
 
-        <Group name="shot-scene" title="Scene" note={`from scene ${sceneNumber(project, sceneIndex)}`}>
-          <div className="pf-three pf-wide">
-            <Field label="Indicator" {...print("indicator")}>
-              {inheritText("indicator", "Indicator", INDICATORS)}
-            </Field>
-            <Field label="Location" {...print("location")}>
-              {inheritText("location", "Location")}
-            </Field>
-            <Field label="Time" {...print("time")}>
-              {inheritText("time", "Time", TIMES)}
-            </Field>
-          </div>
-        </Group>
+        {groupIds("Place and time").some(on) && (
+          <Group name="shot-scene" title="Scene" note={`from scene ${sceneNumber(project, sceneIndex)}`}>
+            <div className="pf-three pf-wide">{fieldsOf("Place and time")}</div>
+          </Group>
+        )}
 
-        <Group name="shot-camera" title="Camera & Sound">
-          <Field label="Movement" wide {...print("movement")}>
-            <Lockable {...lockOf(movement)}>
-              <TagPicker field="movement" values={movement.value ?? []} label="Add movement" onChange={movement.set} />
-            </Lockable>
-          </Field>
-          <Field label="System" wide {...print("system")}>
-            <Lockable {...lockOf(system)}>
-              <TagPicker field="system" values={system.value ?? []} label="Add system" onChange={system.set} />
-            </Lockable>
-          </Field>
-          <div className="pf-field pf-wide">
-            <span className="pf-label">
-              Camera and lens
-              <span className="pf-label-end">
-                <LockButton {...lockOf(cameras)} />
-              </span>
-            </span>
-            <CameraRows cameras={cameras.value ?? []} print={rowPrint} onChange={cameras.set} />
-          </div>
-          <Field label="Audio" wide {...print("audio")}>
-            <Lockable {...lockOf(audio)}>
-              <TagPicker field="audio" values={audio.value ?? []} label="Add audio" onChange={audio.set} />
-            </Lockable>
-          </Field>
-          <Field label="FPS" {...print("fps")}>
-            {inheritText("fps", "FPS", suggestions("fps"))}
-          </Field>
-          <Field label="Sync" {...print("sync")}>
-            <Lockable {...lockOf(sync)}>
-              <Select label="Sync" value={sync.value ?? ""} options={syncOptions(project)} onChange={sync.set} />
-            </Lockable>
-          </Field>
-        </Group>
+        {section("shot-camera", "Camera")}
+        {section("shot-sound", "Sound")}
+        {section("shot-departments", "Departments")}
 
         <Group name="shot-schedule" title="Schedule & Notes">
-          <Field label="Status">
-            <Select label="Status" value={shot.status} options={choiceEntries("status", lists).map((e) => ({ value: e.key, label: e.label }))} onChange={(status) => patch({ status })} />
-          </Field>
-          <Field label="Priority">
-            <Select label="Priority" value={shot.priority} options={choiceEntries("priority", lists).map((e) => ({ value: e.key, label: e.label }))} onChange={(priority) => patch({ priority })} />
-          </Field>
-          <Field label="Setup" {...print("setup")}>
-            {withMarkLock("setup", <TextInput label="Setup" value={shown("setup") ?? ""} onChange={(setup) => write("setup", setup)} onBlur={relockMarkIfEmpty("setup")} />)}
-          </Field>
-          <Field label="Est. time">
-            <NumberInput label="Estimated time in minutes" value={shot.estimatedMinutes} min={0} max={9999} unit="min" allowEmpty onChange={(estimatedMinutes) => patch({ estimatedMinutes })} />
-          </Field>
-          <Field label="Scheduled date" wide {...print("date")}>
-            {inheritText("date", "Scheduled date", undefined, "date")}
-          </Field>
-          <Field label="Notes" wide {...print("notes")}>
-            {withMarkLock("notes", <TextInput multiline label="Notes" value={shown("notes") ?? ""} onChange={(notes) => write("notes", notes)} onBlur={relockMarkIfEmpty("notes")} />)}
-          </Field>
+          {on("status") && (
+            <Field label="Status">
+              <Select label="Status" value={shot.status} options={choiceEntries("status", lists).map((e) => ({ value: e.key, label: e.label }))} onChange={(status) => patch({ status })} />
+            </Field>
+          )}
+          {on("priority") && (
+            <Field label="Priority">
+              <Select label="Priority" value={shot.priority} options={choiceEntries("priority", lists).map((e) => ({ value: e.key, label: e.label }))} onChange={(priority) => patch({ priority })} />
+            </Field>
+          )}
+          {field("setup")}
+          {on("estimatedMinutes") && (
+            <Field label="Est. time">
+              <NumberInput label="Estimated time in minutes" value={shot.estimatedMinutes} min={0} max={9999} unit="min" allowEmpty onChange={(estimatedMinutes) => patch({ estimatedMinutes })} />
+            </Field>
+          )}
+          {field("date")}
+          {field("notes")}
         </Group>
 
         <p className="pf-summary">{describeLength(length)}</p>
@@ -539,22 +552,40 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
 
 export function SceneInspector({ project, scene }: { project: Project; scene: Scene }) {
   const sceneIndex = project.scenes.indexOf(scene);
+  const on = (id: string) => fieldOn(project, id);
   const number = sceneNumber(project, sceneIndex);
-  const myDefaults = usePrefsStore((s) => s.suggestionDefaults);
-  const sceneSuggestions = (field: SuggestionField) => suggestionsFor(project, field, myDefaults);
   const length = sceneLength(project, scene.shots.map((shot) => shot.id));
   const minutes = scene.shots.reduce((sum, shot) => sum + (shot.estimatedMinutes ?? 0), 0);
 
   const heading = (patch: Partial<Scene["heading"]>) =>
     apply(edits.updateScene(scene.id, (s) => ({ ...s, heading: { ...s.heading, ...patch } })));
-  const defaults = (patch: Partial<Scene["defaults"]>) =>
+  const setDefault = (key: keyof Scene["defaults"], value: FieldValue | CameraRow[]) =>
     apply(
       edits.updateScene(scene.id, (s) => {
-        const next = { ...s.defaults, ...patch };
-        for (const key of ["fps", "sync", "date"] as const) if (!next[key]) delete next[key];
+        const next = { ...s.defaults, [key]: value };
+        // Cameras, movement, system and audio are always there; other empty values are left out.
+        if (value.length === 0 && !["cameras", "movement", "system", "audio"].includes(key)) delete next[key];
         return { ...s, defaults: next };
       })
     );
+
+  /** The scene's value for one field its shots can take from it. */
+  const defaultField = (id: string) => {
+    if (id === "camera" && (on("camera") || on("lens")))
+      return (
+        <Field key={id} label={cameraLabel(project)} wide>
+          <CameraRows cameras={scene.defaults.cameras} name={on("camera")} lens={on("lens")} onChange={(cameras) => setDefault("cameras", cameras)} />
+        </Field>
+      );
+    const f = formField(id);
+    if (!f?.inherits || !on(id)) return null;
+    const key = f.id as keyof Scene["defaults"];
+    return (
+      <Field key={id} label={f.label} wide={f.wide}>
+        <FieldInput project={project} field={f} value={scene.defaults[key] as FieldValue | undefined} onChange={(value) => setDefault(key, value)} />
+      </Field>
+    );
+  };
 
   const addShot = () => {
     const shot = createShot(project);
@@ -582,19 +613,17 @@ export function SceneInspector({ project, scene }: { project: Project; scene: Sc
 
   return (
     <>
-      <div className="pf-scroll">
+      <div className="pf-scroll pf-fill">
         <Group name="scene" title={`Scene ${number}`}>
           <Field label="Scene #" hint="A free number moves the scene there in order (5A, 12…). Another scene's number swaps the two. Leave empty to count on from the scene before.">
             <CommitInput label="Scene number" value={number} auto={scene.number === undefined} onCommit={(text) => commands.renumberScene(scene.id, text)} />
           </Field>
-          {scene.shots.some((s) => s.number !== undefined) ? (
+          {scene.shots.some((s) => s.number !== undefined) && (
             <Field label="Shot numbers" hint="Some shots here have typed numbers.">
               <button type="button" className="pf-btn pf-btn-fill" title="Forget typed shot numbers: shots count 1A, 1B… in list order again" onClick={() => commands.renumberShotsInOrder(scene.id)}>
                 Fix order
               </button>
             </Field>
-          ) : (
-            <div />
           )}
           <div className="pf-three pf-wide">
             <Field label="Indicator">
@@ -608,28 +637,17 @@ export function SceneInspector({ project, scene }: { project: Project; scene: Sc
             </Field>
           </div>
         </Group>
-        <Group name="scene-defaults" title="Shot defaults">
-          <Field label="Movement" wide hint="Shots in this scene use these values until they set their own.">
-            <TagPicker field="movement" values={scene.defaults.movement} label="Add movement" onChange={(movement) => defaults({ movement })} />
-          </Field>
-          <Field label="System" wide>
-            <TagPicker field="system" values={scene.defaults.system ?? []} label="Add system" onChange={(system) => defaults({ system })} />
-          </Field>
-          <Field label="Camera and lens" wide>
-            <CameraRows cameras={scene.defaults.cameras} onChange={(cameras) => defaults({ cameras })} />
-          </Field>
-          <Field label="Audio" wide>
-            <TagPicker field="audio" values={scene.defaults.audio} label="Add audio" onChange={(audio) => defaults({ audio })} />
-          </Field>
-          <Field label="FPS">
-            <TextInput label="FPS" value={scene.defaults.fps ?? ""} suggestions={sceneSuggestions("fps")} onChange={(fps) => defaults({ fps })} />
-          </Field>
-          <Field label="Sync">
-            <Select label="Sync" value={scene.defaults.sync ?? ""} options={syncOptions(project)} onChange={(sync) => defaults({ sync })} />
-          </Field>
-          <Field label="Scheduled date" wide>
-            <TextInput type="date" label="Scheduled date" value={scene.defaults.date ?? ""} onChange={(date) => defaults({ date })} />
-          </Field>
+        <Group name="scene-defaults" title="Shot defaults" note="until a shot has its own">
+          {["Camera", "Sound", "Departments", "Schedule"].map((label) => {
+            const fields = groupIds(label).map(defaultField);
+            return (
+              fields.some(Boolean) && (
+                <Group sub key={label} name={`scene-${label.toLowerCase()}`} title={label}>
+                  {fields}
+                </Group>
+              )
+            );
+          })}
         </Group>
         <p className="pf-summary">{summary.join(" · ")}</p>
       </div>

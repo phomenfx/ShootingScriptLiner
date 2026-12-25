@@ -13,7 +13,9 @@ import { createScene, createShot } from "../../model/defaults";
 import * as edits from "../../model/edits";
 import { formatEighths, sceneLength } from "../../model/pageLength";
 import { choiceEntries } from "../../model/registry";
+import { fieldOn } from "../../model/shotFields";
 import { nextPriority, nextStatus } from "../../model/shotList";
+import { rememberingTags } from "../../model/suggestions";
 import {
   filterLabel,
   formatMinutes,
@@ -22,6 +24,7 @@ import {
   groupByDate,
   moveColumn,
   orderColumns,
+  projectColumns,
   TABLE_COLUMNS,
   tableRows,
   type TableColumn,
@@ -57,15 +60,16 @@ export function ShotTable() {
   const setColumnHidden = usePrefsStore((s) => s.setTableColumnHidden);
   const search = useSessionStore((s) => s.tableSearch);
   const setSearch = useSessionStore((s) => s.setTableSearch);
-  const filters = useSessionStore((s) => s.tableFilters);
+  const savedFilters = useSessionStore((s) => s.tableFilters);
+  // A filter on a column that's turned off waits until the column is back.
+  const filters = useMemo(() => savedFilters.filter((f) => fieldOn(project, f.field)), [savedFilters, project]);
   const setFilters = useSessionStore((s) => s.setTableFilters);
   const [active, setActive] = useState<Cell | null>(null);
   const [editing, setEditing] = useState<{ cell: Cell; text: string } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
 
   const order = usePrefsStore((s) => s.tableColumnOrder);
-  const tracking = !!project.settings.revisions?.enabled;
-  const ordered = useMemo(() => orderColumns(tracking ? TABLE_COLUMNS : TABLE_COLUMNS.filter((c) => c.id !== "revision"), order), [order, tracking]);
+  const ordered = useMemo(() => orderColumns(projectColumns(project), order), [order, project]);
   const columns = useMemo(() => ordered.filter((c) => c.id === "shot" || !hidden.includes(c.id)), [ordered, hidden]);
   const widths = usePrefsStore((s) => s.tableColumnWidths);
   const zoom = usePrefsStore((s) => s.tableZoom);
@@ -151,9 +155,9 @@ export function ShotTable() {
     ]);
   };
 
-  /** Moves a column before or after another; the order covers hidden columns too. */
+  /** Moves a column before or after another; the order covers hidden and turned-off columns too. */
   const placeColumn = (id: string, target: string, after: boolean) =>
-    usePrefsStore.getState().setTableColumnOrder(moveColumn(ordered.slice(1).map((c) => c.id), id, target, after));
+    usePrefsStore.getState().setTableColumnOrder(moveColumn(orderColumns(TABLE_COLUMNS, order).slice(1).map((c) => c.id), id, target, after));
   const shiftColumn = (column: TableColumn, by: -1 | 1) => {
     const next = columns[columns.indexOf(column) + by];
     if (next && next.id !== "shot") placeColumn(column.id, next.id, by > 0);
@@ -248,7 +252,7 @@ export function ShotTable() {
     setEditing(null);
     if (!column?.write || !found) return;
     if (column.read(project, found.scene, found.shot).text === editing.text) return;
-    step(column.write(project, found.shot, editing.text));
+    step(rememberingTags(column.write(project, found.shot, editing.text), usePrefsStore.getState().suggestionDefaults));
   };
 
   const startEdit = (cell: Cell, text?: string) => {
@@ -343,7 +347,7 @@ export function ShotTable() {
     const text = e.clipboardData.getData("text/plain");
     if (!text) return;
     e.preventDefault();
-    step(pasteBlock(parseCellBlock(text), shownIds, columns, active));
+    step(rememberingTags(pasteBlock(parseCellBlock(text), shownIds, columns, active), usePrefsStore.getState().suggestionDefaults));
   };
 
   const onCopy = (e: React.ClipboardEvent) => {
@@ -374,6 +378,7 @@ export function ShotTable() {
     ...choiceEntries("status", project.settings.lists).map((e) => ({ field: "status" as const, not: false, value: e.key })),
     ...choiceEntries("priority", project.settings.lists).map((e) => ({ field: "priority" as const, not: false, value: e.key })),
   ];
+  const offered = filterChoices.filter((f) => fieldOn(project, f.field));
   const sameFilter = (a: TableFilter, b: TableFilter) => a.field === b.field && a.not === b.not && a.value === b.value;
 
   const totalShots = project.scenes.reduce((n, s) => n + s.shots.length, 0);
@@ -456,7 +461,7 @@ export function ShotTable() {
         {filters.map((f) => (
           <span key={`${f.field}-${f.not}-${f.value}`} className="table-chip">
             {filterLabel(project, f)}
-            <button type="button" aria-label={`Remove filter ${filterLabel(project, f)}`} onClick={() => setFilters(filters.filter((g) => !sameFilter(g, f)))}>
+            <button type="button" aria-label={`Remove filter ${filterLabel(project, f)}`} onClick={() => setFilters(savedFilters.filter((g) => !sameFilter(g, f)))}>
               <X size={12} strokeWidth={2} />
             </button>
           </span>
@@ -467,8 +472,8 @@ export function ShotTable() {
           </Dropdown.Trigger>
           <Dropdown.Portal>
             <Dropdown.Content className="menu" align="start" sideOffset={4}>
-              {filterChoices.map((f) => (
-                <Dropdown.Item key={`${f.field}-${f.not}-${f.value}`} className="menu-item" disabled={filters.some((g) => sameFilter(g, f))} onSelect={() => setFilters([...filters, f])}>
+              {offered.map((f) => (
+                <Dropdown.Item key={`${f.field}-${f.not}-${f.value}`} className="menu-item" disabled={filters.some((g) => sameFilter(g, f))} onSelect={() => setFilters([...savedFilters, f])}>
                   <span className="menu-text">{filterLabel(project, f)}</span>
                 </Dropdown.Item>
               ))}
@@ -501,6 +506,11 @@ export function ShotTable() {
                   <span className="menu-text">{c.label}</span>
                 </Dropdown.CheckboxItem>
               ))}
+              <Dropdown.Separator className="menu-separator" />
+              <Dropdown.Item className="menu-item" onSelect={() => session().setSettingsOpen(true, "columns")}>
+                <span className="menu-mark" />
+                <span className="menu-text">Turn columns on or off…</span>
+              </Dropdown.Item>
             </Dropdown.Content>
           </Dropdown.Portal>
         </Dropdown.Root>

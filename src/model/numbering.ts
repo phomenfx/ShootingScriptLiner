@@ -23,7 +23,8 @@ function indexToLetters(index: number): string {
 function suffixValue(text: string, style: Style): number | undefined {
   const t = text.trim().toUpperCase();
   if (style === "letter") {
-    if (!/^[A-Z]+$/.test(t)) return undefined;
+    // Longer ones are words ("MASTER"), not a place in the count.
+    if (!/^[A-Z]{1,2}$/.test(t)) return undefined;
     let n = 0;
     for (const c of t) n = n * 26 + (c.charCodeAt(0) - 64);
     return n - 1;
@@ -109,11 +110,22 @@ export function findSceneByNumber(project: Project, text: string): number {
 }
 
 /** Where a shot number is in a scene, or -1. */
-function findShotBySuffix(project: Project, sceneIndex: number, text: string): number {
+export function findShotBySuffix(project: Project, sceneIndex: number, text: string): number {
   const scene = project.scenes[sceneIndex];
   if (!scene) return -1;
   const wanted = cleanNumber(text);
   return shotSuffixes(scene, project.settings.general.shotIdStyle).findIndex((s) => s === wanted);
+}
+
+/** A shot number written the other way (3 in a lettered project, C in a numbered one), in the project's own style. */
+export function toShotIdStyle(text: string, style: Style): string {
+  const t = cleanNumber(text);
+  if (style === "letter") {
+    const value = suffixValue(t, "decimal");
+    return value === undefined ? t : formatSuffix(value, style);
+  }
+  // A to AZ only: other letters are more likely a word (PU, MOS).
+  return /^A?[A-Z]$/.test(t) ? formatSuffix(suffixValue(t, "letter")!, style) : t;
 }
 
 /** Switches letters and numbers, converting typed shot numbers (C ↔ 3) so they keep their place. */
@@ -149,6 +161,48 @@ function freezeShots(scene: Scene, style: Style): Scene {
 function freezeScenes(project: Project): Project {
   const numbers = sceneNumbers(project);
   return { ...project, scenes: project.scenes.map((scene, i) => (scene.number === numbers[i] ? scene : { ...scene, number: numbers[i]! })) };
+}
+
+/** Puts a new scene in number order. Scenes already there keep the numbers they show. */
+export function insertScene(project: Project, scene: Scene, text: string): Project {
+  const number = cleanNumber(text);
+  const before = sceneNumbers(project);
+  const after = before.findIndex((n) => compareScene(n, number) > 0);
+  const at = after < 0 ? before.length : after;
+  const place = (base: Project): Project => {
+    const scenes = [...base.scenes];
+    scenes.splice(at, 0, { ...scene, number });
+    return { ...base, scenes };
+  };
+  const next = place(project);
+  const kept = sceneNumbers(next).filter((_, i) => i !== at);
+  return kept.every((n, i) => n === before[i]) ? next : place(freezeScenes(project));
+}
+
+/**
+ * Puts a new shot in a scene in number order. The number is only typed in when
+ * counting on from the shot before gives another one. Shots already there keep
+ * the numbers they show.
+ */
+export function insertShot(project: Project, sceneIndex: number, shot: Shot, text: string): Project {
+  const style = project.settings.general.shotIdStyle;
+  const number = cleanNumber(text);
+  const target = project.scenes[sceneIndex]!;
+  const before = shotSuffixes(target, style);
+  const value = suffixValue(number, style);
+  const after = value === undefined ? -1 : shotCount(target.shots, style).values.findIndex((v) => v > value);
+  const at = after < 0 ? target.shots.length : after;
+  const place = (scene: Scene, added: Shot): Scene => {
+    const shots = [...scene.shots];
+    shots.splice(at, 0, added);
+    return { ...scene, shots };
+  };
+  const { number: _none, ...counted } = shot;
+  let next = place(target, counted);
+  if (shotSuffixes(next, style)[at] !== number) next = place(target, { ...shot, number });
+  const kept = shotSuffixes(next, style).filter((_, i) => i !== at);
+  if (!kept.every((n, i) => n === before[i])) next = place(freezeShots(target, style), { ...shot, number });
+  return { ...project, scenes: project.scenes.map((scene, i) => (i === sceneIndex ? next : scene)) };
 }
 
 function locate(project: Project, shotId: string) {
@@ -238,8 +292,9 @@ function replaceShot(project: Project, sceneIndex: number, shotIndex: number, sh
 }
 
 const sceneKey = (text: string): [number, string] => {
-  const m = /^(\d+)(.*)$/.exec(cleanNumber(text));
-  return m ? [Number(m[1]), m[2]!] : [Number.POSITIVE_INFINITY, cleanNumber(text)];
+  const m = /^([A-Z]*)(\d+)(.*)$/.exec(cleanNumber(text));
+  // A letter in front (A5) is a scene added before 5.
+  return m ? [Number(m[2]) - (m[1] ? 0.5 : 0), m[1]! + m[3]!] : [Number.POSITIVE_INFINITY, cleanNumber(text)];
 };
 const compareScene = (a: string, b: string) => {
   const [an, ar] = sceneKey(a);

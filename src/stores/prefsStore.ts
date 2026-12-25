@@ -3,6 +3,7 @@
  * Never part of a project file.
  */
 import { isRulerUnit, type RulerUnit } from "../lib/ruler";
+import { cleanFieldsOff } from "../model/shotFields";
 import type { SuggestionLists } from "../model/suggestions";
 import { isLengthUnit, type LengthUnit } from "../lib/units";
 import { DEFAULT_PDF_OPTIONS, type PdfExportOptions } from "../model/pdfOptions";
@@ -97,6 +98,8 @@ export type PrefsValues = {
   lengthUnit: LengthUnit;
   /** My default suggestion lists (never Cast): projects without their own use these. */
   suggestionDefaults: SuggestionLists;
+  /** Columns new projects start with turned off. */
+  fieldsOffDefaults: string[];
   /** Command keys changed from their defaults (Settings > Shortcuts). */
   shortcuts: ShortcutOverrides;
 };
@@ -144,6 +147,7 @@ type PrefsState = PrefsValues & {
   setTouchFingers: (mode: "auto" | "draw" | "pan") => void;
   setLengthUnit: (unit: LengthUnit) => void;
   setSuggestionDefaults: (lists: SuggestionLists) => void;
+  setFieldsOffDefaults: (ids: string[]) => void;
   /** Puts in settings read from a settings file. */
   importSettings: (values: Partial<PrefsValues>) => void;
 };
@@ -251,6 +255,7 @@ export const usePrefsStore = create<PrefsState>()(
       actionBarSwatches: typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent) ? "below" : "above",
       lengthUnit: "pt",
       suggestionDefaults: {},
+      fieldsOffDefaults: [],
       shortcuts: {},
       ...readOldKeys(),
 
@@ -346,6 +351,7 @@ export const usePrefsStore = create<PrefsState>()(
       setTouchFingers: (touchFingers) => set({ touchFingers }),
       setLengthUnit: (lengthUnit) => set({ lengthUnit }),
       setSuggestionDefaults: (suggestionDefaults) => set({ suggestionDefaults }),
+      setFieldsOffDefaults: (fieldsOffDefaults) => set({ fieldsOffDefaults }),
       importSettings: (values) => {
         set(values);
         applyColorTheme(get().colorTheme);
@@ -397,6 +403,7 @@ export const usePrefsStore = create<PrefsState>()(
           touchFingers: s.touchFingers === "draw" || s.touchFingers === "pan" ? s.touchFingers : "auto",
           lengthUnit: isLengthUnit(s.lengthUnit) ? s.lengthUnit : "pt",
           suggestionDefaults: s.suggestionDefaults && typeof s.suggestionDefaults === "object" ? (s.suggestionDefaults as SuggestionLists) : {},
+          fieldsOffDefaults: cleanFieldsOff(s.fieldsOffDefaults),
           toolKeybinds: sanitizeToolKeybinds({ ...DEFAULT_TOOL_KEYBINDS, ...s.toolKeybinds }),
           shortcuts: sanitizeOverrides(sanitizeToolKeybinds({ ...DEFAULT_TOOL_KEYBINDS, ...s.toolKeybinds }), s.shortcuts),
           panels: {
@@ -438,6 +445,7 @@ export const usePrefsStore = create<PrefsState>()(
         touchFingers,
         lengthUnit,
         suggestionDefaults,
+        fieldsOffDefaults,
         shortcuts,
       }): PrefsValues => ({
         colorTheme,
@@ -469,6 +477,7 @@ export const usePrefsStore = create<PrefsState>()(
         touchFingers,
         lengthUnit,
         suggestionDefaults,
+        fieldsOffDefaults,
         shortcuts,
       }),
     }

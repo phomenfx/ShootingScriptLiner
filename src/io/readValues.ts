@@ -1,4 +1,5 @@
 /** Reads single values of a project file, repairing what is damaged. */
+import { SCENE_LISTS, SCENE_TEXTS, SHOT_LISTS, SHOT_TEXTS } from "../model/shotFields";
 import type {
   Ending,
   MarkOwn,
@@ -44,6 +45,11 @@ export function bool(value: unknown, fallback: boolean): boolean {
 export function stringList(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   return value.filter((item): item is string => typeof item === "string");
+}
+
+/** A list of tags. Plain text (as department notes were first kept) becomes tags, split at semicolons. */
+export function tagList(value: unknown): string[] | undefined {
+  return typeof value === "string" ? value.split(";").map((part) => part.trim()).filter(Boolean) : stringList(value);
 }
 
 export function align(value: unknown): TextAlign | undefined {
@@ -132,11 +138,11 @@ export function readTextStyle(raw: unknown, fallback: TextStyle): TextStyle {
 export function readMarkOwn(value: unknown): MarkOwn | undefined {
   if (!isRecord(value)) return undefined;
   const own: MarkOwn = {};
-  for (const key of ["type", "angle", "subject", "additionalInfo", "notes", "setup", "indicator", "location", "time", "fps", "sync", "date"] as const) {
+  for (const key of ["type", "angle", "subject", "additionalInfo", "notes", "setup", "indicator", "location", "time", "fps", "sync", "date", ...SCENE_TEXTS, ...SHOT_TEXTS] as const) {
     if (typeof value[key] === "string") own[key] = value[key];
   }
-  for (const key of ["cast", "tags", "movement", "system", "audio"] as const) {
-    const list = stringList(value[key]);
+  for (const key of ["cast", "tags", "movement", "system", "audio", ...SCENE_LISTS, ...SHOT_LISTS] as const) {
+    const list = tagList(value[key]);
     if (list) own[key] = list;
   }
   const cameras = readCameras(value.cameras);

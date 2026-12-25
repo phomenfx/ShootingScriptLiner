@@ -1,3 +1,4 @@
+import type { SceneExtras, ShotExtras } from "./shotFields";
 import type { PdfExportOptions } from "./pdfOptions";
 import type { ShotListPdfOptions } from "./shotListPdf";
 
@@ -55,7 +56,7 @@ type SceneDefaults = {
   sync?: string;
   /** YYYY-MM-DD */
   date?: string;
-};
+} & SceneExtras;
 
 /**
  * Scene values a shot overrides. A field that is present is unlocked, even when
@@ -72,7 +73,7 @@ export type ShotOwn = {
   fps?: string;
   sync?: string;
   date?: string;
-};
+} & SceneExtras;
 
 /**
  * Shot values a line or note replaces. A field that is present is unlocked,
@@ -102,7 +103,7 @@ export type MarkOwn = {
    * shot's (same keys as Shot.print). The shot's form sets the default.
    */
   print?: Record<string, boolean>;
-};
+} & SceneExtras & ShotExtras;
 
 export type Shot = {
   id: string;
@@ -128,7 +129,7 @@ export type Shot = {
   /** Per-shot print checkboxes that differ from the project caption settings. */
   print?: Record<string, boolean>;
   own?: ShotOwn;
-};
+} & ShotExtras;
 
 export type Scene = {
   id: string;
@@ -433,6 +434,8 @@ export type ProjectSettings = {
   revisions?: { enabled: boolean; current: string };
   /** Suggestion lists for shot fields (shot type, cast, movement…). Missing ones use my defaults. */
   suggestions?: Partial<Record<string, string[]>>;
+  /** Fields turned off for this project (Settings > Columns), by table column. */
+  fieldsOff?: string[];
   /** Export choices saved with the project (lined PDF and shot list PDF dialogs). */
   exportChoices?: { linedPdf?: PdfExportOptions; shotListPdf?: ShotListPdfOptions };
 };

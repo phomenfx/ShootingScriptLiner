@@ -100,7 +100,7 @@ body {
   .script-swatches {
     grid-template-columns: repeat(6, 1.75rem);
   }
-  .tag-picker-option {
+  .pf-option {
     line-height: 2rem;
     padding: 0 0.75rem;
   }

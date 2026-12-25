@@ -7,6 +7,7 @@
  * `custom:`. A key that is in neither place still loads, shows as its raw
  * text, and saves back unchanged.
  */
+import { EXTRA_FIELDS } from "./shotFields";
 import type { ListEntry, Project } from "./types";
 
 const CUSTOM_PREFIX = "custom:";
@@ -200,6 +201,7 @@ export const CAPTION_FIELDS: { id: string; label: string; print: boolean }[] = [
   { id: "cast", label: "Cast", print: false },
   { id: "tags", label: "Tags", print: false },
   { id: "setup", label: "Setup", print: false },
+  ...EXTRA_FIELDS.map(({ id, label }) => ({ id, label, print: false })),
 ];
 
 const CAPTION_FIELD_IDS = new Set(CAPTION_FIELDS.map((f) => f.id));

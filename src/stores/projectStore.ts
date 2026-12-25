@@ -9,6 +9,8 @@ import { stampRevisions } from "../model/revisions";
 import { create } from "zustand";
 import { temporal } from "zundo";
 import { createProject } from "../model/defaults";
+import type { Project as NewProject } from "../model/types";
+import { usePrefsStore } from "./prefsStore";
 import type { Edit } from "../model/edits";
 import type { Project } from "../model/types";
 
@@ -31,10 +33,17 @@ export function breakUndoGroup(): void {
   groupTimer = undefined;
 }
 
+/** A new project with this browser's default columns. */
+export function freshProject(): NewProject {
+  const project = createProject();
+  const off = usePrefsStore.getState().fieldsOffDefaults;
+  return off.length > 0 ? { ...project, settings: { ...project.settings, fieldsOff: [...off] } } : project;
+}
+
 export const useProjectStore = create<ProjectState>()(
   temporal(
     (set) => {
-      const project = createProject();
+      const project = freshProject();
       return {
         project,
         savedProject: project,

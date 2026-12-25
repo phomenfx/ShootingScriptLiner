@@ -1,4 +1,5 @@
 /** Reads scenes, shots and cameras of a project file. */
+import { SCENE_LISTS, SCENE_TEXTS, SHOT_LISTS, SHOT_TEXTS } from "../model/shotFields";
 import type {
   CameraRow,
   ListEntry,
@@ -7,7 +8,7 @@ import type {
   Shot,
   ShotOwn,
 } from "../model/types";
-import { Skip, bool, isRecord, need, nonEmpty, num, optString, stringList } from "./readValues";
+import { Skip, bool, isRecord, need, nonEmpty, num, optString, stringList, tagList } from "./readValues";
 
 export function readCameras(value: unknown): CameraRow[] | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -41,12 +42,12 @@ export function readListEntries(value: unknown): ListEntry[] {
 function readOwn(raw: unknown): ShotOwn | undefined {
   if (!isRecord(raw)) return undefined;
   const own: ShotOwn = {};
-  for (const key of ["indicator", "location", "time", "fps", "sync", "date"] as const) {
+  for (const key of ["indicator", "location", "time", "fps", "sync", "date", ...SCENE_TEXTS] as const) {
     const value = optString(raw[key]);
     if (value !== undefined) own[key] = value;
   }
-  for (const key of ["movement", "system", "audio"] as const) {
-    const value = stringList(raw[key]);
+  for (const key of ["movement", "system", "audio", ...SCENE_LISTS] as const) {
+    const value = tagList(raw[key]);
     if (value !== undefined) own[key] = value;
   }
   const cameras = readCameras(raw.cameras);
@@ -65,12 +66,12 @@ function readShot(raw: unknown, settings: ProjectSettings): Shot {
     ...(nonEmpty(raw.revision) !== undefined ? { revision: nonEmpty(raw.revision)! } : {}),
     ...(nonEmpty(raw.number) !== undefined ? { number: nonEmpty(raw.number)! } : {}),
   };
-  for (const key of ["type", "angle", "subject", "additionalInfo", "setup", "notes"] as const) {
+  for (const key of ["type", "angle", "subject", "additionalInfo", "setup", "notes", ...SHOT_TEXTS] as const) {
     const value = nonEmpty(raw[key]);
     if (value !== undefined) shot[key] = value;
   }
-  for (const key of ["cast", "tags"] as const) {
-    const value = stringList(raw[key]);
+  for (const key of ["cast", "tags", ...SHOT_LISTS] as const) {
+    const value = tagList(raw[key]);
     if (value?.length) shot[key] = value;
   }
   const minutes = num(raw.estimatedMinutes);
@@ -109,9 +110,13 @@ export function readScene(raw: unknown, settings: ProjectSettings, notices: stri
   };
   const sceneNumber = nonEmpty(raw.number);
   if (sceneNumber !== undefined) scene.number = sceneNumber;
-  for (const key of ["fps", "sync", "date"] as const) {
+  for (const key of ["fps", "sync", "date", ...SCENE_TEXTS] as const) {
     const value = nonEmpty(defaults[key]);
     if (value !== undefined) scene.defaults[key] = value;
+  }
+  for (const key of SCENE_LISTS) {
+    const value = tagList(defaults[key]);
+    if (value?.length) scene.defaults[key] = value;
   }
   (Array.isArray(raw.shots) ? raw.shots : []).forEach((rawShot, index) => {
     try {

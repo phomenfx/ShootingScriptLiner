@@ -131,6 +131,6 @@ export async function exportShotListPdf(): Promise<void> {
 }
 
 export async function exportShotListCsv(): Promise<void> {
-  const csv = rowsToCsv(buildShotListRows(project()));
+  const csv = rowsToCsv(buildShotListRows(project()), project());
   downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${projectFileStem(project())}-shot-list.csv`);
 }

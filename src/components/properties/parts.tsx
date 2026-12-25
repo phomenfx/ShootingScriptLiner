@@ -1,8 +1,9 @@
 /** Building blocks shared by every Properties form. */
 import { fromPoints, lengthStep, toPoints } from "../../lib/units";
-import { ChevronDown, ChevronRight, Lock, LockOpen, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Lock, LockOpen } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { usePrefsStore } from "../../stores/prefsStore";
+import { SuggestInput } from "./ListFields";
 
 const ICON = { size: 13, strokeWidth: 1.75 } as const;
 
@@ -17,15 +18,17 @@ type GroupProps = {
   /** A group that can be off has its checkbox in the header. */
   enabled?: boolean;
   onEnabledChange?: (enabled: boolean) => void;
+  /** A smaller group inside another group\'s body. */
+  sub?: boolean;
   children: ReactNode;
 };
 
-export function Group({ name, title, note, enabled, onEnabledChange, children }: GroupProps) {
+export function Group({ name, title, note, sub, enabled, onEnabledChange, children }: GroupProps) {
   const folded = usePrefsStore((s) => !!s.foldedGroups[name]);
   const setFolded = usePrefsStore((s) => s.setGroupFolded);
   const bodyId = useId();
   return (
-    <section className="pf-group">
+    <section className={sub ? "pf-group pf-subgroup" : "pf-group"}>
       <header className="pf-group-head">
         {onEnabledChange && (
           <input
@@ -98,7 +101,6 @@ type TextInputProps = {
   value: string;
   label: string;
   placeholder?: string;
-  disabled?: boolean;
   suggestions?: string[];
   multiline?: boolean;
   type?: "text" | "date";
@@ -106,8 +108,7 @@ type TextInputProps = {
   onBlur?: (value: string) => void;
 };
 
-export function TextInput({ value, label, placeholder, disabled, suggestions, multiline, type = "text", onChange, onBlur }: TextInputProps) {
-  const listId = useId();
+export function TextInput({ value, label, placeholder, suggestions, multiline, type = "text", onChange, onBlur }: TextInputProps) {
   if (multiline) {
     return (
       <textarea
@@ -116,32 +117,22 @@ export function TextInput({ value, label, placeholder, disabled, suggestions, mu
         aria-label={label}
         value={value}
         placeholder={placeholder}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    );
-  }
-  return (
-    <>
-      <input
-        className="pf-input"
-        type={type}
-        aria-label={label}
-        value={value}
-        placeholder={placeholder}
-        disabled={disabled}
-        list={suggestions ? listId : undefined}
         onChange={(e) => onChange(e.target.value)}
         onBlur={(e) => onBlur?.(e.target.value)}
       />
-      {suggestions && (
-        <datalist id={listId}>
-          {suggestions.map((s) => (
-            <option key={s} value={s} />
-          ))}
-        </datalist>
-      )}
-    </>
+    );
+  }
+  if (suggestions) return <SuggestInput {...{ value, label, placeholder, suggestions, onChange, onBlur }} />;
+  return (
+    <input
+      className="pf-input"
+      type={type}
+      aria-label={label}
+      value={value}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={(e) => onBlur?.(e.target.value)}
+    />
   );
 }
 
@@ -313,71 +304,6 @@ export function Toggles({ items }: { items: { label: ReactNode; title: string; o
           {item.label}
         </button>
       ))}
-    </div>
-  );
-}
-
-/* ---------- chips ---------- */
-
-type ChipsProps = {
-  values: string[];
-  label: string;
-  placeholder?: string;
-  disabled?: boolean;
-  suggestions?: string[];
-  /** Shown text for a stored value, when they differ (tag keys). */
-  display?: (value: string) => string;
-  onChange: (values: string[]) => void;
-};
-
-/** A list of values as chips. Enter or a semicolon adds one; Backspace on an empty box removes the last. */
-export function Chips({ values, label, placeholder = "Add…", disabled, suggestions, display, onChange }: ChipsProps) {
-  const [draft, setDraft] = useState("");
-  const listId = useId();
-  const add = (text: string) => {
-    const parts = text.split(";").map((part) => part.trim()).filter(Boolean);
-    setDraft("");
-    const next = [...values];
-    for (const part of parts) if (!next.includes(part)) next.push(part);
-    if (next.length !== values.length) onChange(next);
-  };
-  return (
-    <div className={`pf-chips ${disabled ? "is-disabled" : ""}`}>
-      {values.map((value) => (
-        <span className="pf-chip" key={value}>
-          {display ? display(value) : value}
-          {!disabled && (
-            <button type="button" aria-label={`Remove ${display ? display(value) : value}`} onClick={() => onChange(values.filter((v) => v !== value))}>
-              <X size={11} strokeWidth={2} />
-            </button>
-          )}
-        </span>
-      ))}
-      {!disabled && (
-        <input
-          aria-label={label}
-          value={draft}
-          placeholder={placeholder}
-          list={suggestions ? listId : undefined}
-          onChange={(e) => (e.target.value.includes(";") ? add(e.target.value) : setDraft(e.target.value))}
-          onBlur={() => draft.trim() && add(draft)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && draft.trim()) {
-              e.preventDefault();
-              add(draft);
-            } else if (e.key === "Backspace" && draft === "" && values.length > 0) {
-              onChange(values.slice(0, -1));
-            }
-          }}
-        />
-      )}
-      {suggestions && (
-        <datalist id={listId}>
-          {suggestions.filter((s) => !values.includes(s)).map((s) => (
-            <option key={s} value={s} />
-          ))}
-        </datalist>
-      )}
     </div>
   );
 }

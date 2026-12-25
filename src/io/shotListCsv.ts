@@ -6,6 +6,7 @@
  * separate columns in matching order: the lenses of one camera join with
  * " + ", and cameras are separated by "; ".
  */
+import { EXTRA_FIELDS, fieldOn } from "../model/shotFields";
 import { cameraNames, effectiveShot } from "../model/captions";
 import { formatEighths, formatPageRange, shotLength } from "../model/pageLength";
 import { choiceLabel } from "../model/registry";
@@ -13,44 +14,48 @@ import { sceneNumber as sceneNumberOf } from "../model/numbering";
 import { listScenes } from "../model/shotList";
 import type { CameraRow, Project } from "../model/types";
 
-export const SHOT_LIST_COLUMNS = [
-  "Scene",
-  "Shot",
-  "Status",
-  "Priority",
-  "Type",
-  "Angle",
-  "Subject",
-  "Cast",
-  "Additional info",
-  "Tags",
-  "Indicator",
-  "Location",
-  "Time",
-  "Setup",
-  "Est. minutes",
-  "Movement",
-  "System",
-  "Camera",
-  "Lens",
-  "Audio",
-  "FPS",
-  "Sync",
-  "Scheduled date",
-  "Notes",
-  "Pages",
-  "Eighths",
-  "Lines",
-  "Color",
-] as const;
+/** The columns, each with the field that turns it off. Those without one are always written, so the file can be read back. */
+const COLUMNS: { head: string; field?: string }[] = [
+  { head: "Scene" },
+  { head: "Shot" },
+  { head: "Status", field: "status" },
+  { head: "Priority", field: "priority" },
+  { head: "Type", field: "type" },
+  { head: "Angle", field: "angle" },
+  { head: "Subject", field: "subject" },
+  { head: "Cast", field: "cast" },
+  { head: "Additional info", field: "additionalInfo" },
+  { head: "Tags", field: "tags" },
+  { head: "Indicator" },
+  { head: "Location" },
+  { head: "Time" },
+  { head: "Setup", field: "setup" },
+  { head: "Est. minutes", field: "estimatedMinutes" },
+  { head: "Movement", field: "movement" },
+  { head: "System", field: "system" },
+  { head: "Camera", field: "camera" },
+  { head: "Lens", field: "lens" },
+  { head: "Audio", field: "audio" },
+  { head: "FPS", field: "fps" },
+  { head: "Sync", field: "sync" },
+  { head: "Scheduled date", field: "date" },
+  { head: "Notes", field: "notes" },
+  ...EXTRA_FIELDS.map((f) => ({ head: f.label, field: f.id })),
+  { head: "Pages", field: "pages" },
+  { head: "Eighths", field: "eighths" },
+  { head: "Lines", field: "lines" },
+  { head: "Color" },
+];
 
-type ShotListColumn = (typeof SHOT_LIST_COLUMNS)[number];
-export type ShotListRow = Record<ShotListColumn, string>;
+export const SHOT_LIST_COLUMNS: string[] = COLUMNS.map((c) => c.head);
+
+export type ShotListRow = Record<string, string>;
 
 const MULTI_VALUE_SEPARATOR = "; ";
 const LENS_SEPARATOR = " + ";
 
 const multi = (values: string[] | undefined) => (values ?? []).filter(Boolean).join(MULTI_VALUE_SEPARATOR);
+const cell = (value: string | string[] | undefined) => (Array.isArray(value) ? multi(value) : (value?.trim() ?? ""));
 const lensCell = (cameras: CameraRow[]) =>
   cameras.some((camera) => camera.lenses.length > 0)
     ? cameras.map((camera) => camera.lenses.join(LENS_SEPARATOR)).join(MULTI_VALUE_SEPARATOR)
@@ -83,6 +88,7 @@ export function buildShotListRows(project: Project): ShotListRow[] {
         FPS: d.fps ?? "",
         Sync: choiceLabel("sync", d.sync, lists),
         "Scheduled date": d.date ?? "",
+        ...Object.fromEntries(EXTRA_FIELDS.map((f) => [f.label, f.inherits ? cell(d[f.id]) : ""])),
       });
       continue;
     }
@@ -116,6 +122,7 @@ export function buildShotListRows(project: Project): ShotListRow[] {
         Sync: choiceLabel("sync", e.sync, lists),
         "Scheduled date": e.date ?? "",
         Notes: shot.notes?.trim() ?? "",
+        ...Object.fromEntries(EXTRA_FIELDS.map((f) => [f.label, cell(f.inherits ? e[f.id] : shot[f.id])])),
         Pages: formatPageRange(length.pages).replace(/^pages? /, ""),
         Eighths: length.lineCount > 0 ? formatEighths(length.eighths) : "",
         Lines: String(length.lineCount),
@@ -130,11 +137,9 @@ function csvCell(value: string): string {
   return /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
-/** CSV text with a byte-order mark so spreadsheet apps read accents correctly. */
-export function rowsToCsv(rows: ShotListRow[]): string {
-  const lines = [
-    SHOT_LIST_COLUMNS.map(csvCell).join(","),
-    ...rows.map((row) => SHOT_LIST_COLUMNS.map((column) => csvCell(row[column])).join(",")),
-  ];
+/** CSV text with a byte-order mark so spreadsheet apps read accents correctly. With a project, columns it has turned off are left out. */
+export function rowsToCsv(rows: ShotListRow[], project?: Project): string {
+  const heads = COLUMNS.filter((c) => !project || !c.field || fieldOn(project, c.field)).map((c) => c.head);
+  const lines = [heads.map(csvCell).join(","), ...rows.map((row) => heads.map((head) => csvCell(row[head] ?? "")).join(","))];
   return `﻿${lines.join("\r\n")}`;
 }

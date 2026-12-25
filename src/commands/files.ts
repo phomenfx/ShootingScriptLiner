@@ -8,12 +8,12 @@ import { compareScript, describeScript, scriptMismatchMessage } from "../io/scri
 import { projectFileStem } from "../io/writeProject";
 import { loadPdfFromCache, savePdfToCache } from "../lib/pdfCache";
 import { assetBlob, clearAssets, loadMissingAssets, putAsset } from "../lib/assetStore";
-import { createProject, } from "../model/defaults";
+import { } from "../model/defaults";
 import { clearAutosave, readAutosave, startAutosave, type Autosave } from "../io/autosave";
 import { setScript, } from "../model/edits";
 import { findHeadings, planScenes, usableHeadings, } from "../model/sceneDetect";
 import type { Project, ScriptInfo } from "../model/types";
-import {
+import { freshProject,
   applyWithoutUndo,
   breakUndoGroup,
   isProjectUnsaved,
@@ -99,7 +99,7 @@ export function syncSnapFromProject(): void {
 export function newProject(): void {
   session().reset();
   clearAssets();
-  replaceProject(createProject());
+  replaceProject(freshProject());
   syncSnapFromProject();
 }
 

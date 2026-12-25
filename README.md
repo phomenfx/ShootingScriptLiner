@@ -26,6 +26,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 - **Numbering**: `1A, 1B` or `1.1, 1.2`, counted by position, or type your own numbers (gaps like `1A, 1C` and inserts like `5A` are fine).
 - **Suggestion lists** for shot type, angle, cast, movement, system, lenses, audio and FPS, editable per project. Cast stays with its project.
 - **Shot list table**: group by scene or shoot date, reorder, resize and hide columns, filter, zoom, edit cells and paste blocks from a spreadsheet.
+- **Choose your columns**: camera, lighting, wardrobe, props and more. Turn off the ones a project doesn't need, and save your set for new projects.
 - **Import a shot list** from CSV or pasted text; the app remembers how your columns map.
 
 ### Exports

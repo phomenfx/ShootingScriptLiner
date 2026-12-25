@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
+import { CAPTION_FIELDS } from "../model/registry";
 import { toLegacyProject } from "../legacy/legacyView";
 import { parseProject } from "../lib/labelUtils";
 import type { LineMark, Project, ScriptInfo, TextMark } from "../model/types";
@@ -506,7 +507,7 @@ describe("version 2 reader and writer", () => {
   it("fills in settings that are missing", () => {
     const { project: back } = read({ version: 2, name: "Bare" });
     expect(back.settings.general.newShotColor).toBe("#E53935");
-    expect(back.settings.captions.fields).toHaveLength(20);
+    expect(back.settings.captions.fields).toHaveLength(CAPTION_FIELDS.length);
     expect(back.settings.lists.tags).toHaveLength(8);
     expect(back).toMatchObject({ scenes: [], marks: [], assets: [] });
   });

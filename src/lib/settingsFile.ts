@@ -7,6 +7,7 @@
  */
 import { DEFAULT_PDF_OPTIONS } from "../model/pdfOptions";
 import { DEFAULT_SHOT_LIST_PDF, PAPERS } from "../model/shotListPdf";
+import { FIELD_GROUPS } from "../model/shotFields";
 import { BUILT_IN_SUGGESTIONS, PROJECT_ONLY, SUGGESTION_FIELDS, type SuggestionField } from "../model/suggestions";
 import type { PrefsValues } from "../stores/prefsStore";
 import {
@@ -33,7 +34,7 @@ export type FileSettings = Pick<
   | "colorTheme" | "uiScale" | "lengthUnit" | "viewerLayoutMode" | "viewerZoomPercent" | "showActionBar" | "actionBarSwatches"
   | "alignmentGuides" | "rulers" | "rulerUnit" | "toolHints"
   | "confirmDeletes" | "lineHitTolerancePx" | "touchFingers" | "autosave" | "autosaveSeconds" | "restorePoints"
-  | "maxMountedPdfPages" | "tableGroupBy" | "tableZoom" | "toolKeybinds" | "shortcuts" | "suggestionDefaults" | "linedPdf" | "shotListPdf"
+  | "maxMountedPdfPages" | "tableGroupBy" | "tableZoom" | "toolKeybinds" | "shortcuts" | "suggestionDefaults" | "fieldsOffDefaults" | "linedPdf" | "shotListPdf"
 >;
 
 /** A setting's check: the value to store, or undefined when it can't be used. */
@@ -170,6 +171,14 @@ const ENTRIES: Entry[] = [
     return n === undefined ? undefined : Math.round((n as number) * 10) / 10;
   }),
 
+  { section: "Columns" },
+  plain(
+    "columns.turnedOff",
+    "fieldsOffDefaults",
+    `Columns new projects start without: any of ${FIELD_GROUPS.flatMap((g) => g.ids).map(quote).join(", ")}`,
+    listOf(FIELD_GROUPS.flatMap((g) => g.ids))
+  ),
+
   { section: "Shortcuts", notes: SHORTCUT_GUIDE },
   { section: "", notes: ["Tools"] },
   ...TOOL_KEYBIND_ORDER.map(toolSetting),
@@ -182,7 +191,7 @@ const ENTRIES: Entry[] = [
     section: "My suggestion lists",
     notes: [
       "The choices offered in these fields for projects that don't have their own list.",
-      "A list of text in quotes, separated by commas. Cast is per project and isn't here.",
+      "A list of text in quotes, separated by commas. Cast, props and wardrobe are per project and aren't here.",
     ],
   },
   ...SUGGESTION_FIELDS.filter((f) => !PROJECT_ONLY.includes(f.id)).map((f) => suggestionSetting(f.id)),
@@ -353,6 +362,6 @@ export function fileSettingsOf(p: PrefsValues): FileSettings {
     confirmDeletes: p.confirmDeletes, lineHitTolerancePx: p.lineHitTolerancePx, touchFingers: p.touchFingers,
     autosave: p.autosave, autosaveSeconds: p.autosaveSeconds, restorePoints: p.restorePoints, maxMountedPdfPages: p.maxMountedPdfPages,
     tableGroupBy: p.tableGroupBy, tableZoom: p.tableZoom, toolKeybinds: p.toolKeybinds, shortcuts: p.shortcuts,
-    suggestionDefaults: p.suggestionDefaults, linedPdf: p.linedPdf, shotListPdf: p.shotListPdf,
+    suggestionDefaults: p.suggestionDefaults, fieldsOffDefaults: p.fieldsOffDefaults, linedPdf: p.linedPdf, shotListPdf: p.shotListPdf,
   };
 }

@@ -1,8 +1,11 @@
 /** Settings saved in the project: general, shots, suggestions and the script. */
-import { defaultsFromProject, SUGGESTION_FIELDS, suggestionsFor } from "../../model/suggestions";
+import { FIELD_GROUPS, fieldOn } from "../../model/shotFields";
+import { TABLE_COLUMNS } from "../../model/shotTable";
+import { defaultsFromProject, PROJECT_ONLY, projectOnlyLists, remembersTyped, SUGGESTION_FIELDS, suggestionsFor } from "../../model/suggestions";
 import { clearRevisionTags, REVISION_COLORS, revisionColor } from "../../model/revisions";
 import {
   BookOpen,
+  Columns3,
   FileText,
   Film,
   ListPlus,
@@ -12,6 +15,7 @@ import { setName, } from "../../model/edits";
 import { setShotIdStyle } from "../../model/numbering";
 import { clearAutosave } from "../../io/autosave";
 import { choiceEntries, } from "../../model/registry";
+import type { Project } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { DATE_CODES, } from "./texts";
@@ -186,18 +190,95 @@ export const shotsSection = ({ s, set, setGeneral }: SettingsParts): Section => 
   ],
 });
 
+const columnLabel = (id: string) => TABLE_COLUMNS.find((c) => c.id === id)?.label ?? id;
+
+/** How many shots have something typed in a field (their own, or from their scene). */
+function shotsUsing(project: Project, id: string): number {
+  const column = TABLE_COLUMNS.find((c) => c.id === id);
+  if (!column) return 0;
+  return project.scenes.reduce((n, scene) => n + scene.shots.filter((shot) => column.read(project, scene, shot).text).length, 0);
+}
+
+export const columnsSection = ({ project, prefs, s, set }: SettingsParts): Section => {
+  const setOff = (ids: string[]) => set((p) => ({ ...p, fieldsOff: ids }));
+  const off = s.fieldsOff ?? [];
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
+  return {
+    id: "columns",
+    group: "Project",
+    title: "Columns",
+    icon: <Columns3 {...icon} />,
+    intro: "A column turned off here also leaves Properties, captions, exports and imports. What's typed in it is kept and comes back with it. To hide a column in the table only, use the table's Columns menu.",
+    rows: [
+      ...FIELD_GROUPS.map((group) => ({
+        label: group.label,
+        hint: group.hint,
+        control: (
+          <span className="set-columns">
+            {group.ids.map((id) => {
+              const on = fieldOn(project, id);
+              const used = on ? 0 : shotsUsing(project, id);
+              return (
+                <label className="set-check" key={id}>
+                  <input type="checkbox" checked={on} onChange={(e) => setOff(e.target.checked ? off.filter((f) => f !== id) : [...off, id])} />
+                  {columnLabel(id)}
+                  {used > 0 && group.label !== "On the script" && (
+                    <small title="Kept, and shown again when the column is turned on">
+                      {used} {used === 1 ? "shot has" : "shots have"} this
+                    </small>
+                  )}
+                </label>
+              );
+            })}
+          </span>
+        ),
+      })),
+      {
+        label: "All columns",
+        control: (
+          <button type="button" className="dialog-btn" disabled={off.length === 0} onClick={() => setOff([])}>
+            Turn all on
+          </button>
+        ),
+      },
+      {
+        label: "My default columns",
+        hint: "New projects start with your default columns.",
+        control: (
+          <span className="set-inline">
+            <button
+              type="button"
+              className="dialog-btn"
+              disabled={same(off, prefs.fieldsOffDefaults)}
+              onClick={() => {
+                prefs.setFieldsOffDefaults([...off]);
+                useSessionStore.getState().flashNotice("Saved: new projects start with these columns.");
+              }}
+            >
+              Save as my defaults
+            </button>
+            <button type="button" className="dialog-btn" disabled={same(off, prefs.fieldsOffDefaults)} onClick={() => setOff([...prefs.fieldsOffDefaults])}>
+              Use my defaults
+            </button>
+          </span>
+        ),
+      },
+    ],
+  };
+};
+
 export const suggestionsSection = ({ project, prefs, set }: SettingsParts): Section => ({
   id: "suggestions",
   group: "Project",
   title: "Suggestions",
   icon: <ListPlus {...icon} />,
   rows: [
-    ...SUGGESTION_FIELDS.map((f) => ({
+    ...SUGGESTION_FIELDS.filter((f) => fieldOn(project, f.id === "lenses" ? "lens" : f.id)).map((f) => ({
       label: f.label,
       hint:
-        f.id === "cast"
-          ? "This project's cast. It stays with the project and is never saved as your default."
-          : f.single
+        PROJECT_ONLY.includes(f.id)
+          ? "Only for this project. It stays with the project and is never saved as your default."
+          : !remembersTyped(f.id)
             ? "Offered in the field's dropdown; you can still type anything."
             : "Offered when you click the field. Values you type there are added here.",
       stacked: true,
@@ -211,7 +292,7 @@ export const suggestionsSection = ({ project, prefs, set }: SettingsParts): Sect
     })),
     {
       label: "My defaults",
-      hint: "New projects start with your default lists. Cast is never included.",
+      hint: "New projects start with your default lists. Cast, props and wardrobe are never included.",
       control: (
         <span className="set-inline">
           <button
@@ -219,7 +300,7 @@ export const suggestionsSection = ({ project, prefs, set }: SettingsParts): Sect
             className="dialog-btn"
             onClick={() => {
               prefs.setSuggestionDefaults(defaultsFromProject(project, prefs.suggestionDefaults));
-              useSessionStore.getState().flashNotice("Saved these lists (all but Cast) as your defaults.");
+              useSessionStore.getState().flashNotice("Saved these lists (all but Cast, Props and Wardrobe) as your defaults.");
             }}
           >
             Save as my defaults
@@ -227,9 +308,9 @@ export const suggestionsSection = ({ project, prefs, set }: SettingsParts): Sect
           <button
             type="button"
             className="dialog-btn"
-            title="Replace this project's lists (all but Cast) with your defaults"
+            title="Replace this project's lists (all but Cast, Props and Wardrobe) with your defaults"
             onClick={() =>
-              set((p) => ({ ...p, suggestions: p.suggestions?.cast ? { cast: p.suggestions.cast } : undefined }))
+              set((p) => ({ ...p, suggestions: projectOnlyLists(p) }))
             }
           >
             Use my defaults

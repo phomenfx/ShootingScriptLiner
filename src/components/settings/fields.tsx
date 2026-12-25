@@ -13,6 +13,8 @@ export type Section = {
   group: "Project" | "Preferences";
   title: string;
   icon: ReactNode;
+  /** A line of help under the title. */
+  intro?: string;
   rows: Row[];
 };
 

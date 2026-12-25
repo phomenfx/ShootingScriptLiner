@@ -110,6 +110,44 @@
   grid-column: 1 / -1;
 }
 
+/* Shot and scene forms: two fields to a row, and a field left on its own (the
+   next is wide, or its neighbor is turned off) takes the whole row. */
+.pf-fill .pf-group-body {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.pf-fill .pf-group-body > * {
+  flex: 1 1 calc(50% - 0.5rem);
+  min-width: 0;
+}
+
+.pf-fill .pf-group-body > .pf-wide,
+.pf-fill .pf-group-body > .pf-subgroup {
+  flex-basis: 100%;
+}
+
+/* A group inside another group's body: full width, with a lighter header. */
+.pf-subgroup {
+  grid-column: 1 / -1;
+}
+
+.pf-subgroup .pf-group-head {
+  height: 1.625rem;
+  padding: 0;
+  border-top: 0;
+  background: none;
+}
+
+.pf-subgroup .pf-group-title {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.pf-subgroup .pf-group-body {
+  padding: 0.5rem 0 0.25rem;
+}
+
 .pf-three {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -794,49 +832,61 @@ textarea.pf-input {
   gap: 0.375rem;
 }
 
-/* Tag picker: a field of tags with its suggestion list underneath. */
-.tag-picker {
+/* A text field with a list to pick from. */
+.pf-suggest {
   position: relative;
-  cursor: text;
-}
-.tag-picker input {
   flex: 1;
-  min-width: 3rem;
+  min-width: 0;
 }
-.tag-picker-list {
+.pf-lockable > .pf-suggest > .pf-input {
+  padding-right: 1.625rem;
+}
+.pf-options {
   position: absolute;
   top: calc(100% + 3px);
-  left: -1px;
-  right: -1px;
+  left: 0;
   z-index: 20;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  max-height: 10rem;
+  flex-direction: column;
+  min-width: 100%;
+  max-height: 14rem;
   overflow-y: auto;
-  padding: 0.375rem;
+  padding: 0.25rem;
   border: 1px solid var(--color-border-input);
   border-radius: var(--radius-md);
   background: var(--color-menu, var(--color-card));
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
 }
-.tag-picker-option {
-  padding: 0 0.5rem;
-  border: 1px solid var(--color-border-input);
-  border-radius: 0.75rem;
-  background: transparent;
+.pf-option {
+  flex: none;
+  padding: 0.125rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
   color: var(--color-text);
   font: inherit;
   line-height: 1.25rem;
+  text-align: left;
   white-space: nowrap;
   cursor: pointer;
 }
-.tag-picker-option:hover,
-.tag-picker-option.is-active {
+/* Tags flow in rows. */
+.pf-options.is-tags {
+  flex-flow: row wrap;
+  gap: 0.25rem;
+  right: 0;
+  padding: 0.375rem;
+}
+.is-tags .pf-option {
+  padding: 0 0.5rem;
+  border: 1px solid var(--color-border-input);
+  border-radius: 0.75rem;
+}
+.pf-option:hover,
+.pf-option.is-active {
   background: var(--color-btn-hover);
 }
-.tag-picker-option.is-chosen {
-  border-color: var(--color-accent);
+.pf-option.is-chosen {
   color: var(--color-accent);
 }
 

@@ -6,6 +6,7 @@ import * as commands from "../../commands";
 import { effectiveShot } from "../../model/captions";
 import * as edits from "../../model/edits";
 import { choiceEntries } from "../../model/registry";
+import { fieldOn } from "../../model/shotFields";
 import type { Project, Shot } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { Field, Footer, FooterButton, Group, Select } from "./parts";
@@ -22,6 +23,7 @@ function updateAll(ids: string[], recipe: (shot: Shot) => Shot): void {
 export function MultiShotInspector({ project, ids }: { project: Project; ids: string[] }) {
   const found = ids.map((id) => edits.findShot(project, id)).filter((f): f is edits.FoundShot => !!f);
   const lists = project.settings.lists;
+  const on = (id: string) => fieldOn(project, id);
   /** The value every shot shares, or MIXED. */
   const shared = (value: (f: edits.FoundShot) => string) => {
     const values = new Set(found.map(value));
@@ -43,62 +45,70 @@ export function MultiShotInspector({ project, ids }: { project: Project; ids: st
           {found.length} shots selected. Changes here apply to all of them; the color bar recolors them all. Ctrl-click adds or removes a shot, Shift-click selects a run.
         </p>
         <Group name="multi-shot" title="All selected shots">
-          <Field label="Status">
-            <Select
-              label="Status of all"
-              value={status}
-              options={withMixed(status, choiceEntries("status", lists).map((e) => ({ value: e.key, label: e.label })))}
-              onChange={(value) => value !== MIXED && updateAll(ids, (shot) => ({ ...shot, status: value }))}
-            />
-          </Field>
-          <Field label="Priority">
-            <Select
-              label="Priority of all"
-              value={priority}
-              options={withMixed(priority, choiceEntries("priority", lists).map((e) => ({ value: e.key, label: e.label })))}
-              onChange={(value) => value !== MIXED && updateAll(ids, (shot) => ({ ...shot, priority: value }))}
-            />
-          </Field>
-          <Field label="Scheduled date" hint="Sets each shot's own date. Clear it to follow the scene again.">
-            <input
-              className="pf-input"
-              type="date"
-              aria-label="Scheduled date of all"
-              value={date === MIXED ? "" : date}
-              onChange={(e) => {
-                const value = e.target.value;
-                updateAll(ids, (shot) => {
-                  const own = { ...shot.own };
-                  if (value) own.date = value;
-                  else delete own.date;
-                  const next: Shot = { ...shot, own };
-                  if (Object.keys(own).length === 0) delete next.own;
-                  return next;
-                });
-              }}
-            />
-          </Field>
-          <Field label="Shot type">
-            <input
-              className="pf-input"
-              aria-label="Shot type of all"
-              placeholder={type === MIXED ? "Mixed" : "WS, MS, CU…"}
-              defaultValue={type === MIXED ? "" : type}
-              key={type}
-              onBlur={(e) => {
-                const value = e.target.value.trim();
-                if (value === (type === MIXED ? "" : type)) return;
-                updateAll(ids, (shot) => {
-                  const next: Shot = { ...shot, type: value };
-                  if (!value) delete next.type;
-                  return next;
-                });
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") e.currentTarget.blur();
-              }}
-            />
-          </Field>
+          {on("status") && (
+            <Field label="Status">
+              <Select
+                label="Status of all"
+                value={status}
+                options={withMixed(status, choiceEntries("status", lists).map((e) => ({ value: e.key, label: e.label })))}
+                onChange={(value) => value !== MIXED && updateAll(ids, (shot) => ({ ...shot, status: value }))}
+              />
+            </Field>
+          )}
+          {on("priority") && (
+            <Field label="Priority">
+              <Select
+                label="Priority of all"
+                value={priority}
+                options={withMixed(priority, choiceEntries("priority", lists).map((e) => ({ value: e.key, label: e.label })))}
+                onChange={(value) => value !== MIXED && updateAll(ids, (shot) => ({ ...shot, priority: value }))}
+              />
+            </Field>
+          )}
+          {on("date") && (
+            <Field label="Scheduled date" hint="Sets each shot's own date. Clear it to follow the scene again.">
+              <input
+                className="pf-input"
+                type="date"
+                aria-label="Scheduled date of all"
+                value={date === MIXED ? "" : date}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  updateAll(ids, (shot) => {
+                    const own = { ...shot.own };
+                    if (value) own.date = value;
+                    else delete own.date;
+                    const next: Shot = { ...shot, own };
+                    if (Object.keys(own).length === 0) delete next.own;
+                    return next;
+                  });
+                }}
+              />
+            </Field>
+          )}
+          {on("type") && (
+            <Field label="Shot type">
+              <input
+                className="pf-input"
+                aria-label="Shot type of all"
+                placeholder={type === MIXED ? "Mixed" : "WS, MS, CU…"}
+                defaultValue={type === MIXED ? "" : type}
+                key={type}
+                onBlur={(e) => {
+                  const value = e.target.value.trim();
+                  if (value === (type === MIXED ? "" : type)) return;
+                  updateAll(ids, (shot) => {
+                    const next: Shot = { ...shot, type: value };
+                    if (!value) delete next.type;
+                    return next;
+                  });
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
+                }}
+              />
+            </Field>
+          )}
           <Field label="On the script" wide>
             <div className="pf-row-buttons">
               <button type="button" className="pf-btn" disabled={hidden === 0} onClick={() => updateAll(ids, (shot) => ({ ...shot, visible: true }))}>
