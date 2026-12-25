@@ -1,6 +1,6 @@
 /** Reads the settings of a project file. */
 import { DEFAULT_PDF_OPTIONS, type PdfExportOptions } from "../model/pdfOptions";
-import { DEFAULT_SHEET_PDF, type SheetPdfOptions } from "../model/sheetPdf";
+import { DEFAULT_SHEET_PDF, SHEET_KINDS, type SheetPdfOptions } from "../model/sheetPdf";
 import { DEFAULT_SHOT_LIST_PDF, type ShotListPdfOptions } from "../model/shotListPdf";
 import {
   completeCaptionFields,
@@ -16,6 +16,18 @@ import { readListEntries } from "./readScenes";
 import { OLD_TAGS } from "../model/registry";
 import { cleanCustomFields } from "../model/customFields";
 import { cleanFieldsOff } from "../model/shotFields";
+
+/** Page directions from a project. Older ones have none, and print as they did. */
+function readDirections(raw: unknown): SheetPdfOptions["direction"] {
+  const direction = { ...DEFAULT_SHEET_PDF.direction };
+  if (isRecord(raw)) {
+    for (const { id } of SHEET_KINDS) {
+      const value = raw[id];
+      if (value === "landscape" || value === "portrait" || (value === "auto" && id === "storyboard")) direction[id] = value;
+    }
+  }
+  return direction;
+}
 
 export function readSettings(raw: unknown): ProjectSettings {
   const settings = defaultSettings();
@@ -127,7 +139,10 @@ export function readSettings(raw: unknown): ProjectSettings {
     const choices: NonNullable<ProjectSettings["exportChoices"]> = {};
     if (isRecord(raw.exportChoices.linedPdf)) choices.linedPdf = { ...DEFAULT_PDF_OPTIONS, ...(raw.exportChoices.linedPdf as Partial<PdfExportOptions>) };
     if (isRecord(raw.exportChoices.shotListPdf)) choices.shotListPdf = { ...DEFAULT_SHOT_LIST_PDF, ...(raw.exportChoices.shotListPdf as Partial<ShotListPdfOptions>) };
-    if (isRecord(raw.exportChoices.sheetPdf)) choices.sheetPdf = { ...DEFAULT_SHEET_PDF, ...(raw.exportChoices.sheetPdf as Partial<SheetPdfOptions>) };
+    if (isRecord(raw.exportChoices.sheetPdf)) {
+      const saved = raw.exportChoices.sheetPdf;
+      choices.sheetPdf = { ...DEFAULT_SHEET_PDF, ...(saved as Partial<SheetPdfOptions>), direction: readDirections(saved.direction) };
+    }
     settings.exportChoices = choices;
   }
   if (isRecord(raw.revisions)) {

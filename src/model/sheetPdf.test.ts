@@ -86,6 +86,13 @@ describe("storyboard pages", () => {
     expect(frameGrid("letter", 4, 16 / 9, 60)).toMatchObject({ cols: 4, rows: 1 });
   });
 
+  it("keeps the page the way it is asked to be, and divides it to suit", () => {
+    for (const direction of ["landscape", "portrait"] as const) {
+      for (const per of [1, 2, 4, 6] as const) expect(frameGrid("letter", per, 9 / 16, 60, direction).landscape).toBe(direction === "landscape");
+    }
+    expect(frameGrid("letter", 6, 9 / 16, 60, "landscape")).toMatchObject({ cols: 3, rows: 2 });
+  });
+
   it("puts so many frames on a page, each scene on a new one, inside the edges", () => {
     const p = sample();
     p.scenes[0]!.frames = [...p.scenes[0]!.shots.map((shot) => createFrame(shot.id)), createFrame(p.scenes[0]!.shots[0]!.id)];
@@ -126,14 +133,40 @@ describe("setup sheets", () => {
     expect(texts(pages[0]!.ops)).toContain("Room: Kitchen");
   });
 
-  it("carries on over the page when a setup has many shots", () => {
+  it("puts the plan above the rest on an upright page, and nothing past the edges", () => {
+    const p = sample();
+    const setup = p.scenes[0]!.setups![0]!;
+    for (const [widthPt, heightPt] of [[792, 612], [595, 842]] as const) {
+      setup.plan = { widthPt, heightPt, marks: [newPlanItem("light", 1, { x: 100, y: 100 }, [])] };
+      const [page, ...more] = drawnPages(p, "setups", options({ direction: { ...DEFAULT_SHEET_PDF.direction, setups: "portrait" } }), extra);
+      expect(more).toHaveLength(0);
+      expect(page).toMatchObject({ widthPt: 612, heightPt: 792 });
+      const [plan] = sheets(page!);
+      const planBottom = plan!.y + (plan!.w * heightPt) / widthPt;
+      expect(plan!.x).toBeGreaterThanOrEqual(36);
+      expect(plan!.x + plan!.w).toBeLessThanOrEqual(612 - 35);
+      const at = (text: string) => page!.ops.find((op) => op.op === "text" && op.text === text) as Extract<DrawOp, { op: "text" }>;
+      for (const text of ["Sticks", "2x Aputure 600", "1A", "1B"]) expect(at(text).y).toBeGreaterThan(planBottom);
+    }
+  });
+
+  it.each(["landscape", "portrait"] as const)("carries on over the page when a setup has many shots, %s", (setups) => {
     const p = sample();
     const setupId = p.scenes[0]!.setups![0]!.id;
     p.scenes[0]!.shots = Array.from({ length: 80 }, () => ({ ...createShot(p), setupId }));
-    const pages = drawnPages(p, "setups", options(), extra);
+    const pages = drawnPages(p, "setups", options({ direction: { ...DEFAULT_SHEET_PDF.direction, setups } }), extra);
     expect(pages.length).toBeGreaterThan(1);
     expect(texts(pages[1]!.ops)).toEqual(expect.arrayContaining(["Setup Window (cont.)", "Shot"]));
     for (const page of pages) for (const op of page.ops) if (op.op === "text") expect(op.y).toBeLessThanOrEqual(page.heightPt - 36);
+  });
+});
+
+describe("page direction", () => {
+  it("turns the setup table and gear list", () => {
+    const turned = options({ direction: { ...DEFAULT_SHEET_PDF.direction, setupTable: "portrait", gear: "landscape" } });
+    const width = (o: SheetPdfOptions) => [setupTableLayout(sample(), o, setupColumns(sample()), {}, extra).pageWidthPt, gearLayout(sample(), o, extra).pageWidthPt];
+    expect(width(options())).toEqual([792, 612]);
+    expect(width(turned)).toEqual([612, 792]);
   });
 });
 

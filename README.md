@@ -47,7 +47,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 - **Setup table PDF and CSV**, in script order or shooting order.
 - **Shot list CSV** for spreadsheets.
 
-Any of these can go in the lined PDF too, before or after the script: tick them under **Also add** in its export dialog.
+The storyboard, setup sheets, setup table and gear list each print in landscape or portrait. Any of these can go in the lined PDF too, before or after the script: tick them under **Also add** in its export dialog.
 
 Export choices are saved with the project, and **Save as my defaults** makes them the starting point for new projects.
 

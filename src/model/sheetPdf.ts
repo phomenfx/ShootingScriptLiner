@@ -25,8 +25,13 @@ export const SHEET_KINDS: { id: SheetKind; label: string; file: string }[] = [
 
 export const FRAMES_PER_PAGE = [1, 2, 4, 6] as const;
 
+/** "auto" turns the page whichever way makes the frames biggest; only the storyboard has it. */
+export type PageDirection = "auto" | "landscape" | "portrait";
+
 export type SheetPdfOptions = {
   paper: PaperId;
+  /** Which way the page is turned, for each kind. */
+  direction: Record<SheetKind, PageDirection>;
   /** Scenes to print; null prints every scene. */
   sceneIds: string[] | null;
   framesPerPage: (typeof FRAMES_PER_PAGE)[number];
@@ -43,6 +48,7 @@ export type SheetPdfOptions = {
 
 export const DEFAULT_SHEET_PDF: SheetPdfOptions = {
   paper: "letter",
+  direction: { storyboard: "auto", setups: "landscape", setupTable: "landscape", gear: "portrait" },
   sceneIds: null,
   framesPerPage: 6,
   sceneOnNewPage: true,
@@ -132,9 +138,10 @@ const GRIDS: Record<SheetPdfOptions["framesPerPage"], [cols: number, rows: numbe
 };
 const GAP = 16;
 
-/** The page turned, and divided, so that the frames come out as big as they can. */
-export function frameGrid(paper: PaperId, perPage: SheetPdfOptions["framesPerPage"], ratio: number, textH: number) {
-  const grids = [true, false].flatMap((landscape) =>
+/** The page divided, and turned when the direction is left to it, so that the frames come out as big as they can. */
+export function frameGrid(paper: PaperId, perPage: SheetPdfOptions["framesPerPage"], ratio: number, textH: number, direction: PageDirection = "auto") {
+  const turns = direction === "auto" ? [true, false] : [direction === "landscape"];
+  const grids = turns.flatMap((landscape) =>
     GRIDS[perPage].map(([cols, rows]) => {
       const { widthPt, heightPt } = paperSize(paper, landscape);
       const cellW = (widthPt - MARGIN * 2 - GAP * (cols - 1)) / cols;
@@ -160,7 +167,7 @@ function storyboardPages(project: Project, options: SheetPdfOptions, extra: Prin
   const captionLines = per === 1 ? 5 : 3;
   const lines = (some((t) => t.details) ? 2 : some((t) => t.number) ? 1 : 0) + (some((t) => t.caption) ? captionLines : 0);
   const textH = lines ? lines * lh + 6 : 0;
-  const grid = frameGrid(options.paper, per, ratio, textH);
+  const grid = frameGrid(options.paper, per, ratio, textH, options.direction.storyboard);
   const page = paperSize(options.paper, grid.landscape);
   const frameH = grid.frameW * ratio;
 
@@ -225,7 +232,8 @@ const SHOT_COLUMNS: { id: string; share: number }[] = [
 ];
 
 function setupPages(project: Project, options: SheetPdfOptions, extra: PrintExtra): PrintPage[] {
-  const page = paperSize(options.paper, true);
+  const upright = options.direction.setups === "portrait";
+  const page = paperSize(options.paper, !upright);
   const right = page.widthPt - MARGIN;
   const bottom = page.heightPt - MARGIN - FOOT;
   const size = 9.5;
@@ -273,33 +281,47 @@ function setupPages(project: Project, options: SheetPdfOptions, extra: PrintExtr
       y += 6;
     }
 
-    // The plan on the left, with what the setup says beside it. Without a plan that takes the whole width, in two columns.
+    // The plan on the left, with what the setup says beside it. Without a plan that takes the whole width.
+    // On an upright page the plan is on top, with what the setup says under it, two to a line.
     const sheet = findSheet(project, setupSheet(setup.id));
     const facts = setupFacts(project, found, extra.formatDate);
+    const shots = shotsOf(scene, setup.id);
     let factX = MARGIN;
     let factW = right - MARGIN;
     let planBottom = y;
-    if (sheet?.marks.length) {
+    if (sheet?.marks.length && upright) {
+      const ratio = sheet.heightPt / sheet.widthPt;
+      // As big as leaves room for the rest, but never less than two fifths of the page.
+      const rest = Math.ceil(facts.length / 2) * (lh + 4) + (shots.length + 1) * (lh + 5) + GAP * 2;
+      const w = Math.min(right - MARGIN, Math.max(bottom - y - rest, (bottom - TOP) * 0.4) / ratio);
+      ops.push({ op: "sheet", ref: setupSheet(setup.id)!, x: (page.widthPt - w) / 2, y, w, sizes: options.sizes });
+      y += w * ratio + GAP;
+    } else if (sheet?.marks.length) {
       const w = Math.min((right - MARGIN) * 0.62, (bottom - y - 60) / (sheet.heightPt / sheet.widthPt));
       ops.push({ op: "sheet", ref: setupSheet(setup.id)!, x: MARGIN, y, w, sizes: options.sizes });
       planBottom = y + w * (sheet.heightPt / sheet.widthPt);
       factX = MARGIN + w + GAP;
       factW = right - factX;
     }
-    const labelW = Math.min(factW * 0.42, Math.max(0, ...facts.map(({ label }) => extra.measure(label, size, false))) + 10);
-    for (const { label, text } of facts) {
-      const lines = wrapText(text, factW - labelW, measure(false));
+    const across = upright ? 2 : 1;
+    const oneW = () => (factW - GAP * (across - 1)) / across;
+    const labelW = Math.min(oneW() * 0.42, Math.max(0, ...facts.map(({ label }) => extra.measure(label, size, false))) + 10);
+    for (let n = 0; n < facts.length; n += across) {
+      const row = facts.slice(n, n + across).map(({ label, text }) => ({ label, lines: wrapText(text, oneW() - labelW, measure(false)) }));
+      const height = Math.max(...row.map(({ lines }) => lines.length)) * lh + 4;
       // A long list carries on over the page, at its full width.
-      if (need(lines.length * lh + 4)) [factX, factW, planBottom] = [MARGIN, right - MARGIN, TOP];
-      ops.push(textOp(factX, y + size, clipText(label, labelW - 6, measure(false)), size, { gray: 0.45 }));
-      lines.forEach((line, i) => ops.push(textOp(factX + labelW, y + size + i * lh, line, size)));
-      y += lines.length * lh + 4;
+      if (need(height)) [factX, factW, planBottom] = [MARGIN, right - MARGIN, TOP];
+      row.forEach(({ label, lines }, c) => {
+        const x = factX + c * (oneW() + GAP);
+        ops.push(textOp(x, y + size, clipText(label, labelW - 6, measure(false)), size, { gray: 0.45 }));
+        lines.forEach((line, i) => ops.push(textOp(x + labelW, y + size + i * lh, line, size)));
+      });
+      y += height;
     }
     // Its shots, under the plan when what the setup says beside it goes further down.
     const beside = factX > MARGIN && y > planBottom;
     const tableW = beside ? factX - GAP - MARGIN : right - MARGIN;
     y = (beside ? planBottom : Math.max(y, planBottom)) + 14;
-    const shots = shotsOf(scene, setup.id);
     const columns = projectColumns(project);
     const used = SHOT_COLUMNS.flatMap(({ id, share }) => {
       const column = columns.find((one) => one.id === id);
@@ -362,7 +384,7 @@ export function setupTableLayout(project: Project, options: SheetPdfOptions, col
         });
   return layoutTable(
     { title: `${nameOf(project)}: Setups`, columns: columns.map(({ id, label, width }) => ({ id, label, width: widths[`setups:${id}`] ?? width })), nameColumn: "setup", groups },
-    { ...TABLE_LOOK, paper: options.paper },
+    { ...TABLE_LOOK, paper: options.paper, landscape: options.direction.setupTable !== "portrait" },
     extra.measure,
     extra.printedOn
   );
@@ -381,7 +403,7 @@ export function gearLayout(project: Project, options: SheetPdfOptions, extra: Pr
     meta: [day.setups ? count(day.setups, "setup") : "", count(day.shots, "shot")].filter(Boolean).join(" · "),
     rows: day.items.map(({ kind, name, amount, usedIn }) => ({ cells: [kind, name, String(amount), usedIn.join("; ")] })),
   }));
-  return layoutTable({ title: `${nameOf(project)}: Gear list`, columns: GEAR_COLUMNS, nameColumn: "item", groups }, { ...TABLE_LOOK, paper: options.paper, landscape: false, checkbox: true }, extra.measure, extra.printedOn);
+  return layoutTable({ title: `${nameOf(project)}: Gear list`, columns: GEAR_COLUMNS, nameColumn: "item", groups }, { ...TABLE_LOOK, paper: options.paper, landscape: options.direction.gear === "landscape", checkbox: true }, extra.measure, extra.printedOn);
 }
 
 /** The pages of the kinds that are drawn rather than listed. */

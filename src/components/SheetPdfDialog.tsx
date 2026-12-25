@@ -5,10 +5,16 @@
 import { useEffect, useState } from "react";
 import * as commands from "../commands";
 import type { AddedPages } from "../model/pdfOptions";
-import { FRAMES_PER_PAGE, hasSheets, SHEET_KINDS, type SheetKind, type SheetPdfOptions } from "../model/sheetPdf";
+import { FRAMES_PER_PAGE, hasSheets, type PageDirection, SHEET_KINDS, type SheetKind, type SheetPdfOptions } from "../model/sheetPdf";
 import { useProjectStore } from "../stores/projectStore";
 import { useSessionStore } from "../stores/sessionStore";
 import { ExportDialog, PaperSelect, SceneChoices } from "./exportParts";
+
+const DIRECTIONS: { id: PageDirection; label: string }[] = [
+  { id: "auto", label: "Automatic" },
+  { id: "landscape", label: "Landscape" },
+  { id: "portrait", label: "Portrait" },
+];
 
 /** The choices for the kinds that are ticked. Also in the lined PDF's dialog. */
 export function SheetChoices({ kinds }: { kinds: AddedPages[] }) {
@@ -28,6 +34,23 @@ export function SheetChoices({ kinds }: { kinds: AddedPages[] }) {
     <>
       <div className="export-checks">
         <PaperSelect value={options.paper} onChange={(paper) => set({ paper })} />
+      </div>
+      <div className="export-checks">
+        <span className="export-label">Direction</span>
+        <div className="export-directions">
+          {SHEET_KINDS.filter(({ id }) => has(id)).map(({ id, label }) => (
+            <label key={id} title={id === "storyboard" ? "Automatic turns the page whichever way makes the frames biggest" : undefined}>
+              {label}
+              <select value={options.direction[id]} onChange={(ev) => set({ direction: { ...options.direction, [id]: ev.target.value as PageDirection } })}>
+                {DIRECTIONS.filter((one) => id === "storyboard" || one.id !== "auto").map((one) => (
+                  <option key={one.id} value={one.id}>
+                    {one.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
       </div>
       {has("storyboard") && (
         <>
