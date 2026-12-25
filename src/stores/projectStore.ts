@@ -27,6 +27,20 @@ type ProjectState = {
 
 let groupTimer: ReturnType<typeof setTimeout> | undefined;
 
+let held = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("pointerdown", () => (held = true), true);
+  for (const end of ["pointerup", "pointercancel", "blur"]) window.addEventListener(end, () => (held = false), true);
+}
+/** Whether a button, finger or pen is down, so a drag may be going on. */
+export const pointerHeld = (): boolean => held;
+
+/** Closes the step after a pause, but not while a drag is held still. */
+const closeGroupLater = (): void => {
+  clearTimeout(groupTimer);
+  groupTimer = setTimeout(() => (held ? closeGroupLater() : (groupTimer = undefined)), UNDO_GROUP_MS);
+};
+
 /** Makes the next change its own undo step, however soon it comes. */
 export function breakUndoGroup(): void {
   clearTimeout(groupTimer);
@@ -62,8 +76,7 @@ export const useProjectStore = create<ProjectState>()(
       // Record the state before the first change of a burst and skip the rest.
       handleSet: (record) => (pastState, replace, currentState, deltaState) => {
         const inGroup = groupTimer !== undefined;
-        clearTimeout(groupTimer);
-        groupTimer = setTimeout(() => (groupTimer = undefined), UNDO_GROUP_MS);
+        closeGroupLater();
         if (!inGroup) {
           (record as (...args: unknown[]) => void)(pastState, replace, currentState, deltaState);
         }

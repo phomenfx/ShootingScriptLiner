@@ -111,6 +111,10 @@ function readSetup(raw: unknown): Setup {
   if (description !== undefined) setup.description = description;
   const minutes = num(raw.minutes);
   if (minutes !== undefined && minutes >= 0) setup.minutes = minutes;
+  const roomId = nonEmpty(raw.roomId);
+  if (roomId) setup.roomId = roomId;
+  const hidden = (Array.isArray(raw.hidden) ? raw.hidden : []).filter((id, i, all): id is string => typeof id === "string" && all.indexOf(id) === i);
+  if (hidden.length > 0) setup.hidden = hidden;
   // Places stay with the scene; an empty value is the same as none.
   const { indicator: _i, location: _l, time: _t, ...values } = readOwn(raw.defaults) ?? {};
   setup.defaults = Object.fromEntries(Object.entries(values).filter(([, value]) => value.length > 0)) as SetupDefaults;

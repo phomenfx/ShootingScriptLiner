@@ -47,6 +47,8 @@ import { useShapeGestures } from "./useShapeGestures";
 import * as edits from "../../model/edits";
 import type { GuideLine, Mark } from "../../model/types";
 import { openContextMenu, type ContextMenuItem } from "../ContextMenu";
+import { hiddenItems } from "../../model/rooms";
+import { planActions } from "../planMenu";
 import { clonedLinePoints, closestOnLine, dragLinePoints, drawPreviewEnd, finishDrawEnd, type LineHandle } from "../../gestures/lineDrag";
 import { noteMovePatch, noteResizePatch } from "../../gestures/noteDrag";
 import { pickSelectTarget } from "../../gestures/priority";
@@ -125,6 +127,12 @@ const NOTHING: ReadonlySet<string> = new Set();
 
 const arrangeItems = (count: number): ContextMenuItem[] => arrangeLists(count).map(({ label, items }) => ({ label, sub: items }));
 
+/** What a floor plan offers for these marks, with a line under it. */
+const planItems = (marks: Mark[]): ContextMenuItem[] => {
+  const actions = planActions(marks);
+  return actions.length > 0 ? [...actions.map(({ label, onSelect }) => ({ label, onSelect })), "separator"] : [];
+};
+
 export function AnnotationLayer({ pageNum, width, height }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const drawn = useDrawing();
@@ -140,7 +148,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
   // One mark: its handles, action bar and form. Several: they highlight and move together.
   const selectedId = selectedIds.length === 1 ? selectedIds[0] : undefined;
   const cursorClass =
-    activeTool === "line" || activeTool === "shape" || activeTool === "pen" || activeTool === "polygon" || activeTool === "image" || activeTool === "eraser"
+    activeTool === "line" || activeTool === "shape" || activeTool === "pen" || activeTool === "polygon" || activeTool === "image" || activeTool === "eraser" || activeTool === "plan"
       ? "tool-draw"
       : activeTool === "text"
         ? "tool-text"
@@ -315,6 +323,10 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     }
     if (activeTool === "shape") {
       shapeGestures.startDraw(pu, e);
+      return;
+    }
+    if (activeTool === "plan") {
+      shapeGestures.startPlan(pu, e);
       return;
     }
     if (activeTool === "pen") {
@@ -721,7 +733,9 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     }
     if (!id) {
       useSessionStore.getState().clearSelection();
-      openContextMenu(e, pasteItems);
+      const setup = commands.planSetup();
+      const hidden = setup ? hiddenItems(v2Project, setup).length : 0;
+      openContextMenu(e, [...pasteItems, ...(hidden > 0 ? ["separator" as const, { label: hidden === 1 ? "Show 1 hidden item" : `Show ${hidden} hidden items`, onSelect: commands.showHiddenHere }] : [])]);
       return;
     }
     // Right-clicking one of several selected marks keeps them all, so the menu acts on every one.
@@ -736,6 +750,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
         "separator",
         ...arrangeItems(selectedIds.length),
         "separator",
+        ...planItems(v2Project.marks.filter((mark) => selectedSet.has(mark.id))),
         ...(onScript
           ? [
               { label: "Hide shots", shortcut: keysFor("hideShot"), onSelect: commands.hideSelectedShot },
@@ -767,7 +782,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       { label: "Duplicate", shortcut: keysFor("duplicate"), onSelect: commands.duplicateSelection },
       { label: mark?.locked ? "Unlock position" : "Lock in place", shortcut: keysFor("lock"), onSelect: commands.toggleLockSelection },
       ...arrangeItems(1),
-      ...(mark && mark.kind !== "image" ? [{ label: "Set as default", onSelect: commands.setSelectionAsDefault }] : []),
+      ...(mark && mark.kind !== "image" && !(mark.kind === "shape" && mark.plan) ? [{ label: "Set as default", onSelect: commands.setSelectionAsDefault }] : []),
       ...(isLine
         ? [
             "separator" as const,
@@ -786,6 +801,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
           ]
         : []),
       "separator",
+      ...(mark ? planItems([mark]) : []),
       ...(onScript ? [{ label: "Show everything hidden", shortcut: keysFor("showAll"), onSelect: commands.showAllHidden }] : []),
       { label: "Delete", shortcut: "Del", danger: true, onSelect: commands.deleteSelection },
     ]);
@@ -985,6 +1001,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
         void commands.addImage(file, pageNum, sheet ? { x: clamp01(pu.x) * sheet.widthPt, y: clamp01(pu.y) * sheet.heightPt } : undefined);
       }}
     >
+      {shapeGestures.ghostLayer}
       {levels.map((level) => (
       <Fragment key={level}>
       {shapeGestures.shapesAt(level)}
@@ -1092,7 +1109,8 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
         />
       )}
     </svg>
-    {barPos && (
+    {/* Not over a plan while more is being put on it: walls come one after another. */}
+    {barPos && activeTool !== "plan" && (
       <ScriptActionBar
         markIds={selectedIds}
         shotId={barLine?.shotId ?? barNote?.text.shotId ?? (firstSelected && firstSelected.kind !== "image" ? firstSelected.shotId : undefined)}

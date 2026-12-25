@@ -1,0 +1,347 @@
+/** Rooms, the items setups share through them, and new setups in the same place. */
+import { facingCamera, followActors, itemName, lineActors, newPlanItem, withNextStop, withoutLastStop } from "../lib/planItems";
+import { newId } from "../lib/ids";
+import { updateMark, type Edit } from "../model/edits";
+import {
+  backToRoom,
+  canShare,
+  changedItems,
+  copyRoom,
+  deleteRoom,
+  emptyRooms,
+  findRoom,
+  hiddenItems,
+  hideItems,
+  joinRoom,
+  leaveRoom,
+  makeOwn,
+  makeRoom,
+  newIds,
+  onlyHere,
+  planCopyOfRoom,
+  planInSameRoom,
+  renameRoom,
+  roomOf,
+  setupsInRoom,
+  setupsShowing,
+  shareItems,
+  showHiddenItems,
+  whereIs,
+} from "../model/rooms";
+import { addSetup, createSetup, findSetup, nextSetupName } from "../model/setups";
+import { updateSheet } from "../model/sheets";
+import type { Mark, PlanScale, Project, Setup, ShapeMark } from "../model/types";
+import { applyDrawing, currentSheet, drawing, openSetupId, watchDrawing } from "../stores/drawing";
+import { applyIntoLastStep, breakUndoGroup, pointerHeld, useProjectStore } from "../stores/projectStore";
+import type { Notice } from "../stores/sessionStore";
+import { addAndSelect, selectedMarks } from "./marks";
+import { newShotInSetup } from "./setups";
+import { project, session } from "./shared";
+import { sceneInUse } from "./sheets";
+
+function step(edit: Edit): void {
+  breakUndoGroup();
+  useProjectStore.getState().apply(edit);
+  breakUndoGroup();
+}
+
+/** The setup whose plan is in front. */
+export function planSetup(p: Project = project()): Setup | undefined {
+  const ref = currentSheet();
+  return ref?.startsWith("setup:") ? findSetup(p, ref.slice("setup:".length))?.setup : undefined;
+}
+
+const inSetups = (n: number) => (n === 1 ? "1 setup" : `${n} setups`);
+
+/* ---------- "Only here", after changing something shared ---------- */
+
+/** Changes this close together, such as those of one drag, are told about once. */
+const SETTLE_MS = 500;
+
+let watching: { setupId: string; roomId: string; before: Mark[]; timer: ReturnType<typeof setTimeout> } | null = null;
+let shown: Notice | null = null;
+
+function drop(): void {
+  if (shown) session().clearNotice(shown);
+  shown = null;
+}
+
+/** Says that a change to something shared reached other setups too, and offers to keep it here. */
+function tell(): void {
+  if (!watching) return;
+  if (pointerHeld()) {
+    watching.timer = setTimeout(tell, SETTLE_MS);
+    return;
+  }
+  const { setupId, roomId, before } = watching;
+  watching = null;
+  const p = project();
+  const after = findRoom(p, roomId)?.sheet.marks;
+  if (!after) return;
+  const old = new Map(before.map((mark) => [mark.id, mark]));
+  const ids = changedItems(before, after).filter((id) => setupsShowing(p, roomId, id).length > 1);
+  const first = old.get(ids[0] ?? "");
+  if (!first) return;
+  const now = new Map(after.map((mark) => [mark.id, mark]));
+  const kinds = new Set(
+    ids.map((id) => {
+      const [was, is] = [old.get(id)!, now.get(id)];
+      if (!is) return "removed from";
+      const still = ({ x: _x, y: _y, points: _points, plan, ...rest }: Mark & { x?: number; y?: number; points?: unknown; plan?: ShapeMark["plan"] }) => JSON.stringify({ ...rest, plan: { ...plan, stops: 0 } });
+      return still(was as never) === still(is as never) ? "moved in" : "changed in";
+    })
+  );
+  const count = Math.max(...ids.map((id) => setupsShowing(p, roomId, id).length));
+  const what = ids.length === 1 ? itemName(now.get(first.id) ?? first) : `${ids.length} items`;
+  const notice: Notice = {
+    over: true,
+    text: `${what} ${kinds.size === 1 ? [...kinds][0] : "changed in"} ${inSetups(count)}.`,
+    action: {
+      label: "Only here",
+      run: () => {
+        const own = newIds(ids);
+        const picked = session().selection;
+        drop();
+        applyIntoLastStep(onlyHere(setupId, before, own));
+        if (picked?.kind === "mark") {
+          const there = new Set(drawing().marks.map((mark) => mark.id));
+          session().selectMarks(picked.ids.map((id) => own.get(id) ?? id).filter((id) => there.has(id)));
+        }
+      },
+    },
+  };
+  shown = notice;
+  session().flashNotice(notice);
+  // It only ever keeps this change here: the message goes at the next one.
+  const stop = useProjectStore.subscribe((s) => {
+    if (s.project === p) return;
+    stop();
+    if (shown === notice) drop();
+  });
+}
+
+watchDrawing((before, after) => {
+  const setup = planSetup(after);
+  const room = setup && roomOf(after, setup);
+  const old = room && findRoom(before, room.id);
+  if (!setup || !room || !old || old.sheet.marks === room.sheet.marks) return;
+  if (watching && (watching.setupId !== setup.id || watching.roomId !== room.id)) {
+    clearTimeout(watching.timer);
+    tell();
+  }
+  if (watching) clearTimeout(watching.timer);
+  watching = { setupId: setup.id, roomId: room.id, before: watching?.before ?? old.sheet.marks, timer: setTimeout(tell, SETTLE_MS) };
+});
+
+/** Undo, redo and other changes end what was being watched: there is nothing left to offer. */
+export function forgetSharedChange(): void {
+  if (watching) clearTimeout(watching.timer);
+  watching = null;
+  drop();
+}
+
+/* ---------- sharing one item or several ---------- */
+
+export type Sharing = {
+  setup: Setup;
+  room: string;
+  /** The picked items by where they are kept. */
+  shared: string[];
+  own: string[];
+  versions: string[];
+  /** How many setups the shared ones show in. */
+  count: number;
+};
+
+/** Where items of the open plan are kept, or null when the setup isn't in a room or they are only cameras. */
+export function sharingOf(p: Project, setup: Setup | undefined, marks: Mark[]): Sharing | null {
+  const room = setup && roomOf(p, setup);
+  if (!room) return null;
+  const at = (place: ReturnType<typeof whereIs>) => marks.filter((mark) => canShare(mark) && whereIs(p, setup, mark.id) === place).map((mark) => mark.id);
+  const [shared, own, versions] = [at("room"), at("setup"), at("version")];
+  if (shared.length + own.length + versions.length === 0) return null;
+  return { setup, room: room.name, shared, own, versions, count: Math.max(0, ...shared.map((id) => setupsShowing(p, room.id, id).length)) };
+}
+
+const picked = (): Sharing | null => sharingOf(project(), planSetup(), selectedMarks());
+
+/** What stays picked after items got other ids. */
+function reselect(ids: Map<string, string>): void {
+  const there = new Set(drawing().marks.map((mark) => mark.id));
+  session().selectMarks((session().selection?.ids ?? []).map((id) => ids.get(id) ?? id).filter((id) => there.has(id)));
+}
+
+export function keepHere(): void {
+  const at = picked();
+  if (!at?.shared.length) return;
+  const ids = newIds(at.shared);
+  step(makeOwn(at.setup.id, ids));
+  reselect(ids);
+}
+
+/** Shares what is picked with the room. A version of a room's item replaces it in every setup. */
+export function shareWithRoom(): void {
+  const at = picked();
+  const moving = at ? [...at.own, ...at.versions] : [];
+  if (!at || moving.length === 0) return;
+  const from = new Map((at.setup.plan?.marks ?? []).flatMap((mark) => (moving.includes(mark.id) && mark.from ? [[mark.id, mark.from] as const] : [])));
+  step(shareItems(at.setup.id, moving));
+  reselect(from);
+}
+
+export function followRoom(): void {
+  const at = picked();
+  if (!at?.versions.length) return;
+  const from = new Map((at.setup.plan?.marks ?? []).flatMap((mark) => (mark.from ? [[mark.id, mark.from] as const] : [])));
+  step(backToRoom(at.setup.id, at.versions));
+  reselect(from);
+}
+
+export function hideHere(): void {
+  const at = picked();
+  if (!at?.shared.length) return;
+  step(hideItems(at.setup.id, at.shared));
+  reselect(new Map());
+}
+
+export function showHiddenHere(): void {
+  const setup = planSetup();
+  if (!setup) return;
+  const ids = hiddenItems(project(), setup).map((mark) => mark.id);
+  step(showHiddenItems(setup.id));
+  session().selectMarks(ids);
+}
+
+/** What can be done about sharing what is picked, for menus and buttons. */
+export function sharingActions(at: Sharing): { label: string; hint: string; run: () => void }[] {
+  return [
+    ...(at.shared.length ? [{ label: "Only in this setup", hint: `${at.setup.name} gets its own. The other setups keep theirs.`, run: keepHere }] : []),
+    ...(at.shared.length ? [{ label: "Hide in this setup", hint: "It stays in the other setups.", run: hideHere }] : []),
+    ...(at.versions.length ? [{ label: "Go back to the room's version", hint: "Share it again, as it is in the other setups.", run: followRoom }] : []),
+    ...(at.versions.length ? [{ label: "Use this version in every setup", hint: "Share it again, as it is here.", run: shareWithRoom }] : []),
+    ...(at.own.length && !at.versions.length ? [{ label: "Share with the room", hint: "It shows in every setup in the room.", run: shareWithRoom }] : []),
+  ];
+}
+
+/* ---------- rooms of setups ---------- */
+
+/** Puts a setup in a room, by id. `with:ID` is the place another setup is in, which becomes a room; blank is none. */
+export function setRoom(setupId: string, choice: string): void {
+  const p = project();
+  const setup = findSetup(p, setupId)?.setup;
+  if (!setup || choice === (setup.roomId ?? "")) return;
+  session().clearSelection();
+  if (choice === "") step(leaveRoom(setupId));
+  else if (choice === "new") step(makeRoom(setupId, newId()));
+  else if (choice.startsWith("with:")) {
+    const roomId = newId();
+    step((now) => joinRoom(setupId, roomId)(makeRoom(choice.slice("with:".length), roomId)(now)));
+  } else step(joinRoom(setupId, choice));
+  session().select("setup", setupId);
+}
+
+export function separateRoom(setupId: string): void {
+  session().clearSelection();
+  step(copyRoom(setupId, newId()));
+  session().select("setup", setupId);
+}
+
+export function nameRoom(roomId: string, name: string): void {
+  const before = project();
+  step(renameRoom(roomId, name));
+  if (name.trim() && project() === before && findRoom(before, roomId)?.name !== name.trim()) session().flashNotice(`There already is a room ${name.trim()}.`);
+}
+
+export const deleteEmptyRooms = (): void => step((p) => emptyRooms(p).reduce((next, room) => deleteRoom(room.id)(next), p));
+
+export const setPlanScale = (scale: PlanScale | undefined): void =>
+  step(
+    updateSheet(currentSheet(), (sheet) => {
+      const { scale: _before, ...rest } = sheet;
+      return scale ? { ...rest, scale } : rest;
+    })
+  );
+
+/* ---------- a new setup from the open one ---------- */
+
+export type SetupStart = "same" | "copy" | "blank";
+
+/**
+ * Adds a setup to the scene in use: in the same room as the open one, with a
+ * copy of its set, or with a blank plan. The first time a plan is shared it
+ * becomes a room.
+ */
+export function newSetupFrom(start: SetupStart): void {
+  const p = project();
+  const from = findSetup(p, openSetupId(p, session().planId))?.setup;
+  const scene = sceneInUse(p);
+  if (!from || !scene) return;
+  const id = newId();
+  const roomId = newId();
+  step((now) => {
+    const ready = start === "same" ? makeRoom(from.id, roomId)(now) : now;
+    const like = findSetup(ready, from.id)!.setup;
+    const setup: Setup = {
+      ...createSetup(nextSetupName(ready, scene)),
+      id,
+      ...(start === "same" ? planInSameRoom(like) : start === "copy" ? { plan: planCopyOfRoom(ready, like) } : {}),
+    };
+    return addSetup(scene.id, setup)(ready);
+  });
+  session().select("setup", id);
+  const made = findSetup(project(), id)?.setup;
+  const room = made && roomOf(project(), made);
+  if (room) session().flashNotice({ over: true, text: `${made.name} shares ${room.name} with ${setupsInRoom(project(), room.id).length === 2 ? from.name : "the other setups in it"}. Cameras, actors and lights stay with their setup.` });
+}
+
+/* ---------- plan items ---------- */
+
+/** The 180° line tool: a line between the plan's first two actors, or one to draw when there aren't two. */
+export function addAxis(): void {
+  const marks = drawing().marks;
+  const known = marks.find((mark) => mark.kind === "shape" && mark.shape === "axis" && lineActors(marks, mark));
+  if (known) {
+    session().setActiveTool("select");
+    session().select("mark", known.id);
+    return;
+  }
+  const names = [...new Set(marks.flatMap((mark) => (mark.kind === "shape" && mark.shape === "actor" && mark.plan?.label ? [mark.plan.label] : [])))];
+  if (names.length < 2) {
+    session().setPlanKind("axis");
+    session().flashNotice({ over: true, text: "With two actors on the plan the line runs between them. Without them, drag to draw it." });
+    return;
+  }
+  const page = drawing().script!.pages[0]!;
+  const axis = newPlanItem("axis", 1, { x: page.widthPt / 2, y: page.heightPt / 2 }, marks);
+  // Placed on its actors at once: that is where it stays in setups that don't have them.
+  const placed = followActors([...marks, { ...axis, plan: { between: [names[0]!, names[1]!] } }], page).at(-1) as ShapeMark;
+  session().setActiveTool("select");
+  addAndSelect([facingCamera(placed, marks)]);
+}
+
+/** Changes one plan item as its own undo step. */
+export function editPlanItem(id: string, edit: (shape: ShapeMark) => ShapeMark): void {
+  breakUndoGroup();
+  applyDrawing(updateMark(id, (mark) => (mark.kind === "shape" ? edit(mark) : mark)));
+  breakUndoGroup();
+}
+
+export function addStop(id: string): void {
+  const page = drawing().script?.pages[0];
+  if (page) editPlanItem(id, (shape) => withNextStop(shape, page));
+}
+
+export const removeStop = (id: string): void => editPlanItem(id, withoutLastStop);
+
+export const flipItem = (id: string): void => editPlanItem(id, (shape) => ({ ...shape, plan: { ...shape.plan, flip: !shape.plan?.flip } }));
+
+/** Adds a shot to the camera's setup, on that camera when the setup lists it. */
+export function newShotFromCamera(id: string): void {
+  const setup = planSetup();
+  const camera = drawing().marks.find((mark) => mark.id === id);
+  if (!setup || camera?.kind !== "shape") return;
+  const letter = camera.plan?.label?.trim().toLowerCase();
+  const rows = setup.defaults.cameras ?? [];
+  const row = rows.length > 1 ? rows.findIndex((one) => letter && one.name.trim().toLowerCase() === letter) : -1;
+  newShotInSetup(setup.id, row >= 0 ? row : undefined);
+}

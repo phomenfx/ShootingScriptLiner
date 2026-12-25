@@ -9,12 +9,14 @@ import type {
   LineMark,
   Mark,
   PathPoint,
+  PlanInfo,
   Point,
   ProjectSettings,
   ShapeMark,
   TextMark,
   TextStyle,
 } from "../model/types";
+import { isPlanKind, MAX_CONE_DEGREES } from "../lib/planItems";
 import { type Raw, Skip, align, bool, isRecord, need, nonEmpty, num, optString, readEnding, readMarkOwn, readOutline, readPathPoint, readPoint, readStroke, readTextStyle, readTune } from "./readValues";
 
 export type MarkContext = { settings: ProjectSettings; shotIds: Set<string>; assetIds: Set<string> };
@@ -176,7 +178,31 @@ function readShape(raw: Raw, ctx: MarkContext, notes: string[], what: string): S
   }
   const outline = readOutline(raw.outline);
   if (outline) shape.outline = outline;
+  if (isPlanKind(shape.shape)) shape.plan = readPlanInfo(isRecord(raw.plan) ? raw.plan : {});
   return shape;
+}
+
+function readPlanInfo(raw: Raw): PlanInfo {
+  const plan: PlanInfo = {};
+  for (const key of ["label", "notes", "light"] as const) {
+    const text = nonEmpty(raw[key]);
+    if (text) plan[key] = text;
+  }
+  if (isRecord(raw.cone)) {
+    const [angle, length, base] = [num(raw.cone.angle), num(raw.cone.length), num(raw.cone.base)];
+    if (angle !== undefined && length !== undefined && length > 0) plan.cone = { angle: Math.max(1, Math.min(MAX_CONE_DEGREES, angle)), length, base: Math.max(0, base ?? 0) };
+  }
+  if (raw.beam === "circle" || raw.beam === "none") plan.beam = raw.beam;
+  const radius = num(raw.radius);
+  if (radius !== undefined && radius > 0) plan.radius = radius;
+  const stops = (Array.isArray(raw.stops) ? raw.stops : []).flatMap((stop) => readPoint(stop) ?? []);
+  if (stops.length > 0) plan.stops = stops;
+  if (Array.isArray(raw.between)) {
+    const [a, b] = raw.between.map(nonEmpty);
+    if (a && b) plan.between = [a, b];
+  }
+  for (const key of ["round", "flip", "noFill", "sides"] as const) if (raw[key] === true) plan[key] = true;
+  return plan;
 }
 
 function readImage(raw: Raw, ctx: MarkContext): ImageMark {
@@ -199,6 +225,8 @@ export function readMark(raw: unknown, ctx: MarkContext, notes: string[], what: 
   if (raw.locked === true) mark.locked = true;
   const level = Math.round(num(raw.level) ?? 0);
   if (level !== 0) mark.level = level;
+  const from = nonEmpty(raw.from);
+  if (from) mark.from = from;
   return mark;
 }
 

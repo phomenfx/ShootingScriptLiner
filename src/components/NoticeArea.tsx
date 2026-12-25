@@ -1,21 +1,29 @@
-import { useSessionStore } from "../stores/sessionStore";
+import { useSessionStore, type Notice } from "../stores/sessionStore";
 
-/** Messages shown in the page instead of browser alerts: warnings, skipped records, errors. */
-export function NoticeArea() {
-  const notices = useSessionStore((s) => s.notices);
+const textOf = (notice: Notice) => (typeof notice === "string" ? notice : notice.text);
+const isOver = (notice: Notice) => typeof notice !== "string" && !!notice.over;
+
+/**
+ * Messages shown in the page instead of browser alerts: warnings, skipped
+ * records, errors. Those about the drawing in front lie over it.
+ */
+export function NoticeArea({ over = false }: { over?: boolean }) {
+  const all = useSessionStore((s) => s.notices);
+  const clearNotice = useSessionStore((s) => s.clearNotice);
   const dismissNotice = useSessionStore((s) => s.dismissNotice);
+  const notices = all.map((notice, index) => ({ notice, index })).filter(({ notice }) => isOver(notice) === over);
   if (notices.length === 0) return null;
   return (
-    <div className="notice-area" role="status">
-      {notices.map((notice, index) => (
-        <div className="notice" key={`${index}-${typeof notice === "string" ? notice : notice.text}`}>
-          <span>{typeof notice === "string" ? notice : notice.text}</span>
-          {typeof notice !== "string" && (
+    <div className={over ? "notice-over" : "notice-area"} role="status">
+      {notices.map(({ notice, index }) => (
+        <div className="notice" key={`${index}-${textOf(notice)}`}>
+          <span>{textOf(notice)}</span>
+          {typeof notice !== "string" && notice.action && (
             <button type="button" className="notice-action" onClick={notice.action.run}>
               {notice.action.label}
             </button>
           )}
-          <button type="button" aria-label="Dismiss" title="Dismiss" onClick={() => dismissNotice(index)}>
+          <button type="button" aria-label="Dismiss" title="Dismiss" onClick={() => (over ? clearNotice(notice) : dismissNotice(index))}>
             ×
           </button>
         </div>

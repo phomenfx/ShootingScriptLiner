@@ -4,7 +4,7 @@ import { insertOutline, outlineClipOf, type OutlineAnchor, type OutlineClip } fr
 import { markBounds } from "../lib/markBounds";
 import { unionBox } from "../model/arrange";
 import type { Mark } from "../model/types";
-import { applyDrawing, drawing } from "../stores/drawing";
+import { applyDrawing, currentSheet, drawing } from "../stores/drawing";
 import {
   breakUndoGroup,
   useProjectStore,
@@ -82,8 +82,14 @@ export function paste(page: number = pageInUse(), inPlace = false): void {
     pasteOutline(outlineClip, outline ? { kind: outline.kind, id: outline.ids[outline.ids.length - 1]! } : null);
     return;
   }
-  const clipboard = session().clipboard;
-  if (!clipboard?.length) return;
+  const copied = session().clipboard;
+  if (!copied?.length) return;
+  // The script keeps to script marks: plan symbols belong to setups and storyboards.
+  const clipboard = currentSheet() === null ? copied.filter((mark) => mark.kind !== "shape" || !mark.plan) : copied;
+  if (clipboard.length === 0) {
+    session().flashNotice("Floor plan items can be pasted on setups and storyboards, not on the script.");
+    return;
+  }
   const p = project();
   addAndSelect(
     ontoPage(clipboard.map((mark) => {

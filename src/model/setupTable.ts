@@ -6,6 +6,7 @@ import { cameraNames, effectiveSetup } from "./captions";
 import { choiceLabel, keyForText } from "./registry";
 import { EXTRA_FIELDS, fieldOn } from "./shotFields";
 import { sceneNumber } from "./numbering";
+import { roomOf } from "./rooms";
 import { moveInShooting, setSetupValue, setupMinutes, setupNamed, setupsInShooting, setupStarts, shotsOf, updateSetup } from "./setups";
 import { shotIdLabel } from "./shotList";
 import { camerasFromLenses, camerasFromNames, formatClock, formatMinutes, joined, lensText, parseMinutes, splitList, type CellValue, type TableColumn } from "./shotTable";
@@ -93,6 +94,7 @@ const COLUMNS: SetupColumn[] = [
     read: (_p, scene, setup) => ({ text: formatMinutes(setupMinutes(scene, setup)), inherited: setup.minutes === undefined, from: "its shots' estimates" }),
     write: (_p, setup, text) => setSetupInfo(setup.id, "minutes", parseMinutes(text)),
   },
+  { id: "room", label: "Room", width: 7, readOnly: true, read: (project, _s, setup) => ({ text: roomOf(project, setup)?.name ?? "" }) },
   valueColumn("cameras", "camera", "Camera", 5, (v) => joined(cameraNames(v ?? [])), (t, _p, cur) => camerasFromNames(t, cur as CameraRow[])),
   valueColumn("cameras", "lens", "Lens", 7, lensText, (t, _p, cur) => camerasFromLenses(t, cur as CameraRow[])),
   list("movement", "Movement", 7),
@@ -142,7 +144,7 @@ const ORDER_COLUMNS: SetupColumn[] = [
 /** Every setup column in use in this project, in order. */
 export const setupColumns = (project: Project, shooting = false): SetupColumn[] => [
   ...(shooting ? ORDER_COLUMNS.filter((c) => c.id !== "start" || fieldOn(project, "estimatedMinutes")) : []),
-  ...RANK.map((id) => COLUMNS.find((c) => c.id === id)!).filter((c) => fieldOn(project, c.id === "minutes" ? "estimatedMinutes" : c.id)),
+  ...RANK.map((id) => COLUMNS.find((c) => c.id === id)!).filter((c) => (c.id === "room" ? !!project.rooms?.length : fieldOn(project, c.id === "minutes" ? "estimatedMinutes" : c.id))),
 ];
 
 /** Whether a column starts out shown. Those always there can't be hidden. */

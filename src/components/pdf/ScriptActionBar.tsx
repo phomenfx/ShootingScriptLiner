@@ -11,6 +11,7 @@ import { usePrefsStore } from "../../stores/prefsStore";
 import { useDrawing, useSheetRef } from "../../stores/drawing";
 import { useSessionStore } from "../../stores/sessionStore";
 import { arrangeLists } from "../arrangeMenu";
+import { planActions } from "../planMenu";
 import { Menu, type MenuEntry } from "../topbar/Menu";
 import { keysFor, useShortcutKeys, withKey } from "../../hooks/useShortcutKeys";
 
@@ -83,6 +84,7 @@ export function ScriptActionBar({ markIds, shotId, isLine, anchorLeft, anchorTop
       }),
     }))
   );
+  const own = planActions(project.marks.filter((m) => markIds.includes(m.id)));
   const entries: MenuEntry[] = [
     {
       kind: "radio",
@@ -182,6 +184,7 @@ export function ScriptActionBar({ markIds, shotId, isLine, anchorLeft, anchorTop
           { label: "Paste", shortcut: keysFor("paste"), disabled: !canPaste, hint: canPaste ? undefined : "Copy something first", onSelect: () => commands.paste() },
           { kind: "separator" },
           ...arrangeLists(markIds.length).map(({ label, items }): MenuEntry => ({ kind: "sub", label, entries: items })),
+          ...(own.length ? [{ kind: "separator" as const }, ...own] : []),
           ...(onScript ? [{ kind: "separator" as const }, { kind: "sub" as const, label: "Link to shot", entries }] : []),
         ]}
       />

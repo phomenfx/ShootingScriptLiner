@@ -830,3 +830,53 @@
 .sheet-name-field input {
   width: 7rem;
 }
+
+/* Floor plan items, with their names while there is room for them. */
+.plan-toolbar {
+  container-type: inline-size;
+}
+.plan-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  height: 1.75rem;
+  padding: 0 0.4375rem;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.plan-tool:hover {
+  background: var(--color-row-hover);
+  color: var(--color-text);
+}
+.plan-tool.on,
+.script-view-picker.on {
+  background: var(--color-accent-tint);
+  color: var(--color-accent);
+  border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+.plan-tool:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+@container (max-width: 42rem) {
+  .plan-tool span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (pointer: coarse) {
+  .plan-tool {
+    min-width: 2.5rem;
+    height: 2.5rem;
+    justify-content: center;
+  }
+}

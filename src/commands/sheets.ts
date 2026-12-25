@@ -5,7 +5,7 @@ import { newId } from "../lib/ids";
 import { addSetup, createSetup, findSetup, nextSetupName, setupOf } from "../model/setups";
 import { findShot } from "../model/edits";
 import { addBoard, changedDrawing, createBoard, deleteBoard, duplicateBoard, renameBoard, updateSheet, type SheetRef } from "../model/sheets";
-import type { Project } from "../model/types";
+import type { Project, Scene } from "../model/types";
 import { currentSheet, openBoardId, openSetupId, shownTab } from "../stores/drawing";
 import { breakUndoGroup, useProjectStore } from "../stores/projectStore";
 import { usePrefsStore } from "../stores/prefsStore";
@@ -61,20 +61,25 @@ function showSheet(ref: SheetRef): void {
 
 /** After undo or redo: when only a drawing changed, brings the page it is on to the front. */
 export function followChange(before: Project): void {
-  const changed = changedDrawing(before, project());
+  const changed = changedDrawing(before, project(), currentSheet());
   if (changed && changed.ref !== currentSheet()) showSheet(changed.ref);
 }
 
-/** Adds a setup from the Setups tab: to the scene in use, or a new first scene. */
-export function newSetupHere(): void {
-  const p = project();
-  const s = session();
-  const selection = s.selection;
+/** The scene a new setup goes in: the one picked, or that of the open setup, or the last. */
+export function sceneInUse(p: Project): Scene | undefined {
+  const { selection, planId } = session();
   const id = selection?.ids[0];
-  const scene =
+  return (
     (selection?.kind === "scene" ? p.scenes.find((one) => one.id === id) : selection?.kind === "shot" ? findShot(p, id)?.scene : undefined) ??
-    findSetup(p, openSetupId(p, s.planId))?.scene ??
-    p.scenes[p.scenes.length - 1];
+    findSetup(p, openSetupId(p, planId))?.scene ??
+    p.scenes[p.scenes.length - 1]
+  );
+}
+
+/** Adds a setup with a blank plan from the Setups tab: to the scene in use, or a new first scene. */
+export function newSetupHere(): void {
+  const s = session();
+  const scene = sceneInUse(project());
   const added = scene ?? createScene();
   let setupId = "";
   step((current) => {

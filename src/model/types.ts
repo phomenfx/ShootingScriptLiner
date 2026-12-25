@@ -71,9 +71,16 @@ export type Setup = {
   /** Time for the whole setup. It counts once, in place of its shots' estimates. */
   minutes?: number;
   defaults: SetupDefaults;
-  /** What is drawn for the setup. Missing until something is. */
+  /** What is drawn for this setup only. Missing until something is. */
   plan?: Sheet;
+  /** The room whose shared items show on the plan too. Missing: the plan is all its own. */
+  roomId?: string;
+  /** Items of the room that don't show in this setup. */
+  hidden?: string[];
 };
+
+/** A place several setups can be in, of any scene. What is drawn in it shows in each of them. */
+export type Room = { id: string; name: string; sheet: Sheet };
 
 /** A blank page to draw on, apart from the script. Its marks are all on page 1 and link to no shot. */
 export type Sheet = {
@@ -81,7 +88,11 @@ export type Sheet = {
   heightPt: number;
   marks: Mark[];
   guides?: GuideLine[];
+  /** Floor plans drawn to scale: how many points of page one foot or meter takes. */
+  scale?: PlanScale;
 };
+
+export type PlanScale = { unit: "ft" | "m"; pt: number };
 
 /** A storyboard page. */
 export type Board = { id: string; name: string; sheet: Sheet };
@@ -265,6 +276,8 @@ type MarkBase = {
   locked?: boolean;
   /** Front and back order: above 0 is in front of the usual order, below 0 behind it. */
   level?: number;
+  /** Floor plans: the room's item this is one setup's own version of. */
+  from?: string;
 };
 
 /** A guide line dragged out of a ruler. Never printed. Axis x is a vertical line. */
@@ -318,9 +331,40 @@ export type TextMark = MarkBase & {
   own?: MarkOwn;
 };
 
+/**
+ * What a floor plan item has besides its box. Cameras and lights face the top
+ * of their box. Walls, doors, windows, moves and 180° lines run along the
+ * middle of theirs, from the left end to the right.
+ */
+export type PlanInfo = {
+  /** A camera's letter, an actor's name, or what a light or piece of furniture is. */
+  label?: string;
+  notes?: string;
+  /** What a camera sees, or where a light falls: degrees across, how far it reaches, and how wide it starts. */
+  cone?: { angle: number; length: number; base: number };
+  /** How a light falls. Missing: a cone. */
+  beam?: "circle" | "none";
+  /** Lights falling in a circle: how far they reach. */
+  radius?: number;
+  /** The cone or circle is left unfilled. */
+  noFill?: boolean;
+  /** Lines along the cone's two sides, open at both ends, or around the circle. */
+  sides?: boolean;
+  /** The kind of light, such as "HMI". */
+  light?: string;
+  /** Actors: where they go next, in order. Their first position is the box. */
+  stops?: Point[];
+  /** 180° lines: the names of the actors it runs between. Without both on the plan it stays where it was drawn. */
+  between?: [string, string];
+  /** Furniture: an oval in its box, for a round table. */
+  round?: boolean;
+  /** Doors open to the other side; 180° lines keep cameras on the other side. */
+  flip?: boolean;
+};
+
 export type ShapeMark = MarkBase & {
   kind: "shape";
-  /** Registry key: rectangle, ellipse, highlight, polygon, star, bracket, stamp. */
+  /** Registry key: rectangle, ellipse, highlight, polygon, star, bracket, stamp, or a floor plan item (lib/planItems.ts). */
   shape: string;
   /** Box before rotation. */
   x: number;
@@ -346,6 +390,7 @@ export type ShapeMark = MarkBase & {
   stroke?: Stroke;
   fill?: { color?: string; opacityPct: number };
   outline?: Outline;
+  plan?: PlanInfo;
 };
 
 export type ImageMark = {
@@ -362,6 +407,8 @@ export type ImageMark = {
   assetId: string;
   /** Locked in place: can be selected and edited, but not dragged on the page. */
   locked?: boolean;
+  /** Floor plans: the room's item this is one setup's own version of. */
+  from?: string;
 };
 
 export type Mark = LineMark | TextMark | ShapeMark | ImageMark;
@@ -508,6 +555,8 @@ export type Project = {
   setupOrder?: string[];
   /** When a shooting day starts, as "07:30". Missing: DAY_START. */
   dayStart?: string;
+  /** Rooms setups can share. */
+  rooms?: Room[];
   /** Storyboard pages, in order. */
   boards?: Board[];
   marks: Mark[];

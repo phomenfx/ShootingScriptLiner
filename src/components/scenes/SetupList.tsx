@@ -10,6 +10,7 @@ import { openSetupId } from "../../stores/drawing";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { openContextMenu } from "../ContextMenu";
+import { NewSetupMenu } from "./NewSetupMenu";
 
 const ICON = { size: 14, strokeWidth: 1.75 } as const;
 
@@ -39,10 +40,10 @@ export function SetupList() {
   return (
     <div className="scene-panel">
       <div className="scene-tools setup-tools">
-        <button type="button" className="tool-btn" onClick={commands.newSetupHere}>
+        <NewSetupMenu className="tool-btn">
           <Plus size={13} strokeWidth={2} />
           Setup
-        </button>
+        </NewSetupMenu>
       </div>
       <div className="scene-list" ref={listRef} role="grid" aria-label="Scenes and setups">
         {project.scenes.length === 0 && <p className="scene-list-empty">No scenes yet. Adding a setup makes the first one.</p>}

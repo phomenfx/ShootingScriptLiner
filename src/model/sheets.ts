@@ -9,7 +9,8 @@
 import { newId } from "../lib/ids";
 import { shotCaption } from "./captions";
 import { copySheet, findShot, unlinkMark, type Edit } from "./edits";
-import { findSetup, updateSetup } from "./setups";
+import { blankSheet, planOf, roomOf, writePlan } from "./rooms";
+import { findSetup } from "./setups";
 import type { Board, Mark, Project, Sheet } from "./types";
 
 /** Which page is being drawn on: `setup:ID`, `board:ID`, or null for the script. */
@@ -30,17 +31,12 @@ export const PAGE_SIZES = [
   { id: "a3", label: "A3", widthPt: 841.89, heightPt: 1190.55 },
 ] as const;
 
-/** A blank sheet: Letter, on its side. */
-export const blankSheet = (): Sheet => ({ widthPt: 792, heightPt: 612, marks: [] });
-
-const BLANK = blankSheet();
-
-/** The sheet, or undefined when what it belongs to is gone. A setup without a plan has a blank one. */
+/** The sheet, or undefined when what it belongs to is gone. A setup's shows what it shares with its room too. */
 export function findSheet(project: Project, ref: SheetRef): Sheet | undefined {
   if (!ref) return undefined;
   if (!isSetup(ref)) return project.boards?.find((board) => board.id === idOf(ref))?.sheet;
   const found = findSetup(project, idOf(ref));
-  return found ? (found.setup.plan ?? BLANK) : undefined;
+  return found ? planOf(project, found.setup) : undefined;
 }
 
 const views = new WeakMap<Project, Map<string, Project>>();
@@ -78,7 +74,7 @@ export function sheetMark(project: Project, mark: Mark): Mark {
   return next.page === 1 ? next : ({ ...next, page: 1 } as Mark);
 }
 
-/** Changes a sheet itself, such as its size. A setup without a plan gets one. */
+/** Changes a sheet itself, such as its size. A setup in a room changes the room's. */
 export const updateSheet =
   (ref: SheetRef, recipe: (sheet: Sheet) => Sheet): Edit =>
   (project) => {
@@ -86,7 +82,7 @@ export const updateSheet =
     if (!ref || !sheet) return project;
     const next = recipe(sheet);
     if (next === sheet) return project;
-    if (isSetup(ref)) return updateSetup(idOf(ref), (setup) => ({ ...setup, plan: next }))(project);
+    if (isSetup(ref)) return writePlan(idOf(ref), sheet, next)(project);
     return { ...project, boards: project.boards!.map((board) => (board.id === idOf(ref) ? { ...board, sheet: next } : board)) };
   };
 
@@ -116,8 +112,9 @@ export const onSheet =
     })(after);
   };
 
-/** Every sheet in the project: plans of setups, then storyboard pages. */
+/** Every sheet in the project: rooms, plans of setups, then storyboard pages. */
 export const allSheets = (project: Project): Sheet[] => [
+  ...(project.rooms ?? []).map((room) => room.sheet),
   ...project.scenes.flatMap((scene) => (scene.setups ?? []).flatMap((setup) => (setup.plan ? [setup.plan] : []))),
   ...(project.boards ?? []).map((board) => board.sheet),
 ];
@@ -182,8 +179,9 @@ export const deleteBoard =
 /**
  * The page whose drawing differs between two versions of a project, when that is
  * all that differs: what an undo should bring into view. Undefined: none, or more than a drawing.
+ * A change to a room shows in several setups; `open` is the one to stay on.
  */
-export function changedDrawing(before: Project, after: Project): { ref: SheetRef } | undefined {
+export function changedDrawing(before: Project, after: Project, open?: SheetRef): { ref: SheetRef } | undefined {
   const same = (a: Project, b: Project) => JSON.stringify(withoutPlans(a)) === JSON.stringify(withoutPlans(b));
   if (before.scenes !== after.scenes && !same(before, after)) return undefined;
   if (before.marks !== after.marks) return { ref: null };
@@ -192,9 +190,17 @@ export function changedDrawing(before: Project, after: Project): { ref: SheetRef
     ...(after.boards ?? []).map((board) => boardSheet(board.id)),
   ];
   // A page that came back counts too: it had no sheet before.
-  const changed = refs.find((ref) => findSheet(after, ref) !== findSheet(before, ref));
+  const differs = (ref: SheetRef) => drawnOn(after, ref).some((part, i) => part !== drawnOn(before, ref)[i]);
+  const changed = open && refs.includes(open) && differs(open) ? open : refs.find(differs);
   return changed ? { ref: changed } : undefined;
 }
 
+/** What a page is made of, each as it is stored. */
+function drawnOn(project: Project, ref: SheetRef): unknown[] {
+  if (!ref || !isSetup(ref)) return [findSheet(project, ref)];
+  const setup = findSetup(project, idOf(ref))?.setup;
+  return setup ? [setup.plan, setup.hidden, roomOf(project, setup)?.sheet] : [];
+}
+
 const withoutPlans = (project: Project) =>
-  project.scenes.map((scene) => ({ ...scene, setups: scene.setups?.map(({ plan: _plan, ...setup }) => setup) }));
+  project.scenes.map((scene) => ({ ...scene, setups: scene.setups?.map(({ plan: _plan, hidden: _hidden, ...setup }) => setup) }));

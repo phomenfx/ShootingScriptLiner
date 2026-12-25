@@ -4,6 +4,7 @@ import { toLegacyProject } from "../legacy/legacyView";
 import { imageSize, putAsset } from "../lib/assetStore";
 import { newId } from "../lib/ids";
 import { removeGuides, shiftMarks, } from "../model/edits";
+import { relettered } from "../lib/planItems";
 import { CLONE_NUDGE_PT, addMarks, cloneMark, findShot, unlinkMark, updateMark, updateSettings } from "../model/edits";
 import { outlineClipOf, } from "../model/outlineClipboard";
 import { markAsDefaults } from "../model/markDefaults";
@@ -63,7 +64,7 @@ export function selectedMarks(): Mark[] {
 export function addAndSelect(marks: Mark[]): void {
   if (marks.length === 0) return;
   breakUndoGroup();
-  applyDrawing(addMarks(marks));
+  applyDrawing(addMarks(relettered(marks, drawing().marks)));
   session().select("mark", marks[marks.length - 1]!.id);
 }
 

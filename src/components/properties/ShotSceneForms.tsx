@@ -21,6 +21,7 @@ import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { ColorField, CommitInput, Field, Footer, FooterButton, Group, Lockable, LockButton, NumberInput, Select, TextInput } from "./parts";
+import { RoomFields } from "./RoomFields";
 
 const INDICATORS = ["INT.", "EXT.", "INT./EXT."];
 const TIMES = ["DAY", "NIGHT", "DAWN", "DUSK", "MORNING", "EVENING", "LATER", "CONTINUOUS"];
@@ -775,6 +776,7 @@ export function SetupInspector({ project, scene, setup }: { project: Project; sc
             </div>
           </Field>
         </Group>
+        <RoomFields project={project} setup={setup} />
         <Group name="setup-defaults" title="Values for its shots">
           <DefaultFields project={project} values={setup.defaults} follows={scene} onChange={(key, value) => apply(setSetupValue(setup.id, key, value as never))} />
         </Group>

@@ -14,12 +14,12 @@ import type {
   Mark,
   Sheet,
   Project,
-  Scene,
+  Room, Scene,
   ScriptInfo,
   ScriptPage,
 } from "../model/types";
 import { isClockTime } from "../model/setups";
-import { blankSheet } from "../model/sheets";
+import { blankSheet } from "../model/rooms";
 import { migrateV1 } from "./migrateV1";
 import { ProjectReadError, type ReadResult, Skip, isRecord, nonEmpty, num, optString } from "./readValues";
 import { readScene } from "./readScenes";
@@ -157,7 +157,40 @@ function readSheet(raw: unknown, ctx: MarkContext, notices: string[], where: str
   };
   const guides = readGuides(raw.guides).map(({ page: _page, ...guide }) => guide);
   if (guides.length > 0) sheet.guides = guides;
+  if (isRecord(raw.scale)) {
+    const pt = num(raw.scale.pt);
+    const { unit } = raw.scale;
+    if (pt !== undefined && pt > 0 && (unit === "ft" || unit === "m")) sheet.scale = { unit, pt };
+  }
   return sheet;
+}
+
+/** Rooms, whose items may not share an id: each is one item in every setup. */
+function readRooms(raw: unknown, ctx: MarkContext, notices: string[]): Room[] {
+  const rooms: Room[] = [];
+  (Array.isArray(raw) ? raw : []).forEach((rawRoom, index) => {
+    const id = isRecord(rawRoom) ? nonEmpty(rawRoom.id) : undefined;
+    if (!isRecord(rawRoom) || !id || rooms.some((room) => room.id === id)) {
+      notices.push(`Skipped room ${index + 1}: it has no id of its own.`);
+      return;
+    }
+    const name = nonEmpty(rawRoom.name) ?? `Room ${index + 1}`;
+    rooms.push({ id, name, sheet: readSheet(rawRoom.sheet, ctx, notices, `in the room ${name}`) });
+  });
+  return rooms;
+}
+
+/** A setup only keeps a link to a room that is there, and to items in it. */
+function checkRoomLinks(scenes: Scene[], rooms: Room[]): void {
+  for (const setup of scenes.flatMap((scene) => scene.setups ?? [])) {
+    const room = rooms.find((one) => one.id === setup.roomId);
+    const items = new Set(room?.sheet.marks.map((mark) => mark.id));
+    if (!room) delete setup.roomId;
+    const hidden = (setup.hidden ?? []).filter((id) => items.has(id));
+    if (hidden.length > 0) setup.hidden = hidden;
+    else delete setup.hidden;
+    for (const mark of setup.plan?.marks ?? []) if (mark.from && !hidden.includes(mark.from)) delete mark.from;
+  }
 }
 
 /** Plans are read after the scenes, since their marks need the project's pictures. */
@@ -218,6 +251,8 @@ function readV2(input: unknown): ReadResult {
   };
   const marks = readMarkList(raw.marks, ctx, seenIds, notices);
   readPlans(raw.scenes, scenes, ctx, notices);
+  const rooms = readRooms(raw.rooms, ctx, notices);
+  checkRoomLinks(scenes, rooms);
   const boards = readBoards(raw.boards, ctx, notices);
 
   const project: Project = {
@@ -229,6 +264,7 @@ function readV2(input: unknown): ReadResult {
     marks,
     assets,
   };
+  if (rooms.length > 0) project.rooms = rooms;
   if (boards.length > 0) project.boards = boards;
   const setupIds = new Set(scenes.flatMap((scene) => (scene.setups ?? []).map((setup) => setup.id)));
   const setupOrder = (Array.isArray(raw.setupOrder) ? raw.setupOrder : []).filter((id, i, all): id is string => setupIds.has(id) && all.indexOf(id) === i);

@@ -2,12 +2,12 @@ import { DATA_REVISION } from "../model/defaults";
 import type { Project } from "../model/types";
 
 /**
- * Serializes a project as version 2 JSON, or 3 when it has setups or storyboard pages. The key
+ * Serializes a project as version 2 JSON, or 3 when it has setups, rooms or storyboard pages. The key
  * order is fixed so that two saves of the same project differ only where the project does.
  */
 export function serializeProject(project: Project, now: Date = new Date()): string {
   const out: Omit<Project, "version"> & { version: 2 | 3 } = {
-    version: project.boards?.length || project.scenes.some((scene) => scene.setups?.length) ? 3 : 2,
+    version: project.boards?.length || project.rooms?.length || project.scenes.some((scene) => scene.setups?.length) ? 3 : 2,
     dataRevision: DATA_REVISION,
     savedAt: now.toISOString(),
     appVersion: __APP_VERSION__,
@@ -17,6 +17,7 @@ export function serializeProject(project: Project, now: Date = new Date()): stri
     scenes: project.scenes,
     ...(project.setupOrder?.length ? { setupOrder: project.setupOrder } : {}),
     ...(project.dayStart ? { dayStart: project.dayStart } : {}),
+    ...(project.rooms?.length ? { rooms: project.rooms } : {}),
     ...(project.boards?.length ? { boards: project.boards } : {}),
     marks: project.marks,
     assets: project.assets,

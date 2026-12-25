@@ -35,7 +35,7 @@ export function shapeCenter(shape: Pick<ShapeMark, "x" | "y" | "widthPt" | "heig
 }
 
 /** Turns a point given relative to the box center (before rotation) into a page point. */
-function rotateAround(center: Point, local: Point, degrees: number): Point {
+export function rotateAround(center: Point, local: Point, degrees: number): Point {
   const r = (degrees * Math.PI) / 180;
   const cos = Math.cos(r);
   const sin = Math.sin(r);
@@ -43,7 +43,7 @@ function rotateAround(center: Point, local: Point, degrees: number): Point {
 }
 
 /** The inverse: a page point as seen from the box center before rotation. */
-function toLocal(center: Point, page: Point, degrees: number): Point {
+export function toLocal(center: Point, page: Point, degrees: number): Point {
   const r = (-degrees * Math.PI) / 180;
   const dx = page.x - center.x;
   const dy = page.y - center.y;
@@ -221,7 +221,7 @@ function insideOutline(points: Point[], p: Point): boolean {
 /** Whether a page point is on what the shape draws: its stroke, or its fill. The empty middle of an outline doesn't count. */
 export function touchesShape(project: Project, shape: ShapeMark, page: Point, marginPt: number): boolean {
   const outline = shapeOutline(shape);
-  if (!outline) return hitsShape(shape, page, marginPt);
+  if (!outline || shape.plan) return hitsShape(shape, page, marginPt);
   if (outline.closed && shapeFill(project, shape) && insideOutline(outline.points, page)) return true;
   const reach = marginPt + (shape.stroke?.widthPt ?? 0) / 2;
   return outlineEdges(outline).some(([a, b]) => distanceToSegment(page, a, b) <= reach);

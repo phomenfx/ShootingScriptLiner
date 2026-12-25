@@ -9,7 +9,8 @@ import type { OutlineClip } from "../model/outlineClipboard";
 import { DEFAULT_PDF_OPTIONS, type PdfExportOptions } from "../model/pdfOptions";
 import { create } from "zustand";
 import type { Mark } from "../model/types";
-import type { ScriptTool } from "../types/annotations";
+import type { ActiveTool } from "../types/annotations";
+import type { PlanKind } from "../lib/planItems";
 import { clampViewerZoomPercent } from "../lib/appPreferences";
 import { usePrefsStore } from "./prefsStore";
 
@@ -20,7 +21,16 @@ type Selection = { kind: "scene" | "shot" | "setup" | "mark"; ids: string[] } | 
 export type StageTab = "script" | "setups" | "storyboards";
 
 /** A message in the page, with a button when there is something to do about it. */
-export type Notice = string | { text: string; action: { label: string; run: () => void } };
+export type Notice =
+  | string
+  | {
+      text: string;
+      action?: { label: string; run: () => void };
+      /** Shown over the drawing, one at a time, so the page under the pointer stays where it is. */
+      over?: boolean;
+    };
+
+const isOver = (notice: Notice): boolean => typeof notice !== "string" && !!notice.over;
 
 export type ConfirmRequest = {
   message: string;
@@ -71,7 +81,13 @@ type SessionState = {
   setPathPoint: (point: { markId: string; index: number } | null) => void;
   /** Scenes folded in the Scenes list. */
   collapsedSceneIds: Record<string, true>;
-  activeTool: ScriptTool;
+  activeTool: ActiveTool;
+  /** What the plan tool places. */
+  planKind: PlanKind;
+  setPlanKind: (kind: PlanKind) => void;
+  /** Shows what other setups have in the same room, faintly. */
+  showOthers: boolean;
+  setShowOthers: (on: boolean) => void;
   /** Which shape the Shape tool draws. */
   shapeKind: string;
   /** The Scenes panel as a list, or widened into the shot-list table. */
@@ -130,7 +146,7 @@ type SessionState = {
   setMarkTab: (tab: "own" | "shot") => void;
   setSceneCollapsed: (sceneId: string, collapsed: boolean) => void;
   setCollapsedScenes: (sceneIds: string[]) => void;
-  setActiveTool: (tool: ScriptTool) => void;
+  setActiveTool: (tool: ActiveTool) => void;
   setShapeKind: (kind: string) => void;
   setScenesView: (view: "list" | "table") => void;
   setImportOpen: (open: boolean) => void;
@@ -177,7 +193,7 @@ const withoutMarks = (s: SessionState): Partial<SessionState> => (s.selection?.k
 export const useSessionStore = create<SessionState>((set, get) => ({
   selection: null,
   tab: "script",
-  setTab: (tab) => set((s) => (s.tab === tab ? s : { tab, ...withoutMarks(s), ...(s.selection?.kind === "setup" ? { selection: null } : {}), ...(tab === "script" && s.activeTool === "eraser" ? { activeTool: "select" as const } : {}) })),
+  setTab: (tab) => set((s) => (s.tab === tab ? s : { tab, ...withoutMarks(s), ...(s.selection?.kind === "setup" ? { selection: null } : {}), ...((tab === "script" && s.activeTool === "eraser") || s.activeTool === "plan" ? { activeTool: "select" as const } : {}) })),
   planId: null,
   setPlanId: (planId) => set((s) => (s.planId === planId ? s : { planId, ...withoutMarks(s) })),
   boardId: null,
@@ -195,6 +211,10 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setSetupOrder: (setupOrder) => set({ setupOrder }),
   collapsedSceneIds: {},
   activeTool: "select",
+  planKind: "camera",
+  setPlanKind: (planKind) => set({ planKind, activeTool: "plan" }),
+  showOthers: false,
+  setShowOthers: (showOthers) => set({ showOthers }),
   shapeKind: "rectangle",
   scenesView: "list",
   hiddenTableRows: [],
@@ -278,7 +298,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     set((s) => (notices.length === 0 ? s : { notices: [...s.notices, ...notices] })),
   dismissNotice: (index) => set((s) => ({ notices: s.notices.filter((_, i) => i !== index) })),
   flashNotice: (notice) => {
-    set((s) => ({ notices: [...s.notices.filter((n) => n !== notice), notice] }));
+    set((s) => ({ notices: [...s.notices.filter((n) => n !== notice && !(isOver(notice) && isOver(n))), notice] }));
     setTimeout(() => get().clearNotice(notice), typeof notice === "string" ? 6000 : 12000);
   },
   clearNotice: (notice) => set((s) => (s.notices.includes(notice) ? { notices: s.notices.filter((n) => n !== notice) } : s)),
@@ -317,6 +337,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       setupOrder: "script",
       collapsedSceneIds: {},
       activeTool: "select",
+      showOthers: false,
       snapEnabled: true,
       actionBarOffset: { x: 0, y: 0 },
       clipboard: null,

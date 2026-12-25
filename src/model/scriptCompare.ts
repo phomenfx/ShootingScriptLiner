@@ -23,6 +23,33 @@ export function pageSimilarity(a: string[], b: string[]): number {
   return (2 * shared) / (x.length + y.length);
 }
 
+/** Lines at the top and bottom of a page where a header or footer can sit. */
+const EDGE_LINES = 2;
+/** "12.", "12A", "Page 12", "- 12 -": a page number on its own. */
+const PAGE_NUMBER = /^(page\s*)?[-–—(\s]*\d+[a-z]?[-–—).\s]*$/i;
+/** Script text that can repeat at the edge of a page: transitions, scene headings and continued speakers. */
+const SCRIPT_TEXT = /:$|\(cont[’']?d\)$|^(\d+[a-z]?\.?\s+)?(int|ext|est|i\/e)\b/i;
+
+/** A line with its numbers taken out, so "Blue draft 12." matches "Blue draft 13.". */
+const headerForm = (line: string) => line.replace(/\s+/g, " ").trim().toLowerCase().replace(/\d+[a-z]?\b/g, "#");
+
+/**
+ * The pages without their page numbers and running headers or footers: lines
+ * that repeat at the edge of several pages. A draft's name or date up there
+ * changes on every page, which would hide the real edits.
+ */
+export function withoutHeaders(pages: string[][]): string[][] {
+  const atEdge = (lines: string[], i: number) => i < EDGE_LINES || i >= lines.length - EDGE_LINES;
+  const seen = new Map<string, number>();
+  for (const lines of pages) {
+    const forms = new Set(lines.filter((_, i) => atEdge(lines, i)).map(headerForm));
+    for (const form of forms) seen.set(form, (seen.get(form) ?? 0) + 1);
+  }
+  const enough = Math.max(2, Math.min(3, pages.length));
+  const isHeader = (line: string) => PAGE_NUMBER.test(line.trim()) || (!SCRIPT_TEXT.test(line.trim()) && (seen.get(headerForm(line)) ?? 0) >= enough);
+  return pages.map((lines) => lines.filter((line, i) => !(atEdge(lines, i) && isHeader(line))));
+}
+
 export type ScriptComparison = {
   /** For each old page (index 0 = page 1), the new page its marks go to. */
   pageMap: number[];
@@ -40,9 +67,11 @@ const SAME_PAGE = 0.5;
 /**
  * Lines up old and new pages in order (longest run of alike pages), then
  * gives every old page a new page: its match, or the page after the last
- * match before it.
+ * match before it. Page numbers and running headers don't count.
  */
-export function compareScripts(oldPages: string[][], newPages: string[][]): ScriptComparison {
+export function compareScripts(oldScript: string[][], newScript: string[][]): ScriptComparison {
+  const oldPages = withoutHeaders(oldScript);
+  const newPages = withoutHeaders(newScript);
   const n = oldPages.length;
   const m = newPages.length;
   const sim = oldPages.map((a) => newPages.map((b) => pageSimilarity(a, b)));

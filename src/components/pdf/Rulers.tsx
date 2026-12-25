@@ -10,7 +10,8 @@ import * as edits from "../../model/edits";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { openContextMenu } from "../ContextMenu";
 import { Menu, type MenuEntry } from "../topbar/Menu";
-import { applyDrawing, drawing, useDrawing } from "../../stores/drawing";
+import { findSheet } from "../../model/sheets";
+import { applyDrawing, drawing, useDrawing, useSheetRef } from "../../stores/drawing";
 import { breakUndoGroup } from "../../stores/projectStore";
 
 /** Width of a ruler; the stage in pdf.css leaves this much room. */
@@ -27,6 +28,9 @@ export function Rulers({ stageRef, page }: { stageRef: RefObject<HTMLElement | n
   const setUnit = usePrefsStore((s) => s.setRulerUnit);
   const [place, setPlace] = useState<Place | null>(null);
   const project = useDrawing();
+  // On a plan drawn to scale they measure what it stands for.
+  const scale = findSheet(project, useSheetRef())?.scale;
+  const measure = scale ?? unit;
   const size = place ? project.script?.pages[place.page - 1] : undefined;
   const [drag, setDrag] = useState<{ axis: "x" | "y"; at: number } | null>(null);
 
@@ -90,15 +94,17 @@ export function Rulers({ stageRef, page }: { stageRef: RefObject<HTMLElement | n
     },
     onPointerCancel: () => setDrag(null),
     onContextMenu: (e: ReactMouseEvent) =>
-      openContextMenu(e, RULER_UNITS.filter((u) => u.value !== unit).map((u) => ({ label: `Measure in ${u.label.toLowerCase()}`, onSelect: () => setUnit(u.value) }))),
+      scale
+        ? e.preventDefault()
+        : openContextMenu(e, RULER_UNITS.filter((u) => u.value !== unit).map((u) => ({ label: `Measure in ${u.label.toLowerCase()}`, onSelect: () => setUnit(u.value) }))),
   });
 
-  const across = place && size ? rulerTicks(size.widthPt, place.width / size.widthPt, unit) : [];
-  const down = place && size ? rulerTicks(size.heightPt, place.height / size.heightPt, unit) : [];
+  const across = place && size ? rulerTicks(size.widthPt, place.width / size.widthPt, measure) : [];
+  const down = place && size ? rulerTicks(size.heightPt, place.height / size.heightPt, measure) : [];
 
   const units: MenuEntry[] = [
-    ...(size ? [{ kind: "label" as const, label: `This page: ${pageSizeLabel(size.widthPt, size.heightPt, unit)}` }] : []),
-    ...RULER_UNITS.map((u): MenuEntry => ({ kind: "radio", label: u.label, checked: u.value === unit, onSelect: () => setUnit(u.value) })),
+    ...(size ? [{ kind: "label" as const, label: `This page: ${pageSizeLabel(size.widthPt, size.heightPt, measure)}` }] : []),
+    ...(scale ? [] : RULER_UNITS).map((u): MenuEntry => ({ kind: "radio", label: u.label, checked: u.value === unit, onSelect: () => setUnit(u.value) })),
   ];
 
   return (
@@ -131,7 +137,7 @@ export function Rulers({ stageRef, page }: { stageRef: RefObject<HTMLElement | n
           })}
         </svg>
       </div>
-      <Menu trigger={unit} triggerClassName="ruler-corner" triggerLabel="Ruler unit" entries={units} />
+      <Menu trigger={scale?.unit ?? unit} triggerClassName="ruler-corner" triggerLabel="Ruler unit" entries={units} />
       {drag && <div className={`ruler-drag ruler-drag-${drag.axis}`} style={drag.axis === "x" ? { left: drag.at } : { top: drag.at }} />}
     </>
   );

@@ -84,13 +84,13 @@ export function newSetup(sceneId: string, shotIds: string[] = []): string | unde
   return setup.id;
 }
 
-/** Adds a shot to a setup, after the setup's other shots. */
-export function newShotInSetup(setupId: string): void {
+/** Adds a shot to a setup, after the setup's other shots, on one of its cameras or all. */
+export function newShotInSetup(setupId: string, camera?: number): void {
   const p = project();
   const found = findSetup(p, setupId);
   if (!found) return;
   const last = shotsOf(found.scene, setupId).at(-1);
-  const shot = { ...createShot(p), setupId };
+  const shot = { ...createShot(p), setupId, ...(camera === undefined ? {} : { setupCamera: camera }) };
   breakUndoGroup();
   useProjectStore.getState().apply(addShot(found.scene.id, shot, last ? found.scene.shots.indexOf(last) + 1 : undefined));
   breakUndoGroup();

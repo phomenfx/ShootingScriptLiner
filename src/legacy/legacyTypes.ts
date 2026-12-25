@@ -1,6 +1,6 @@
 /** Shape of the old single store, kept for the screens that still use it. */
 import type { MarginTrimHint } from "../lib/lineMarginContinuation";
-import type { LineAnnotation, LineFieldLocks, ScriptTool, TextAnnotation } from "../types/annotations";
+import type { LineAnnotation, LineFieldLocks, ActiveTool, ScriptTool, TextAnnotation } from "../types/annotations";
 import type { ColorTheme } from "../types/appPreferences";
 import type { LineDefaults } from "../types/lineDefaults";
 import type { LineLabelFieldId } from "../types/lineLabelFields";
@@ -24,7 +24,7 @@ export type LegacyState = {
   selection: Selection;
   /** Session-only: scene IDs whose shot lists are folded in the outliner. */
   collapsedSceneIds: Record<string, true>;
-  activeTool: ScriptTool;
+  activeTool: ActiveTool;
   lineClipboard: LineClipboard | null;
   settingsOpen: boolean;
   confirm: ConfirmRequest | null;
@@ -70,7 +70,7 @@ export type LegacyState = {
   setDefaultLine: (patch: Partial<LineDefaults>) => void;
   setSettingsOpen: (open: boolean) => void;
   setConfirm: (confirm: ConfirmRequest | null) => void;
-  setActiveTool: (tool: ScriptTool) => void;
+  setActiveTool: (tool: ActiveTool) => void;
   setToolKeybind: (tool: ScriptTool, key: string) => string | null;
   resetToolKeybinds: () => void;
   setColorTheme: (theme: ColorTheme) => void;

@@ -36,6 +36,11 @@ import {
   type PathLine,
 } from "../../lib/pathPoints";
 import { POINT_KINDS } from "../../lib/pointKinds";
+import { alongWall, camerasOver, dragPlanHandle, endsOf, goodSide, isTwoEnded, lineActors, newPlanItem, ontoWall, planHandles, stopAt, withEnds, type PlanHandle } from "../../lib/planItems";
+import { cameraCaption } from "../../model/cameraCaption";
+import { roomOf, setupsInRoom, whereIs } from "../../model/rooms";
+import { findSetup } from "../../model/setups";
+import { useSheetRef } from "../../stores/drawing";
 import { isTyping } from "../../hooks/useGlobalShortcuts";
 import type { ContextMenuItem } from "../ContextMenu";
 import * as commands from "../../commands";
@@ -59,6 +64,9 @@ type ShapeDrag =
   | { type: "move"; origin: ShapeMark; start: Pt }
   | { type: "resize"; origin: ShapeMark; handle: Extract<ShapeHandle, { kind: "resize" }> }
   | { type: "rotate"; origin: ShapeMark }
+  | { type: "plan-draw"; start: Pt }
+  | { type: "plan-handle"; origin: ShapeMark; handle: PlanHandle }
+  | { type: "stop"; origin: ShapeMark; index: number; start: Pt }
   | { type: "corner"; origin: ShapeMark; index: number }
   | { type: "handle"; origin: ShapeMark; index: number; side: HandleSide }
   | { type: "pull"; origin: ShapeMark; index: number }
@@ -150,6 +158,18 @@ export function useShapeGestures({
   const k = width / widthPt;
   const shapes = project.marks.filter((m): m is ShapeMark => m.kind === "shape" && m.page === pageNum && isShapeShown(project, m));
   const selected = shapes.find((shape) => shape.id === selectedId) ?? null;
+
+  /* Floor plans: what is looked up for the items, and which of them have handles of their own. */
+  const ref = useSheetRef();
+  const found = ref?.startsWith("setup:") ? findSetup(project, ref.slice("setup:".length)) : null;
+  const planKind = useSessionStore((s) => s.planKind);
+  const others = useSessionStore((s) => s.showOthers);
+  const crossing = found ? camerasOver(shapes) : null;
+  const extras = (shape: ShapeMark) => (shape.shape === "camera" && found ? { caption: cameraCaption(project, found, shape), over: crossing?.has(shape.id) } : {});
+  /** A 180° line between two actors is where they are. */
+  const isTied = (shape: ShapeMark) => lineActors(shapes, shape) !== null;
+  const turnGap = ROTATE_GAP_PX / k;
+  const ownHandles = (shape: ShapeMark) => !!shape.plan && shape.shape !== "furniture";
 
   /* Images: an unrotated box whose height follows the picture's proportions. */
   const urls = useAssetStore((s) => s.urls);
@@ -412,6 +432,25 @@ export function useShapeGestures({
     capture(e);
   };
 
+  /** Plan tool: puts an item down, or starts drawing one. */
+  const startPlan = (n: Pt, e: ReactPointerEvent) => {
+    const start = toPt(n);
+    dragRef.current = { type: "plan-draw", start };
+    setPreview(planItemAt(start, start, e.shiftKey));
+    capture(e);
+  };
+  const wallReach = (CLOSE_PX + 3) / k;
+  /** The item a press at `a` and a drag to `b` make. A press alone puts down one of the usual size. */
+  const planItemAt = (a: Pt, b: Pt, shift: boolean): ShapeMark => {
+    const dragged = Math.hypot(b.x - a.x, b.y - a.y) >= DRAG_PX / k;
+    if (planKind === "furniture" && dragged) return { ...newPlanItem(planKind, pageNum, a, shapes), ...boxFrom(a, b, shift) };
+    if (!isTwoEnded(planKind)) return newPlanItem(planKind, pageNum, b, shapes);
+    const item = newPlanItem(planKind, pageNum, a, shapes);
+    if (!dragged) return (planKind === "door" || planKind === "window") ? alongWall(shapes, item, a, wallReach) : item;
+    const from = ontoWall(shapes, planKind, a, wallReach) ?? a;
+    return withEnds(item, from, ontoWall(shapes, planKind, b, wallReach) ?? snapFrom(from, b, shift));
+  };
+
   /** Grabs a point of the selected path, or a curve handle of the picked point. */
   const grabPoint = (n: Pt, e: ReactPointerEvent): boolean => {
     if (!editable) return false;
@@ -454,6 +493,18 @@ export function useShapeGestures({
     const reach = (HANDLE_PX + 3) / k;
     // A path's own points and curve handles come before its box handles.
     if (grabPoint(n, e)) return true;
+    if (ownHandles(selected)) {
+      if (isTied(selected)) return false;
+      const near = planHandles(selected, turnGap)
+        .map((h) => ({ ...h, far: Math.hypot(h.at.x - p.x, h.at.y - p.y) }))
+        .filter((h) => h.far <= reach)
+        .sort((a, b) => a.far - b.far)[0];
+      if (!near) return false;
+      breakUndoGroup();
+      dragRef.current = near.handle.kind === "turn" ? { type: "rotate", origin: selected } : { type: "plan-handle", origin: selected, handle: near.handle };
+      capture(e);
+      return true;
+    }
     const hit = shapeHandles(selected, ROTATE_GAP_PX / k).find((h) => Math.hypot(h.at.x - p.x, h.at.y - p.y) <= reach);
     if (!hit) return false;
     breakUndoGroup();
@@ -465,7 +516,7 @@ export function useShapeGestures({
   /** The front shape or image at a page point, on one level or any. Highlights lie under everything, so they come last. */
   const topAt = (p: Pt, level?: number): ShapeMark | ImageMark | undefined => {
     const stack = stackOrder([...images, ...shapes.filter((s) => !isHighlight(s))]).reverse() as (ShapeMark | ImageMark)[];
-    const hit = stack.find((m) => (level === undefined || levelOf(m) === level) && (m.kind === "image" ? hitsShape(imageBox(m), p, 0) : hitsShape(m, p, clickPx / k)));
+    const hit = stack.find((m) => (level === undefined || levelOf(m) === level) && (m.kind === "image" ? hitsShape(imageBox(m), p, 0) : hitsShape(m, p, clickPx / k) || stopAt(m, p, 0) >= 0));
     return hit ?? (level === undefined ? (stackOrder(shapes.filter(isHighlight)).reverse() as ShapeMark[]).find((s) => hitsShape(s, p, clickPx / k)) : undefined);
   };
 
@@ -484,9 +535,11 @@ export function useShapeGestures({
       return true;
     }
     useSessionStore.getState().select("mark", hit.id);
-    if (hit.locked) return true;
+    if (hit.locked || isTied(hit)) return true;
     breakUndoGroup();
-    dragRef.current = { type: "move", origin: hit, start: p };
+    // Each position of an actor moves by itself.
+    const stop = hitsShape(hit, p, 0) ? -1 : stopAt(hit, p, 0);
+    dragRef.current = stop >= 0 ? { type: "stop", origin: hit, index: stop, start: p } : { type: "move", origin: hit, start: p };
     capture(e);
     return true;
   };
@@ -563,7 +616,17 @@ export function useShapeGestures({
     const drag = dragRef.current;
     if (!drag) return false;
     const p = toPt(n);
-    if (drag.type === "draw") {
+    if (drag.type === "plan-draw") {
+      setPreview(planItemAt(drag.start, p, e.shiftKey));
+    } else if (drag.type === "plan-handle") {
+      const { origin, handle } = drag;
+      const other = handle.kind === "end" ? endsOf(origin)[1 - handle.index]! : null;
+      const to = other ? (ontoWall(shapes, origin.shape, p, wallReach, origin.id) ?? snapFrom(other, p, e.shiftKey)) : p;
+      replace(dragPlanHandle(origin, handle, to, turnGap));
+    } else if (drag.type === "stop") {
+      const stops = drag.origin.plan!.stops!.map((stop, i) => (i === drag.index ? { x: stop.x + p.x - drag.start.x, y: stop.y + p.y - drag.start.y } : stop));
+      replace({ ...drag.origin, plan: { ...drag.origin.plan, stops } });
+    } else if (drag.type === "draw") {
       drawEnd.current = e.shiftKey ? p : lineUp(p, [], e);
       setPreview(newShape(project, pageNum, boxFrom(drag.start, drawEnd.current, e.shiftKey), shapeKind, linkedShotId));
     } else if (drag.type === "image-move") {
@@ -612,7 +675,19 @@ export function useShapeGestures({
     dragRef.current = null;
     setPreview(null);
     guides.clear();
-    if (drag.type === "draw") {
+    if (drag.type === "plan-draw") {
+      const shape = planItemAt(drag.start, toPt(n), e.shiftKey);
+      if (shape.shape === "furniture") {
+        shape.widthPt = Math.max(MIN_SHAPE_PT, shape.widthPt);
+        shape.heightPt = Math.max(MIN_SHAPE_PT, shape.heightPt);
+      }
+      breakUndoGroup();
+      applyDrawing(edits.addMarks([shape]));
+      breakUndoGroup();
+      // Walls come several at a time; anything else is adjusted next.
+      if (shape.shape !== "wall") useSessionStore.getState().setActiveTool("select");
+      useSessionStore.getState().select("mark", shape.id);
+    } else if (drag.type === "draw") {
       const p = drawEnd.current ?? toPt(n);
       let box = boxFrom(drag.start, p, e.shiftKey);
       if (box.widthPt < MIN_SHAPE_PT && box.heightPt < MIN_SHAPE_PT) {
@@ -670,8 +745,8 @@ export function useShapeGestures({
           <rect key={img.id} x={box.x * k} y={box.y * k} width={box.widthPt * k} height={box.heightPt * k} fill="#9e9e9e" fillOpacity={0.25} stroke="#9e9e9e" strokeDasharray="4 3" />
         );
       })}
-      {shapes.filter((shape) => !isHighlight(shape) && levelOf(shape) === level).map((shape) => (
-        <ShapeGraphic key={shape.id} project={project} shape={shape} k={k} />
+      {(stackOrder(shapes.filter((shape) => !isHighlight(shape) && levelOf(shape) === level)) as ShapeMark[]).map((shape) => (
+        <ShapeGraphic key={shape.id} project={project} shape={shape} k={k} {...extras(shape)} />
       ))}
     </g>
   );
@@ -733,7 +808,72 @@ export function useShapeGestures({
       })()
     : null;
 
-  const handlesLayer: ReactNode = selected ? (
+  /* What the other setups in the room have of their own, faintly, under this plan. */
+  const room = found && roomOf(project, found.setup);
+  const ghostLayer: ReactNode =
+    others && found && room ? (
+      <g className="plan-others" opacity={0.3} pointerEvents="none">
+        {setupsInRoom(project, room.id)
+          .filter((setup) => setup !== found.setup)
+          .map((setup) => findSetup(project, setup.id)!)
+          .flatMap((other) =>
+            (stackOrder((other.setup.plan?.marks ?? []).filter((mark) => mark.kind === "shape" && !mark.from && !isHighlight(mark))) as ShapeMark[]).map((shape) => (
+              <ShapeGraphic key={`${other.setup.id}/${shape.id}`} project={project} shape={shape} k={k} caption={shape.shape === "camera" ? cameraCaption(project, other, shape) : undefined} />
+            ))
+          )}
+      </g>
+    ) : null;
+
+  /** A link beside a picked item that other setups have too. */
+  const linkBadge: ReactNode =
+    selected && found && room && setupsInRoom(project, room.id).length > 1 && whereIs(project, found.setup, selected.id) === "room" && !isTied(selected)
+      ? (() => {
+          const box = markBounds(project, selected);
+          return (
+            <g transform={`translate(${box.right * k + 12} ${box.top * k - 12})`}>
+              <title>Shared with the room</title>
+              <circle r={9} fill="#4a9eff" />
+              <g transform="translate(-6 -6) scale(0.5)" fill="none" stroke="#ffffff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+              </g>
+            </g>
+          );
+        })()
+      : null;
+
+  const planLayer: ReactNode =
+    selected && ownHandles(selected) ? (
+      <g className="shape-handles" pointerEvents="none">
+        {selected.shape === "axis" && (
+          <polygon points={goodSide(selected, { widthPt, heightPt }).map((p) => `${p.x * k},${p.y * k}`).join(" ")} fill="#43a047" fillOpacity={0.1} />
+        )}
+        <polygon
+          points={shapeHandles(selected, 0)
+            .filter((h) => h.handle.kind === "resize" && h.handle.sx !== 0 && h.handle.sy !== 0)
+            .map((h) => h.at)
+            .sort((a, b) => Math.atan2(a.y - shapeCenter(selected).y, a.x - shapeCenter(selected).x) - Math.atan2(b.y - shapeCenter(selected).y, b.x - shapeCenter(selected).x))
+            .map((p) => `${p.x * k},${p.y * k}`)
+            .join(" ")}
+          fill="none"
+          stroke="#4a9eff"
+          strokeWidth={1}
+          strokeDasharray="4 3"
+        />
+        {!isTied(selected) &&
+          !selected.locked &&
+          planHandles(selected, turnGap).map((h, i) =>
+            h.handle.kind === "turn" ? (
+              <circle key={i} cx={h.at.x * k} cy={h.at.y * k} r={HANDLE_PX} fill="#4a9eff" stroke="#ffffff" strokeWidth={1.5} />
+            ) : (
+              <circle key={i} cx={h.at.x * k} cy={h.at.y * k} r={HANDLE_PX} fill="#ffffff" stroke="#4a9eff" strokeWidth={1.5} />
+            )
+          )}
+        {linkBadge}
+      </g>
+    ) : null;
+
+  const handlesLayer: ReactNode = planLayer ?? (selected ? (
     <g className="shape-handles" pointerEvents="none">
       <polygon
         points={shapeHandles(selected, 0)
@@ -784,8 +924,9 @@ export function useShapeGestures({
           </>
         );
       })()}
+      {linkBadge}
     </g>
-  ) : null;
+  ) : null);
 
   /** Drops a gesture in progress without finishing it (a pinch took over). The caller puts the project back. */
   const cancel = () => {
@@ -799,5 +940,5 @@ export function useShapeGestures({
     setPreview(null);
   };
 
-  return { startDraw, startFreehand, pathDown, finishPath, drawingPath: () => !!pathRef.current, doubleClick, pathMenu, grabHandle, grabShape, shapeAt, erasableAt, shapesInBox, move, up, cancel, shapesAt, drawingLayer, highlightLayer, handlesLayer: multiLayer ?? handlesLayer ?? imageHandles };
+  return { startDraw, startPlan, ghostLayer, startFreehand, pathDown, finishPath, drawingPath: () => !!pathRef.current, doubleClick, pathMenu, grabHandle, grabShape, shapeAt, erasableAt, shapesInBox, move, up, cancel, shapesAt, drawingLayer, highlightLayer, handlesLayer: multiLayer ?? handlesLayer ?? imageHandles };
 }

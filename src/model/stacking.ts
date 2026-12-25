@@ -10,6 +10,9 @@ import type { Mark } from "./types";
 export const levelOf = (mark: Pick<Mark, "level"> | undefined): number => mark?.level ?? 0;
 
 const KIND_RANK: Record<Mark["kind"], number> = { image: 0, shape: 1, line: 2, text: 3 };
+/** On floor plans the set lies under what stands in it, however it was drawn. */
+const PLAN_ORDER = ["furniture", "wall", "window", "door", "north", "axis", "move", "light", "actor", "camera"];
+const rankOf = (mark: Mark): number => KIND_RANK[mark.kind] + (mark.kind === "shape" && mark.plan ? (PLAN_ORDER.indexOf(mark.shape) + 1) / 20 : 0);
 
 const isHighlight = (mark: Mark) => mark.kind === "shape" && mark.shape === "highlight";
 
@@ -23,7 +26,7 @@ export function levelsIn(marks: Pick<Mark, "level">[]): number[] {
 export function stackOrder(marks: Mark[]): Mark[] {
   return marks
     .map((mark, index) => ({ mark, index }))
-    .sort((a, b) => levelOf(a.mark) - levelOf(b.mark) || KIND_RANK[a.mark.kind] - KIND_RANK[b.mark.kind] || a.index - b.index)
+    .sort((a, b) => levelOf(a.mark) - levelOf(b.mark) || rankOf(a.mark) - rankOf(b.mark) || a.index - b.index)
     .map((x) => x.mark);
 }
 

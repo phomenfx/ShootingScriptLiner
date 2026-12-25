@@ -1,5 +1,5 @@
 /* The page of a drawing tab: a setup's plan, or a storyboard page. */
-import { ChevronDown, ChevronLeft, ChevronRight, Copy, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Copy, Layers, Plus, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as commands from "../../commands";
 import { isTyping } from "../../hooks/useGlobalShortcuts";
@@ -7,6 +7,7 @@ import { usePdfZoomWheel } from "../../hooks/usePdfZoomWheel";
 import { useTouchGestures } from "../../hooks/useTouchGestures";
 import { PDF_PAGE_PAD_X, PDF_PAGE_PAD_Y, scaleToFitBox } from "../../lib/pdfViewport";
 import { PAGE_SIZES } from "../../model/sheets";
+import { roomOf, setupsInRoom } from "../../model/rooms";
 import { findSetup } from "../../model/setups";
 import type { Sheet } from "../../model/types";
 import { openBoardId, openSetupId, SheetContext, useDrawing, useSheetRef, useStageZoom } from "../../stores/drawing";
@@ -15,7 +16,10 @@ import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { Menu, type MenuEntry } from "../topbar/Menu";
 import { AnnotationLayer } from "./AnnotationLayer";
+import { NoticeArea } from "../NoticeArea";
+import { NewSetupMenu } from "../scenes/NewSetupMenu";
 import { PdfZoomControls } from "./PdfZoomControls";
+import { PlanToolbar } from "./PlanToolbar";
 import { Rulers } from "./Rulers";
 import { ScriptToolbar } from "./ScriptToolbar";
 import { ToolHint } from "./ToolHint";
@@ -71,6 +75,7 @@ export function SheetViewer({ tab }: { tab: "setups" | "storyboards" }) {
     <SheetContext.Provider value={ref}>
       <div className="pdf-viewer" ref={viewerRef}>
         <ScriptToolbar />
+        {page && tab === "setups" && <PlanToolbar />}
         {!page && (
           <div className="pdf-placeholder-inner">
             <p className="pdf-placeholder-title">{tab === "setups" ? "No setups yet" : "No storyboard pages yet"}</p>
@@ -98,6 +103,7 @@ export function SheetViewer({ tab }: { tab: "setups" | "storyboards" }) {
               )}
             </div>
             {rulers && <Rulers stageRef={stageRef} page={1} />}
+            <NoticeArea over />
           </div>
         )}
         {page && toolHints && <ToolHint />}
@@ -163,16 +169,32 @@ function SetupPages() {
   const planId = useSessionStore((s) => s.planId);
   const all = project.scenes.flatMap((scene) => scene.setups ?? []);
   const found = findSetup(project, openSetupId(project, planId));
+  const showOthers = useSessionStore((s) => s.showOthers);
   if (!found) return null;
+  const room = roomOf(project, found.setup);
+  const inRoom = room ? setupsInRoom(project, room.id).length : 0;
   return (
     <>
+      {room && inRoom > 1 && (
+        <button
+          type="button"
+          className={showOthers ? "script-view-picker on" : "script-view-picker"}
+          aria-pressed={showOthers}
+          aria-label="Show others in the room"
+          title={`${inRoom} setups are in ${room.name}. Shows what the others have there, faintly.`}
+          onClick={() => useSessionStore.getState().setShowOthers(!showOthers)}
+        >
+          <Layers className="script-view-icon" size={14} strokeWidth={1.75} aria-hidden="true" />
+          <span className="script-view-label">Show others</span>
+        </button>
+      )}
       <span className="sheet-name" title={found.setup.description}>
         {found.setup.name}
       </span>
       <Step what="setup" at={all.indexOf(found.setup)} count={all.length} onStep={commands.stepSetup} />
-      <button type="button" className="script-iconbtn" title="Add a setup" onClick={commands.newSetupHere}>
+      <NewSetupMenu className="script-iconbtn">
         <Plus size={15} strokeWidth={1.75} />
-      </button>
+      </NewSetupMenu>
     </>
   );
 }

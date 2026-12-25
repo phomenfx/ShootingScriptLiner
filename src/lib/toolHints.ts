@@ -1,7 +1,10 @@
-import type { ScriptTool } from "../types/annotations";
+import type { ActiveTool } from "../types/annotations";
+import { isTwoEnded, type PlanKind } from "./planItems";
 
 export type HintState = {
-  tool: ScriptTool;
+  tool: ActiveTool;
+  /** What the plan tool places. */
+  planKind?: PlanKind;
   /** Points placed so far on a Pen path being drawn. */
   drawing: number;
   /** How many marks are selected. */
@@ -13,7 +16,14 @@ export type HintState = {
 };
 
 /** One line on what the active tool can do right now. */
-export function toolHint({ tool, drawing, selected, pointPicked, sheet }: HintState): string {
+export function toolHint({ tool, planKind = "camera", drawing, selected, pointPicked, sheet }: HintState): string {
+  if (tool === "plan") {
+    if (planKind === "wall") return "Drag from one end to the other. Ends join walls close by. Press V when the walls are done.";
+    if (planKind === "door" || planKind === "window") return "Click on a wall to put it there, or drag from one side to the other.";
+    if (planKind === "furniture") return "Drag to draw it, or click for the usual size.";
+    if (isTwoEnded(planKind)) return "Drag from one end to the other.";
+    return "Click where it goes.";
+  }
   if (tool === "line") return sheet ? "Drag to draw a line. Hold Shift to keep it straight." : "Drag to draw a line. Hold Ctrl to give it a new shot.";
   if (tool === "eraser") return "Drag across lines and shapes to remove them. Notes, pictures and locked marks stay.";
   if (tool === "text") return "Click where the note should go.";

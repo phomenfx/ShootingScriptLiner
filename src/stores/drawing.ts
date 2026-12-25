@@ -38,7 +38,17 @@ export const currentSheet = (): SheetRef => refFor(useProjectStore.getState().pr
 /** The project as the drawing tools see it. */
 export const drawing = (): Project => sheetView(useProjectStore.getState().project, currentSheet());
 
-export const applyDrawing = (edit: Edit): void => useProjectStore.getState().apply(onSheet(currentSheet(), edit));
+let watcher: ((before: Project, after: Project) => void) | null = null;
+
+/** Hears about every drawing made with the tools, but not about undo and redo. */
+export const watchDrawing = (heard: (before: Project, after: Project) => void): void => void (watcher = heard);
+
+export function applyDrawing(edit: Edit): void {
+  const before = useProjectStore.getState().project;
+  useProjectStore.getState().apply(onSheet(currentSheet(), edit));
+  const after = useProjectStore.getState().project;
+  if (after !== before) watcher?.(before, after);
+}
 
 export const applyDrawingIntoLastStep = (edit: Edit): void => applyIntoLastStep(onSheet(currentSheet(), edit));
 

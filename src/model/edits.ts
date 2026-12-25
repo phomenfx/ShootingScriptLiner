@@ -215,11 +215,11 @@ function unlinkShots(project: Project, shots: Shot[]): Project {
 
 /* ---------- marks ---------- */
 
+/** Copies of marks as they are, but for their ids. */
+export const copyMarks = (marks: Mark[]): Mark[] => structuredClone(marks).map((mark) => ({ ...mark, id: newId() }));
+
 /** A copy of a sheet whose marks are its own. */
-export function copySheet(sheet: Sheet): Sheet {
-  const copy = structuredClone(sheet);
-  return { ...copy, marks: copy.marks.map((mark) => ({ ...mark, id: newId() })) };
-}
+export const copySheet = (sheet: Sheet): Sheet => ({ ...structuredClone(sheet), marks: copyMarks(sheet.marks) });
 
 export const addMarks =
   (marks: Mark[]): Edit =>
@@ -262,7 +262,10 @@ export const CLONE_NUDGE_PT = 12;
 /** A mark moved by a distance in points. */
 function movedBy(mark: Mark, dx: number, dy: number): Mark {
   if (mark.kind === "line") return { ...mark, points: mark.points.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })) };
-  return { ...mark, x: mark.x + dx, y: mark.y + dy };
+  const moved = { ...mark, x: mark.x + dx, y: mark.y + dy };
+  // An actor's other positions go along.
+  if (moved.kind === "shape" && moved.plan?.stops) moved.plan = { ...moved.plan, stops: moved.plan.stops.map((p) => ({ x: p.x + dx, y: p.y + dy })) };
+  return moved;
 }
 
 /** Moves each named mark by its own distance, as one edit. */
@@ -294,16 +297,15 @@ export function cloneMark(mark: Mark, options: { page?: number; nudgePt?: number
   const base = structuredClone(mark);
   base.id = newId();
   base.page = page;
-  // A copy starts free to move, so it can be placed.
+  // A copy starts free to move, so it can be placed, and is an item of its own.
   delete base.locked;
+  delete base.from;
   if (base.kind === "line") {
     base.points = base.points.map((p) => ({ x: p.x + d, y: p.y + d }));
     delete (base as LineMark).marginContinuation;
-  } else {
-    base.x += d;
-    base.y += d;
+    return base;
   }
-  return base;
+  return movedBy(base, d, d);
 }
 
 /* ---------- guide lines ---------- */

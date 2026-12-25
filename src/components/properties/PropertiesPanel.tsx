@@ -7,6 +7,8 @@ import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { LineInspector, OtherMarkInspector, TextInspector } from "./MarkForms";
 import { ColorBar } from "./ColorBar";
+import { PlanInspector } from "./PlanForm";
+import { SharingBar } from "./SharingBar";
 import { ImageInspector } from "./ImageForm";
 import { MultiMarkInspector } from "./MultiMarkForm";
 import { ShapeInspector } from "./ShapeForm";
@@ -59,10 +61,14 @@ function PropertiesBody() {
     if (found) return <div className="pf" key={found.shot.id}><ShotInspector project={project} found={found} asTab={false} /></div>;
   }
 
+  // On a plan in a room, any mark can be shared or not, whatever its form.
+  const sharing = selection?.kind === "mark" ? <SharingBar marks={project.marks.filter((mark) => selection.ids.includes(mark.id))} /> : null;
+
   // Several marks: what they are, and what can be done to all of them at once.
   if (selection?.kind === "mark" && selection.ids.length > 1) {
     return (
       <div className="pf">
+        {sharing}
         <MultiMarkInspector project={project} ids={selection.ids} />
       </div>
     );
@@ -78,6 +84,8 @@ function PropertiesBody() {
           <LineInspector project={project} line={mark} />
         ) : mark.kind === "text" ? (
           <TextInspector project={project} note={mark} />
+        ) : mark.kind === "shape" && mark.plan ? (
+          <PlanInspector project={project} shape={mark} />
         ) : mark.kind === "shape" ? (
           <ShapeInspector project={project} shape={mark} />
         ) : mark.kind === "image" ? (
@@ -87,6 +95,7 @@ function PropertiesBody() {
         );
       return (
         <div className="pf" key={mark.id}>
+          {sharing}
           {/* A linked mark has two tabs: its own form and its shot's. */}
           {linked && (
             <div className="pf-tabs" role="tablist">

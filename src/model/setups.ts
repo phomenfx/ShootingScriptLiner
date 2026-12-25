@@ -169,7 +169,7 @@ export const deleteSetup =
     return withSetupOrder(next, next.setupOrder);
   };
 
-/** A copy whose plan has marks of its own. */
+/** A copy in the same room, whose own marks are copies. */
 export function copyOfSetup(setup: Setup): Setup {
   const copy = structuredClone(setup);
   if (setup.plan) copy.plan = copySheet(setup.plan);

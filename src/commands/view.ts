@@ -14,6 +14,7 @@ import { useSessionStore } from "../stores/sessionStore";
 import type { ViewerLayoutMode } from "../types/viewerLayout";
 import { scriptFileForExport } from "./exporting";
 import { notify, project, session } from "./shared";
+import { forgetSharedChange } from "./rooms";
 import { followChange } from "./sheets";
 
 /** Opens the page of a shot's first line and keeps the shot selected. Returns false when it has none. */
@@ -142,6 +143,7 @@ function dropStaleSelection(): void {
 
 export function undo(): void {
   const before = project();
+  forgetSharedChange();
   undoProject();
   followChange(before);
   dropStaleSelection();
@@ -149,6 +151,7 @@ export function undo(): void {
 
 export function redo(): void {
   const before = project();
+  forgetSharedChange();
   redoProject();
   followChange(before);
   dropStaleSelection();
