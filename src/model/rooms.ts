@@ -259,6 +259,17 @@ export const makeOwn =
     return setHidden(setupId, [...(setup.hidden ?? []), ...taken.map((mark) => mark.id)])(setOwnMarks(setupId, own)(project));
   };
 
+/** Makes items of a room this setup's alone, such as the new part of a wall that is its own. */
+export const takeFromRoom =
+  (setupId: string, ids: string[]): Edit =>
+  (project) => {
+    const setup = findSetup(project, setupId)?.setup;
+    const room = setup && roomOf(project, setup);
+    const taken = room?.sheet.marks.filter((mark) => ids.includes(mark.id)) ?? [];
+    if (!room || taken.length === 0) return project;
+    return setOwnMarks(setupId, [...(setup.plan?.marks ?? []), ...taken])(setRoomMarks(room.id, room.sheet.marks.filter((mark) => !taken.includes(mark)))(project));
+  };
+
 /** Shares a setup's own items with its room. Its version of a room's item takes that item's place in every setup. */
 export const shareItems =
   (setupId: string, ids: string[]): Edit =>

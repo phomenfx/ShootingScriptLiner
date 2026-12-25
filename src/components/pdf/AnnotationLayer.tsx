@@ -1,5 +1,6 @@
 import { markBounds } from "../../lib/markBounds";
 import { shiftBox, unionBox, type Box } from "../../model/arrange";
+import { carryingFrom, withOpenings } from "../../lib/planWalls";
 import { levelOf, levelsIn } from "../../model/stacking";
 import { arrangeLists } from "../arrangeMenu";
 import { pointBox, useAlignGuides } from "./useAlignGuides";
@@ -178,7 +179,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
   const guideAt = (px: { x: number; y: number }) => guideLines.find((g) => Math.abs(px[g.axis] * ptPerPx - g.at) <= 5 * touchScale() * ptPerPx);
 
   /* ---------- several marks: drag box, toggle, move together ---------- */
-  const groupRef = useRef<{ startPx: { x: number; y: number }; origins: Mark[]; box: Box | null } | null>(null);
+  const groupRef = useRef<{ startPx: { x: number; y: number }; origins: Mark[]; box: Box | null; before: Mark[] } | null>(null);
   const marqueeRef = useRef<{ start: { x: number; y: number }; end: { x: number; y: number }; add: boolean } | null>(null);
   const [marquee, setMarquee] = useState<{ start: { x: number; y: number }; end: { x: number; y: number } } | null>(null);
   const toggleMark = (id: string) => {
@@ -430,7 +431,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       if (!additive && clickedId && selectedIds.length > 1 && selectedSet.has(clickedId)) {
         const origins = v2Project.marks.filter((mark) => selectedSet.has(mark.id) && !mark.locked);
         breakUndoGroup();
-        groupRef.current = { startPx, origins, box: unionBox(origins.filter((mark) => mark.page === pageNum).map((mark) => markBounds(v2Project, mark, project))) };
+        groupRef.current = { startPx, origins, before: v2Project.marks, box: unionBox(origins.filter((mark) => mark.page === pageNum).map((mark) => markBounds(v2Project, mark, project))) };
         capture(e);
         return;
       }
@@ -559,7 +560,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       const g = groupRef.current;
       const by = { dx: (px.x - g.startPx.x) * ptPerPx, dy: (px.y - g.startPx.y) * ptPerPx };
       const extra = g.box ? pull(shiftBox(g.box, by), selectedIds, e) : { dx: 0, dy: 0 };
-      applyDrawing(edits.translateMarks(g.origins, by.dx + extra.dx, by.dy + extra.dy));
+      applyDrawing(carryingFrom(g.before, edits.translateMarks(g.origins, by.dx + extra.dx, by.dy + extra.dy), { walls: !e.altKey }));
       return;
     }
     if (marqueeRef.current) {
@@ -860,7 +861,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       eraseFrom.current = null;
       if (erased.size > 0) {
         breakUndoGroup();
-        applyDrawing(edits.deleteMarks([...erased]));
+        applyDrawing(edits.deleteMarks(withOpenings(drawn.marks, [...erased])));
         breakUndoGroup();
         setErased(NOTHING);
       }
@@ -1097,6 +1098,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
         );
       })}
       {shapeGestures.handlesLayer}
+      {shapeGestures.sizesLayer}
       {guides.layer}
       {marquee && (
         <rect
@@ -1109,6 +1111,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
         />
       )}
     </svg>
+    {shapeGestures.sizeInput}
     {/* Not over a plan while more is being put on it: walls come one after another. */}
     {barPos && activeTool !== "plan" && (
       <ScriptActionBar

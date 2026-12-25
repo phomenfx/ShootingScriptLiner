@@ -4,13 +4,17 @@
  * so moving, aligning, stacking and copying work as for any shape. `planParts`
  * says how one is drawn, in page points, for the page and for exports alike.
  */
-import type { Mark, PlanInfo, ShapeMark, Sheet } from "../model/types";
+import type { Mark, PlanInfo, PlanScale, ShapeMark, Sheet } from "../model/types";
 import type { Point } from "./geometry";
 import { newId } from "./ids";
+import { sizeFactor } from "./planSizes";
 import { rotateAround, shapeCenter, toLocal } from "./shapeGeometry";
 
 export const PLAN_KINDS = ["camera", "actor", "light", "move", "axis", "wall", "door", "window", "furniture", "north"] as const;
 export type PlanKind = (typeof PLAN_KINDS)[number];
+
+/** What the plan toolbar offers: every item, and rooms, which come in as walls. */
+export type PlanTool = PlanKind | "room";
 
 export const isPlanKind = (kind: string): kind is PlanKind => (PLAN_KINDS as readonly string[]).includes(kind);
 
@@ -64,9 +68,14 @@ function nextLetter(marks: Mark[], kind: PlanKind): string {
 }
 const letters = (n: number): string => (n < 26 ? "" : letters(Math.floor(n / 26) - 1)) + String.fromCharCode(65 + (n % 26));
 
+/** What has a real size, and so comes in to scale. The rest are symbols. */
+const REAL_SIZE: PlanKind[] = ["wall", "door", "window", "furniture"];
+
 /** A new item of a kind, centered on a point. `marks` is what the plan shows already. */
-export function newPlanItem(kind: PlanKind, page: number, at: Point, marks: Mark[]): ShapeMark {
-  const { widthPt, heightPt, color, plan } = LOOKS[kind];
+export function newPlanItem(kind: PlanKind, page: number, at: Point, marks: Mark[], scale?: PlanScale): ShapeMark {
+  const { color, plan, ...usual } = LOOKS[kind];
+  const k = REAL_SIZE.includes(kind) ? sizeFactor(scale) : 1;
+  const [widthPt, heightPt] = [usual.widthPt * k, usual.heightPt * k];
   const info: PlanInfo = structuredClone(plan ?? {});
   if (kind === "camera" || kind === "actor") info.label = nextLetter(marks, kind);
   return { id: newId(), kind: "shape", page, shape: kind, x: at.x - widthPt / 2, y: at.y - heightPt / 2, widthPt, heightPt, rotation: 0, color, plan: info };
@@ -101,7 +110,7 @@ export function ontoWall(marks: Mark[], kind: string, p: Point, reachPt: number,
   );
 }
 
-/** A door or window of its usual size, centered on the wall it was put on and turned along it. */
+/** A door or window centered on the wall it was put on and turned along it. It keeps the way it faced. */
 export function alongWall(marks: Mark[], item: ShapeMark, p: Point, reachPt: number): ShapeMark {
   const wall = marks.find((mark): mark is ShapeMark => mark.kind === "shape" && mark.shape === "wall" && distanceTo(endsOf(mark), p) <= reachPt + mark.heightPt / 2);
   if (!wall) return item;
@@ -111,7 +120,9 @@ export function alongWall(marks: Mark[], item: ShapeMark, p: Point, reachPt: num
   const half = Math.min(item.widthPt, long) / 2;
   const along = Math.max(half, Math.min(long - half, (p.x - a.x) * u.x + (p.y - a.y) * u.y));
   const at = (t: number) => ({ x: a.x + u.x * t, y: a.y + u.y * t });
-  return withEnds({ ...item, heightPt: wall.heightPt }, at(along - half), at(along + half));
+  const [from, to] = endsOf(item);
+  const way = (to.x - from.x) * u.x + (to.y - from.y) * u.y < -1e-6 ? -1 : 1;
+  return withEnds({ ...item, heightPt: wall.heightPt }, at(along - half * way), at(along + half * way));
 }
 
 function distanceTo([a, b]: [Point, Point], p: Point): number {

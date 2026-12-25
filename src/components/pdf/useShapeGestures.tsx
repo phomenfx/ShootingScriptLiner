@@ -37,6 +37,9 @@ import {
 } from "../../lib/pathPoints";
 import { POINT_KINDS } from "../../lib/pointKinds";
 import { alongWall, camerasOver, dragPlanHandle, endsOf, goodSide, isTwoEnded, lineActors, newPlanItem, ontoWall, planHandles, stopAt, withEnds, type PlanHandle } from "../../lib/planItems";
+import { carryingFrom, cornerNear, isJoined, isWall, lineUpCorner, lineUpLength, meetingAt, pushWall, replaceWalls, roomWalls, usualRoom, wallOf, wallSizes } from "../../lib/planWalls";
+import { findSheet } from "../../model/sheets";
+import { SizeInput, SizeLabels, type SizeLabel } from "./PlanSizes";
 import { cameraCaption } from "../../model/cameraCaption";
 import { roomOf, setupsInRoom, whereIs } from "../../model/rooms";
 import { findSetup } from "../../model/setups";
@@ -45,7 +48,7 @@ import { isTyping } from "../../hooks/useGlobalShortcuts";
 import type { ContextMenuItem } from "../ContextMenu";
 import * as commands from "../../commands";
 import * as edits from "../../model/edits";
-import type { ImageMark, PathPoint, Project, ShapeMark } from "../../model/types";
+import type { ImageMark, Mark, PathPoint, Project, ShapeMark } from "../../model/types";
 import { applyDrawing, drawing } from "../../stores/drawing";
 import { breakUndoGroup } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
@@ -65,6 +68,8 @@ type ShapeDrag =
   | { type: "resize"; origin: ShapeMark; handle: Extract<ShapeHandle, { kind: "resize" }> }
   | { type: "rotate"; origin: ShapeMark }
   | { type: "plan-draw"; start: Pt }
+  /** The next corner of walls drawn one after another. */
+  | { type: "wall-corner" }
   | { type: "plan-handle"; origin: ShapeMark; handle: PlanHandle }
   | { type: "stop"; origin: ShapeMark; index: number; start: Pt }
   | { type: "corner"; origin: ShapeMark; index: number }
@@ -162,7 +167,8 @@ export function useShapeGestures({
   /* Floor plans: what is looked up for the items, and which of them have handles of their own. */
   const ref = useSheetRef();
   const found = ref?.startsWith("setup:") ? findSetup(project, ref.slice("setup:".length)) : null;
-  const planKind = useSessionStore((s) => s.planKind);
+  const planTool = useSessionStore((s) => s.planKind);
+  const planKind = planTool;
   const others = useSessionStore((s) => s.showOthers);
   const crossing = found ? camerasOver(shapes) : null;
   const extras = (shape: ShapeMark) => (shape.shape === "camera" && found ? { caption: cameraCaption(project, found, shape), over: crossing?.has(shape.id) } : {});
@@ -185,6 +191,40 @@ export function useShapeGestures({
   /** Where the box being drawn ends, after lining up. */
   const drawEnd = useRef<Pt | null>(null);
   const [preview, setPreview] = useState<ShapeMark | null>(null);
+
+  /* Walls and rooms. */
+  const scale = findSheet(project, ref)?.scale;
+  const roomShape = useSessionStore((s) => s.roomShape);
+  const showSizes = useSessionStore((s) => s.showSizes);
+  const [roomPreview, setRoomPreview] = useState<ShapeMark[]>([]);
+  /** The marks when a drag of walls, doors or windows began. While it is on, the lengths it changes are written. */
+  const [dragFrom, setDragFrom] = useState<Mark[] | null>(null);
+  /** Dashed lines from corners the pointer was pulled in line with. */
+  const [corners, setCorners] = useState<[Pt, Pt][]>([]);
+  /** Walls being drawn corner after corner: the corners so far, and the walls between them. */
+  const chainRef = useRef<{ points: Pt[]; ids: string[] } | null>(null);
+  const [chain, setChain] = useState<{ points: Pt[]; hover?: Pt } | null>(null);
+  const [typing, setTyping] = useState<string | null>(null);
+  /** Ids for the side walls of a part being pushed out, the same all through a drag. */
+  const sideIds = useRef<string[]>([]);
+  const wallSpot = useSessionStore((s) => s.wallSpot);
+  /** The selected wall, when it can be pushed and cut. */
+  const wall = selected?.shape === "wall" && !selected.locked ? selected : null;
+  /** Room for a handle in the middle of a wall, clear of its ends. */
+  const hasPush = (shape: ShapeMark) => shape.widthPt * k >= HANDLE_PX * 8;
+  const startWallDrag = (shape: ShapeMark, start: Pt, e: ReactPointerEvent) => {
+    breakUndoGroup();
+    setDragFrom(project.marks);
+    sideIds.current = [newId(), newId()];
+    dragRef.current = { type: "move", origin: shape, start };
+    capture(e);
+  };
+  /** Remembers where a wall was clicked: a new corner goes there. */
+  const noteSpot = (shape: ShapeMark, p: Pt) => {
+    const [a, b] = endsOf(shape);
+    const share = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (shape.widthPt * shape.widthPt);
+    useSessionStore.getState().setWallSpot({ id: shape.id, share: Math.max(0, Math.min(1, share)) });
+  };
 
   /** Normalized page point (0–1) to PDF points. */
   const toPt = (n: Pt): Pt => ({ x: n.x * widthPt, y: n.y * heightPt });
@@ -307,7 +347,7 @@ export function useShapeGestures({
   });
 
   // The hint under the script follows the path being drawn.
-  const placed = draft && pathRef.current ? draft.points.length : 0;
+  const placed = draft && pathRef.current ? draft.points.length : (chain?.points.length ?? 0);
   useEffect(() => {
     if (!placed) return;
     useSessionStore.getState().setPathDrawing(placed);
@@ -359,6 +399,10 @@ export function useShapeGestures({
 
   /** Select tool, or the Pen between paths: double-click a point to switch it between sharp and curved, or the path to add a point. */
   const doubleClick = (n: Pt): boolean => {
+    if (activeTool === "select" && wall && hitsShape(wall, toPt(n), clickPx / k) && !endsOf(wall).some((q) => Math.hypot(q.x - toPt(n).x, q.y - toPt(n).y) <= reachPt)) {
+      commands.addCorner(wall.id, toPt(n));
+      return true;
+    }
     if ((activeTool !== "select" && activeTool !== "polygon") || !editable || Date.now() - finishedAt.current < 500) return false;
     const p = toPt(n);
     const index = pointAt(editable, p);
@@ -371,8 +415,17 @@ export function useShapeGestures({
   /** Right-click entries for the point or the bit of path under the pointer. */
   const pathMenu = (id: string, n: Pt): ContextMenuItem[] => {
     const shape = shapes.find((s) => s.id === id);
-    if (!shape || shape.locked || !cornersShown(shape)) return [];
     const p = toPt(n);
+    if (shape?.shape === "wall" && !shape.locked) {
+      const near = Math.max(wallReach, shape.heightPt);
+      return [
+        cornerNear(project.marks, shape, p, near)
+          ? { label: "Remove this corner", onSelect: () => commands.takeOutCorner(id, p, near) }
+          : { label: "Add a corner here", onSelect: () => commands.addCorner(id, p) },
+        "separator",
+      ];
+    }
+    if (!shape || shape.locked || !cornersShown(shape)) return [];
     const index = pointAt(shape, p);
     if (index < 0) {
       const spot = nearestOnPath(pagePath(shape), p);
@@ -435,17 +488,116 @@ export function useShapeGestures({
   /** Plan tool: puts an item down, or starts drawing one. */
   const startPlan = (n: Pt, e: ReactPointerEvent) => {
     const start = toPt(n);
-    dragRef.current = { type: "plan-draw", start };
-    setPreview(planItemAt(start, start, e.shiftKey));
     capture(e);
+    if (chainNow()) {
+      dragRef.current = { type: "wall-corner" };
+      return;
+    }
+    dragRef.current = { type: "plan-draw", start };
+    if (planKind === "room") setRoomPreview(roomAt(start, start, e));
+    // A press alone starts walls corner by corner, so there is nothing to show yet.
+    else if (planKind !== "wall") setPreview(planItemAt(start, start, e.shiftKey));
   };
   const wallReach = (CLOSE_PX + 3) / k;
+  const wallMarks = shapes.filter(isWall);
+  /** How close a wall comes to another corner's level before it is pulled there. Ctrl turns it off, as for guides. */
+  const levelReach = (e: { ctrlKey: boolean; metaKey: boolean }) => (e.ctrlKey || e.metaKey ? 0 : DRAG_PX / k);
+  const lineUpWith = (found: { at: Pt; with: Pt[] }): Pt => {
+    setCorners(found.with.map((q) => [q, found.at]));
+    return found.at;
+  };
+
+  const levelRoom = (p: Pt, e: { ctrlKey: boolean; metaKey: boolean }) => lineUpCorner(wallMarks.flatMap(endsOf), p, levelReach(e));
+  /** The walls of the room a press at `a` and a drag to `b` make. */
+  const roomAt = (a: Pt, b: Pt, e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): ShapeMark[] => {
+    if (Math.hypot(b.x - a.x, b.y - a.y) < DRAG_PX / k) return roomWalls(roomShape, pageNum, ...usualRoom(roomShape, b, scale), shapes, scale);
+    const from = ontoWall(shapes, "wall", a, wallReach) ?? a;
+    let to = ontoWall(shapes, "wall", b, wallReach) ?? levelRoom(b, e).at;
+    if (e.shiftKey) {
+      const side = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y));
+      to = { x: from.x + Math.sign(to.x - from.x || 1) * side, y: from.y + Math.sign(to.y - from.y || 1) * side };
+    }
+    return roomWalls(roomShape, pageNum, from, to, shapes, scale);
+  };
+
+  /** The walls being drawn, without those taken back with undo. */
+  const chainNow = () => {
+    const now = chainRef.current;
+    if (!now) return null;
+    const there = new Set(drawing().marks.map((mark) => mark.id));
+    while (now.ids.length > 0 && !there.has(now.ids[now.ids.length - 1]!)) {
+      now.ids.pop();
+      now.points.pop();
+    }
+    return now;
+  };
+  const endChain = () => {
+    chainRef.current = null;
+    setChain(null);
+    setCorners([]);
+  };
+  // Undo took a wall back: the next one starts from the corner before it.
+  useEffect(() => {
+    const now = chain && chainNow();
+    if (now && now.points.length !== chain.points.length) setChain({ points: [...now.points] });
+  }, [project.marks]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Where the next corner goes for a pointer: the first corner, a wall close by, or a straight angle level with another corner. */
+  const nextCorner = (p: Pt, e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): Pt => {
+    const { points, ids } = chainRef.current!;
+    const [first, last] = [points[0]!, points[points.length - 1]!];
+    const near = ids.length >= 2 && Math.hypot(first.x - p.x, first.y - p.y) <= wallReach ? first : ontoWall(shapes, "wall", p, wallReach);
+    if (near) {
+      setCorners([]);
+      return near;
+    }
+    return lineUpWith(lineUpLength(wallMarks, last, snapFrom(last, p, e.shiftKey), levelReach(e)));
+  };
+  const addCorner = (to: Pt) => {
+    const now = chainRef.current!;
+    const last = now.points[now.points.length - 1]!;
+    // The same place again, as in a double-click: that was the last one.
+    if (Math.hypot(to.x - last.x, to.y - last.y) < (DRAG_PX * 1.5) / k) return endChain();
+    const wall = withEnds(newPlanItem("wall", pageNum, last, shapes, scale), last, to);
+    breakUndoGroup();
+    applyDrawing(edits.addMarks([wall]));
+    breakUndoGroup();
+    useSessionStore.getState().select("mark", wall.id);
+    now.points.push(to);
+    now.ids.push(wall.id);
+    if (now.ids.length >= 3 && to === now.points[0]) return endChain();
+    setChain({ points: [...now.points] });
+  };
+  useEffect(() => {
+    if (!chain) return;
+    if (activeTool !== "plan" || planKind !== "wall") return endChain();
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e.target)) return;
+      if (e.key === "Enter" || e.key === "Escape") endChain();
+      else if (e.key === "Backspace" || e.key === "Delete") {
+        const now = chainNow()!;
+        const id = now.ids.pop();
+        now.points.pop();
+        if (id) {
+          breakUndoGroup();
+          applyDrawing(edits.deleteMarks([id]));
+          breakUndoGroup();
+        }
+        if (now.points.length === 0) endChain();
+        else setChain({ points: [...now.points], hover: chain.hover });
+      } else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
   /** The item a press at `a` and a drag to `b` make. A press alone puts down one of the usual size. */
   const planItemAt = (a: Pt, b: Pt, shift: boolean): ShapeMark => {
+    const planKind = planTool === "room" ? "wall" : planTool;
     const dragged = Math.hypot(b.x - a.x, b.y - a.y) >= DRAG_PX / k;
-    if (planKind === "furniture" && dragged) return { ...newPlanItem(planKind, pageNum, a, shapes), ...boxFrom(a, b, shift) };
-    if (!isTwoEnded(planKind)) return newPlanItem(planKind, pageNum, b, shapes);
-    const item = newPlanItem(planKind, pageNum, a, shapes);
+    if (planKind === "furniture" && dragged) return { ...newPlanItem(planKind, pageNum, a, shapes, scale), ...boxFrom(a, b, shift) };
+    if (!isTwoEnded(planKind)) return newPlanItem(planKind, pageNum, b, shapes, scale);
+    const item = newPlanItem(planKind, pageNum, a, shapes, scale);
     if (!dragged) return (planKind === "door" || planKind === "window") ? alongWall(shapes, item, a, wallReach) : item;
     const from = ontoWall(shapes, planKind, a, wallReach) ?? a;
     return withEnds(item, from, ontoWall(shapes, planKind, b, wallReach) ?? snapFrom(from, b, shift));
@@ -499,8 +651,14 @@ export function useShapeGestures({
         .map((h) => ({ ...h, far: Math.hypot(h.at.x - p.x, h.at.y - p.y) }))
         .filter((h) => h.far <= reach)
         .sort((a, b) => a.far - b.far)[0];
-      if (!near) return false;
+      if (!near) {
+        const c = shapeCenter(selected);
+        if (selected !== wall || !hasPush(wall) || Math.hypot(c.x - p.x, c.y - p.y) > reach) return false;
+        startWallDrag(wall, p, e);
+        return true;
+      }
       breakUndoGroup();
+      if (selected.shape === "wall" || selected.shape === "door" || selected.shape === "window") setDragFrom(project.marks);
       dragRef.current = near.handle.kind === "turn" ? { type: "rotate", origin: selected } : { type: "plan-handle", origin: selected, handle: near.handle };
       capture(e);
       return true;
@@ -535,8 +693,14 @@ export function useShapeGestures({
       return true;
     }
     useSessionStore.getState().select("mark", hit.id);
+    if (hit.shape === "wall") noteSpot(hit, p);
     if (hit.locked || isTied(hit)) return true;
+    if (hit.shape === "wall") {
+      startWallDrag(hit, p, e);
+      return true;
+    }
     breakUndoGroup();
+    if (hit.shape === "door" || hit.shape === "window") setDragFrom(project.marks);
     // Each position of an actor moves by itself.
     const stop = hitsShape(hit, p, 0) ? -1 : stopAt(hit, p, 0);
     dragRef.current = stop >= 0 ? { type: "stop", origin: hit, index: stop, start: p } : { type: "move", origin: hit, start: p };
@@ -614,10 +778,33 @@ export function useShapeGestures({
       return true;
     }
     const drag = dragRef.current;
+    if (chainRef.current && (!drag || drag.type === "wall-corner")) {
+      const now = chainNow()!;
+      setChain({ points: [...now.points], hover: nextCorner(toPt(n), e) });
+      return true;
+    }
     if (!drag) return false;
     const p = toPt(n);
     if (drag.type === "plan-draw") {
-      setPreview(planItemAt(drag.start, p, e.shiftKey));
+      if (planKind === "room") {
+        setRoomPreview(roomAt(drag.start, p, e));
+        if (!e.shiftKey && !ontoWall(shapes, "wall", p, wallReach)) lineUpWith(levelRoom(p, e));
+        else setCorners([]);
+      } else setPreview(planKind === "wall" && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) < DRAG_PX / k ? null : planItemAt(drag.start, p, e.shiftKey));
+    } else if (drag.type === "plan-handle" && drag.origin.shape === "wall" && dragFrom && drag.handle.kind === "end") {
+      // A corner: every wall that meets there comes along, or with Alt only this one.
+      const walls = dragFrom.filter(isWall);
+      const ends = endsOf(drag.origin);
+      const at = ends[drag.handle.index];
+      const met = e.altKey ? [] : meetingAt(walls, drag.origin, at).filter((m) => m.corner && !m.wall.locked).map((m) => m.wall.id);
+      const still = walls.filter((wall) => wall.id !== drag.origin.id && !met.includes(wall.id));
+      const near = ontoWall(still, "wall", p, wallReach);
+      const other = ends[1 - drag.handle.index]!;
+      // What the walls at this corner have at their far ends is worth lining up with too.
+      const level = walls.flatMap(endsOf).filter((q) => Math.hypot(q.x - at.x, q.y - at.y) > wallReach);
+      if (near) setCorners([]);
+      const to = near ?? lineUpWith(met.length && !e.shiftKey ? lineUpCorner(level, p, levelReach(e)) : lineUpLength(still, other, snapFrom(other, p, e.shiftKey), levelReach(e)));
+      applyDrawing(carryingFrom(dragFrom, edits.replaceMark(dragPlanHandle(drag.origin, drag.handle, to, turnGap)), { walls: !e.altKey }));
     } else if (drag.type === "plan-handle") {
       const { origin, handle } = drag;
       const other = handle.kind === "end" ? endsOf(origin)[1 - handle.index]! : null;
@@ -634,6 +821,16 @@ export function useShapeGestures({
     } else if (drag.type === "image-resize") {
       const box = resizeShape(imageBox(drag.origin), drag.handle, p, true);
       replaceImage({ ...drag.origin, x: box.x, y: box.y, widthPt: box.widthPt });
+    } else if (drag.type === "move" && drag.origin.shape === "wall" && dragFrom) {
+      const by = { x: p.x - drag.start.x, y: p.y - drag.start.y };
+      const push = !e.altKey && isJoined(dragFrom, drag.origin) ? pushWall(dragFrom, drag.origin, by, { reach: levelReach(e), how: "drag", ids: sideIds.current }) : null;
+      applyDrawing(carryingFrom(dragFrom, replaceWalls(push?.walls ?? [dropAt(drag.origin, drag.start, p, e)]), { walls: !e.altKey, still: push?.still }));
+    } else if (drag.type === "move" && (drag.origin.shape === "door" || drag.origin.shape === "window")) {
+      // Along its wall, or into another. Away from them all it is free.
+      const c = shapeCenter(drag.origin);
+      const inWall = alongWall(shapes, drag.origin, { x: c.x + p.x - drag.start.x, y: c.y + p.y - drag.start.y }, wallReach);
+      if (inWall !== drag.origin) guides.clear();
+      replace(inWall !== drag.origin ? inWall : dropAt(drag.origin, drag.start, p, e));
     } else if (drag.type === "move") {
       replace(dropAt(drag.origin, drag.start, p, e));
     } else if (drag.type === "resize") {
@@ -648,7 +845,7 @@ export function useShapeGestures({
       if (drag.type === "pull" && Math.hypot(p.x - at.x, p.y - at.y) < DRAG_PX / k) return true;
       const to = e.shiftKey ? snapFrom(at, p, true) : p;
       replace(withPagePath(drag.origin, drag.type === "pull" ? pullHandles(line, drag.index, to) : moveHandle(line, drag.index, drag.side, to, e.altKey)));
-    } else {
+    } else if (drag.type === "rotate") {
       replace({ ...drag.origin, rotation: rotationToward(drag.origin, p, e.shiftKey ? 15 : (snapDegrees ?? undefined)) });
     }
     return true;
@@ -674,8 +871,24 @@ export function useShapeGestures({
     if (!drag) return false;
     dragRef.current = null;
     setPreview(null);
+    setRoomPreview([]);
+    setDragFrom(null);
+    setCorners([]);
     guides.clear();
-    if (drag.type === "plan-draw") {
+    if (drag.type === "wall-corner") {
+      if (chainNow()) addCorner(nextCorner(toPt(n), e));
+    } else if (drag.type === "plan-draw" && planKind === "room") {
+      const walls = roomAt(drag.start, toPt(n), e);
+      if (walls.length === 0) return true;
+      breakUndoGroup();
+      applyDrawing(edits.addMarks(walls));
+      breakUndoGroup();
+      useSessionStore.getState().setActiveTool("select");
+      useSessionStore.getState().selectMarks(walls.map((wall) => wall.id));
+    } else if (drag.type === "plan-draw" && planKind === "wall" && Math.hypot(toPt(n).x - drag.start.x, toPt(n).y - drag.start.y) < DRAG_PX / k) {
+      chainRef.current = { points: [ontoWall(shapes, "wall", drag.start, wallReach) ?? drag.start], ids: [] };
+      setChain({ points: [...chainRef.current.points] });
+    } else if (drag.type === "plan-draw") {
       const shape = planItemAt(drag.start, toPt(n), e.shiftKey);
       if (shape.shape === "furniture") {
         shape.widthPt = Math.max(MIN_SHAPE_PT, shape.widthPt);
@@ -702,6 +915,7 @@ export function useShapeGestures({
       breakUndoGroup();
       useSessionStore.getState().select("mark", shape.id);
     } else {
+      if (dragFrom && "origin" in drag && drag.origin.kind === "shape" && drag.origin.shape === "wall" && drawing().marks !== dragFrom) commands.settleWalls(dragFrom, drag.origin.id);
       breakUndoGroup();
     }
     return true;
@@ -750,6 +964,8 @@ export function useShapeGestures({
       ))}
     </g>
   );
+  const chainEnd = chain?.points[chain.points.length - 1];
+  const chainWall = chainEnd && chain?.hover && Math.hypot(chain.hover.x - chainEnd.x, chain.hover.y - chainEnd.y) > DRAG_PX / k ? { ...withEnds(newPlanItem("wall", pageNum, chainEnd, shapes, scale), chainEnd, chain.hover), id: "next-wall" } : null;
   /** What is being drawn right now, over everything. */
   const drawingLayer: ReactNode = (
     <g className="shape-layer">
@@ -758,6 +974,17 @@ export function useShapeGestures({
           <ShapeGraphic project={project} shape={preview} k={k} />
         </g>
       )}
+      {[...roomPreview, ...(chainWall ? [chainWall] : [])].map((wall) => (
+        <g key={wall.id} opacity={0.7}>
+          <ShapeGraphic project={project} shape={wall} k={k} />
+        </g>
+      ))}
+      {corners.map(([a, b], i) => (
+        <line key={i} className="plan-level" x1={a.x * k} y1={a.y * k} x2={b.x * k} y2={b.y * k} />
+      ))}
+      {chain?.points.map((p, i) => (
+        <circle key={i} cx={p.x * k} cy={p.y * k} r={i === 0 && chain.points.length >= 3 && chain.hover === p ? 7 : 4} fill="#ffffff" stroke="#4a9eff" strokeWidth={1.5} />
+      ))}
       {draftLayer}
     </g>
   );
@@ -869,6 +1096,28 @@ export function useShapeGestures({
               <circle key={i} cx={h.at.x * k} cy={h.at.y * k} r={HANDLE_PX} fill="#ffffff" stroke="#4a9eff" strokeWidth={1.5} />
             )
           )}
+        {wall && (
+          <>
+            {wallSpot?.id === wall.id && !dragFrom && (
+              // Where the next corner goes.
+              <rect
+                className="wall-spot"
+                transform={`translate(${(endsOf(wall)[0].x + (endsOf(wall)[1].x - endsOf(wall)[0].x) * wallSpot.share) * k} ${(endsOf(wall)[0].y + (endsOf(wall)[1].y - endsOf(wall)[0].y) * wallSpot.share) * k}) rotate(${wall.rotation + 45})`}
+                x={-4.5}
+                y={-4.5}
+                width={9}
+                height={9}
+              />
+            )}
+            {hasPush(wall) && (
+              // Two arrows across the wall: drag it in or out.
+              <g className="wall-push" transform={`translate(${shapeCenter(wall).x * k} ${shapeCenter(wall).y * k}) rotate(${wall.rotation})`}>
+                <circle r={HANDLE_PX + 5} />
+                <path d={`M0 ${-HANDLE_PX - 2}l3.5 4h-7zM0 ${HANDLE_PX + 2}l3.5 -4h-7z`} />
+              </g>
+            )}
+          </>
+        )}
         {linkBadge}
       </g>
     ) : null;
@@ -928,6 +1177,43 @@ export function useShapeGestures({
     </g>
   ) : null);
 
+  /* ---------- lengths, on a plan drawn to scale ---------- */
+
+  const labels: SizeLabel[] = [];
+  if (scale) {
+    const drawn = [...roomPreview, ...(chainWall ? [chainWall] : preview?.shape === "wall" ? [preview] : [])];
+    const sizes = wallSizes(project.marks);
+    const before = dragFrom && new Map(dragFrom.map((mark) => [mark.id, mark]));
+    const picked = selected && !dragFrom && drawn.length === 0 && activeTool === "select" ? selected : null;
+    for (const wall of wallMarks) {
+      const strong = before ? before.get(wall.id) !== wall : picked === wall;
+      if (!strong && !showSizes) continue;
+      const { from, to, side } = sizes.get(wall.id)!;
+      labels.push({ id: wall.id, from, to, aside: (-side * wall.heightPt) / 2, strong, ...(picked === wall && !wall.locked ? { onPick: () => setTyping(wall.id) } : {}) });
+    }
+    const withDrawn = drawn.length > 0 ? wallSizes([...wallMarks, ...drawn]) : null;
+    for (const wall of drawn) {
+      const { from, to, side } = withDrawn!.get(wall.id)!;
+      labels.push({ id: wall.id, from, to, aside: (-side * wall.heightPt) / 2, strong: true });
+    }
+    // A door or window: how wide it is, and how far from each end of its wall.
+    const opening = preview?.shape === "door" || preview?.shape === "window" ? preview : (picked ?? (dragFrom ? selected : null));
+    if (opening?.shape === "door" || opening?.shape === "window") {
+      const wall = wallOf(project.marks, opening);
+      const [p, q] = endsOf(opening);
+      labels.push({ id: "opening", from: p, to: q, aside: opening.heightPt / 2, strong: true });
+      if (wall) {
+        const { from, to } = sizes.get(wall.id)!;
+        const [near, far] = Math.hypot(p.x - from.x, p.y - from.y) < Math.hypot(q.x - from.x, q.y - from.y) ? [p, q] : [q, p];
+        const flipped = near === q;
+        labels.push({ id: "before", from: flipped ? near : from, to: flipped ? from : near, aside: opening.heightPt / 2, strong: true }, { id: "after", from: flipped ? to : far, to: flipped ? far : to, aside: opening.heightPt / 2, strong: true });
+      }
+    }
+  }
+  const sizesLayer: ReactNode = scale && labels.length > 0 ? <SizeLabels labels={labels.filter((label) => label.id !== typing)} scale={scale} k={k} /> : null;
+  const typed = typing ? labels.find((label) => label.id === typing && label.onPick) : undefined;
+  const sizeInput: ReactNode = scale && typed ? <SizeInput key={typed.id} label={typed} scale={scale} k={k} onSet={(pt) => commands.setWallLength(typed.id, pt)} onClose={() => setTyping(null)} /> : null;
+
   /** Drops a gesture in progress without finishing it (a pinch took over). The caller puts the project back. */
   const cancel = () => {
     // The press that began the pinch added a point: take it back.
@@ -935,10 +1221,13 @@ export function useShapeGestures({
     pullRef.current = null;
     strokeRef.current = null;
     dragRef.current = null;
+    setRoomPreview([]);
+    setDragFrom(null);
+    setCorners([]);
     if (pathRef.current?.length === 0) pathRef.current = null;
     setDraft(pathRef.current ? { points: [...pathRef.current] } : null);
     setPreview(null);
   };
 
-  return { startDraw, startPlan, ghostLayer, startFreehand, pathDown, finishPath, drawingPath: () => !!pathRef.current, doubleClick, pathMenu, grabHandle, grabShape, shapeAt, erasableAt, shapesInBox, move, up, cancel, shapesAt, drawingLayer, highlightLayer, handlesLayer: multiLayer ?? handlesLayer ?? imageHandles };
+  return { startDraw, startPlan, ghostLayer, startFreehand, pathDown, finishPath, drawingPath: () => !!pathRef.current, doubleClick, pathMenu, grabHandle, grabShape, shapeAt, erasableAt, shapesInBox, move, up, cancel, shapesAt, drawingLayer, sizesLayer, sizeInput, highlightLayer, handlesLayer: multiLayer ?? handlesLayer ?? imageHandles };
 }

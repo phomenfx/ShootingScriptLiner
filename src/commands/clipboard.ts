@@ -2,6 +2,7 @@
 import { CLONE_NUDGE_PT, cloneMark, deleteMarks, deleteScene, deleteShot, findShot, shiftMarks } from "../model/edits";
 import { insertOutline, outlineClipOf, type OutlineAnchor, type OutlineClip } from "../model/outlineClipboard";
 import { markBounds } from "../lib/markBounds";
+import { withOpenings } from "../lib/planWalls";
 import { unionBox } from "../model/arrange";
 import type { Mark } from "../model/types";
 import { applyDrawing, currentSheet, drawing } from "../stores/drawing";
@@ -33,7 +34,7 @@ export function deleteSelection(): void {
   const marks = selectedMarks();
   if (marks.length === 0) return;
   breakUndoGroup();
-  applyDrawing(deleteMarks(marks.map((m) => m.id)));
+  applyDrawing((p) => deleteMarks(withOpenings(p.marks, marks.map((m) => m.id)))(p));
   session().clearSelection();
 }
 
@@ -66,7 +67,7 @@ export function copy(): void {
     if (clip) session().setOutlineClipboard(clip);
     return;
   }
-  const marks = selectedMarks();
+  const marks = selectedMarks(true);
   if (marks.length > 0) session().setClipboard(structuredClone(marks));
 }
 

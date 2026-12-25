@@ -1,14 +1,12 @@
 /* A setup's floor plan in its form: the room it is in, what is hidden, and the scale. */
 import * as commands from "../../commands";
+import { PLAN_SCALES } from "../../lib/planSizes";
 import { emptyRooms, hiddenItems, roomOf, setupsInRoom } from "../../model/rooms";
 import { setupsInScript } from "../../model/setups";
 import { findSheet, setupSheet } from "../../model/sheets";
 import type { PlanScale, Project, Setup } from "../../model/types";
 import { useSheetRef } from "../../stores/drawing";
 import { CommitInput, Field, FooterButton, Group, NumberInput, Select } from "./parts";
-
-/** What a scale starts at: a quarter inch to the foot, or half an inch to the meter. */
-const SCALES: Record<PlanScale["unit"], PlanScale> = { ft: { unit: "ft", pt: 18 }, m: { unit: "m", pt: 36 } };
 
 export function RoomFields({ project, setup }: { project: Project; setup: Setup }) {
   const open = useSheetRef() === setupSheet(setup.id);
@@ -44,7 +42,7 @@ export function RoomFields({ project, setup }: { project: Project; setup: Setup 
               { value: "ft", label: "Feet" },
               { value: "m", label: "Meters" },
             ]}
-            onChange={(unit) => commands.setPlanScale(unit ? SCALES[unit as PlanScale["unit"]] : undefined)}
+            onChange={(unit) => commands.setPlanScale(unit ? PLAN_SCALES[unit as PlanScale["unit"]] : undefined)}
           />
         </Field>
       )}

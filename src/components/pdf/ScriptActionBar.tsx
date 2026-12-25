@@ -1,5 +1,5 @@
 import { shellMode } from "../../lib/panelLayout";
-import { Copy, GripVertical, Lock, LockOpen, Menu as MenuIcon, Merge, Scissors, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Copy, CornerUpRight, GripVertical, Lock, LockOpen, Menu as MenuIcon, Merge, Scissors, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as commands from "../../commands";
 import { shiftActionBar } from "../../lib/actionBarLayout";
@@ -191,6 +191,11 @@ export function ScriptActionBar({ markIds, shotId, isLine, anchorLeft, anchorTop
       <button type="button" className="script-iconbtn" title="Duplicate" onClick={() => commands.duplicateSelection()}>
         <Copy size={14} strokeWidth={1.75} />
       </button>
+      {!several && mark?.kind === "shape" && mark.shape === "wall" && !mark.locked && (
+        <button type="button" className="script-iconbtn" title="Add a corner where you clicked, then push either part out" aria-label="Add a corner" onClick={() => commands.addCorner(mark.id)}>
+          <CornerUpRight size={14} strokeWidth={1.75} />
+        </button>
+      )}
       {isLine && (
         <button type="button" className="script-iconbtn" title={pointCount < 3 ? "Rejoin (needs a line with a bend)" : "Rejoin: remove the middle corner"} disabled={pointCount < 3} onClick={() => commands.rejoinSelection()}>
           <Merge size={14} strokeWidth={1.75} />

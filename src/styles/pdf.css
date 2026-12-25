@@ -880,3 +880,70 @@
     justify-content: center;
   }
 }
+
+/* Lengths beside the walls of a plan drawn to scale. */
+.plan-size path {
+  fill: none;
+  stroke: #9a9a9a;
+  stroke-width: 1;
+}
+.plan-size rect {
+  fill: #ffffff;
+}
+.plan-size text {
+  fill: #444444;
+  font: 500 11px Arial, Helvetica, sans-serif;
+}
+.plan-size.on path {
+  stroke: #4a9eff;
+}
+.plan-size.on text {
+  fill: #1565c0;
+}
+.plan-size-pick {
+  cursor: pointer;
+}
+.plan-size-pick rect {
+  stroke: #4a9eff;
+}
+.plan-size-pick:hover rect {
+  fill: #e3f0ff;
+}
+.plan-size-input {
+  position: absolute;
+  z-index: 6;
+  width: 5.5rem;
+  height: 1.625rem;
+  padding: 0 0.375rem;
+  transform: translate(-50%, -50%);
+  border: 1px solid #4a9eff;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #1a1a1a;
+  font-size: 0.8125rem;
+  text-align: center;
+}
+.plan-size-input[aria-invalid="true"] {
+  border-color: #d32f2f;
+  color: #d32f2f;
+}
+.plan-level {
+  stroke: #4a9eff;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+/* On the selected wall: the handle to push it, and where a new corner goes. */
+.wall-push circle {
+  fill: #ffffff;
+  stroke: #4a9eff;
+  stroke-width: 1.5;
+}
+.wall-push path {
+  fill: #1565c0;
+}
+.wall-spot {
+  fill: #ff9f1c;
+  stroke: #ffffff;
+  stroke-width: 1.5;
+}

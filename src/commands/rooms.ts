@@ -1,7 +1,11 @@
 /** Rooms, the items setups share through them, and new setups in the same place. */
-import { facingCamera, followActors, itemName, lineActors, newPlanItem, withNextStop, withoutLastStop } from "../lib/planItems";
+import { type PlanTool, facingCamera, followActors, itemName, lineActors, newPlanItem, withNextStop, withoutLastStop } from "../lib/planItems";
 import { newId } from "../lib/ids";
-import { updateMark, type Edit } from "../model/edits";
+import { PLAN_SCALES } from "../lib/planSizes";
+import { closedWalls, cornerNear, isWall, removeCorner, splitWall, withOpenings } from "../lib/planWalls";
+import type { Point } from "../lib/geometry";
+import { endsOf } from "../lib/planItems";
+import { deleteMarks, updateMark, type Edit } from "../model/edits";
 import {
   backToRoom,
   canShare,
@@ -25,11 +29,12 @@ import {
   setupsInRoom,
   setupsShowing,
   shareItems,
+  takeFromRoom,
   showHiddenItems,
   whereIs,
 } from "../model/rooms";
 import { addSetup, createSetup, findSetup, nextSetupName } from "../model/setups";
-import { updateSheet } from "../model/sheets";
+import { findSheet, onSheet, updateSheet } from "../model/sheets";
 import type { Mark, PlanScale, Project, Setup, ShapeMark } from "../model/types";
 import { applyDrawing, currentSheet, drawing, openSetupId, watchDrawing } from "../stores/drawing";
 import { applyIntoLastStep, breakUndoGroup, pointerHeld, useProjectStore } from "../stores/projectStore";
@@ -102,7 +107,9 @@ function tell(): void {
         const own = newIds(ids);
         const picked = session().selection;
         drop();
-        applyIntoLastStep(onlyHere(setupId, before, own));
+        // Walls that came with the change, such as the sides of a part pushed out, go along.
+        const came = after.filter((mark) => isWall(mark) && !before.some((old) => old.id === mark.id)).map((mark) => mark.id);
+        applyIntoLastStep((now) => takeFromRoom(setupId, came)(onlyHere(setupId, before, own)(now)));
         if (picked?.kind === "mark") {
           const there = new Set(drawing().marks.map((mark) => mark.id));
           session().selectMarks(picked.ids.map((id) => own.get(id) ?? id).filter((id) => there.has(id)));
@@ -200,7 +207,7 @@ export function followRoom(): void {
 export function hideHere(): void {
   const at = picked();
   if (!at?.shared.length) return;
-  step(hideItems(at.setup.id, at.shared));
+  step(hideItems(at.setup.id, withOpenings(drawing().marks, at.shared)));
   reselect(new Map());
 }
 
@@ -254,13 +261,54 @@ export function nameRoom(roomId: string, name: string): void {
 
 export const deleteEmptyRooms = (): void => step((p) => emptyRooms(p).reduce((next, room) => deleteRoom(room.id)(next), p));
 
-export const setPlanScale = (scale: PlanScale | undefined): void =>
+export function setPlanScale(scale: PlanScale | undefined): void {
+  const id = planSetup()?.id;
+  if (id) session().setSketches(scale ? session().sketches.filter((one) => one !== id) : [...session().sketches, id]);
   step(
     updateSheet(currentSheet(), (sheet) => {
       const { scale: _before, ...rest } = sheet;
       return scale ? { ...rest, scale } : rest;
     })
   );
+}
+
+/**
+ * Before something is put on a blank plan: gives it the scale the project's
+ * other plans have. When there are none yet, asks for one first.
+ */
+function withScale(then: () => void): void {
+  const p = project();
+  const setup = planSetup(p);
+  const sheet = findSheet(p, currentSheet());
+  if (!setup || !sheet || sheet.scale || sheet.marks.length > 0 || session().sketches.includes(setup.id)) return then();
+  const used = [...(p.rooms ?? []).map((room) => room.sheet), ...p.scenes.flatMap((scene) => (scene.setups ?? []).flatMap((one) => (one.plan && !one.roomId ? [one.plan] : [])))].filter((plan) => plan.scale || plan.marks.length > 0);
+  const last = used[used.length - 1];
+  if (last) {
+    if (last.scale) setPlanScale({ ...last.scale });
+    return then();
+  }
+  session().askScale((unit) => {
+    if (unit) setPlanScale(PLAN_SCALES[unit]);
+    else session().setSketches(p.scenes.flatMap((scene) => (scene.setups ?? []).map((one) => one.id)));
+    then();
+  });
+}
+
+/** Picks what the plan tool puts down next. */
+export function pickPlanTool(kind: PlanTool): void {
+  if (kind === "axis") return addAxis();
+  withScale(() => session().setPlanKind(kind));
+}
+
+/** Writes the length of every wall. On a plan without a scale, asks for one first. */
+export function toggleSizes(): void {
+  if (findSheet(project(), currentSheet())?.scale) return session().setShowSizes(!session().showSizes);
+  session().askScale((unit) => {
+    if (!unit) return;
+    setPlanScale(PLAN_SCALES[unit]);
+    session().setShowSizes(true);
+  });
+}
 
 /* ---------- a new setup from the open one ---------- */
 
@@ -317,6 +365,53 @@ export function addAxis(): void {
   const placed = followActors([...marks, { ...axis, plan: { between: [names[0]!, names[1]!] } }], page).at(-1) as ShapeMark;
   session().setActiveTool("select");
   addAndSelect([facingCamera(placed, marks)]);
+}
+
+/* ---------- corners ---------- */
+
+/**
+ * After a wall was cut or pushed out: drops walls that were pushed level again,
+ * and keeps new parts of a wall that is this setup's own out of the room.
+ */
+export function settleWalls(before: Mark[], wallId: string): void {
+  const { marks } = drawing();
+  const closed = closedWalls(before, marks);
+  if (closed.length > 0) applyIntoLastStep(onSheet(currentSheet(), deleteMarks(closed)));
+  const setup = planSetup();
+  if (!setup || whereIs(project(), setup, wallId) === "room") return;
+  const known = new Set(before.map((mark) => mark.id));
+  const fresh = marks.filter((mark) => isWall(mark) && !known.has(mark.id)).map((mark) => mark.id);
+  if (fresh.length > 0) applyIntoLastStep(takeFromRoom(setup.id, fresh));
+}
+
+/** Adds a corner on a wall, at a point or where it was last clicked, and picks the longer part. */
+export function addCorner(id: string, at?: Point): void {
+  const before = drawing().marks;
+  const wall = before.find((mark) => mark.id === id);
+  if (!wall || !isWall(wall)) return;
+  const [a, b] = endsOf(wall);
+  const spot = session().wallSpot;
+  const share = spot?.id === id ? spot.share : 0.5;
+  const cut = splitWall(before, id, at ?? { x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share });
+  if (!cut) return session().flashNotice({ over: true, text: "This wall is too short for another corner." });
+  breakUndoGroup();
+  applyDrawing((p) => ({ ...p, marks: cut.marks }));
+  settleWalls(before, id);
+  breakUndoGroup();
+  session().setWallSpot(null);
+  session().select("mark", (cut.parts[0].widthPt >= cut.parts[1].widthPt ? cut.parts[0] : cut.parts[1]).id);
+}
+
+/** Takes out the corner of a wall near a point, when only two walls meet there. */
+export function takeOutCorner(id: string, at: Point, reachPt: number): void {
+  breakUndoGroup();
+  applyDrawing((p) => {
+    const wall = p.marks.find((mark) => mark.id === id);
+    const corner = wall && isWall(wall) ? cornerNear(p.marks, wall, at, reachPt) : null;
+    return corner ? { ...p, marks: removeCorner(p.marks, wall as ShapeMark, corner) } : p;
+  });
+  breakUndoGroup();
+  session().select("mark", id);
 }
 
 /** Changes one plan item as its own undo step. */

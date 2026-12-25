@@ -5,7 +5,7 @@ import { camerasOver, endsOf, newPlanItem, planParts, withNextStop } from "../li
 import { shapeCenter } from "../lib/shapeGeometry";
 import { createProject, createScene } from "./defaults";
 import { addMarks, deleteMarks, shiftMarks, updateMark } from "./edits";
-import { backToRoom, changedItems, copyRoom, deleteRoom, emptyRooms, findRoom, hiddenItems, hideItems, joinRoom, leaveRoom, makeOwn, makeRoom, newIds, onlyHere, planInSameRoom, renameRoom, shareItems, showHiddenItems, whereIs } from "./rooms";
+import { backToRoom, changedItems, copyRoom, deleteRoom, emptyRooms, findRoom, hiddenItems, hideItems, joinRoom, leaveRoom, makeOwn, makeRoom, newIds, onlyHere, planInSameRoom, renameRoom, shareItems, showHiddenItems, takeFromRoom, whereIs } from "./rooms";
 import { addSetup, createSetup, deleteSetup, findSetup } from "./setups";
 import { changedDrawing, findSheet, onSheet, setupSheet, sheetView, updateSheet } from "./sheets";
 import type { Project, ShapeMark } from "./types";
@@ -69,6 +69,15 @@ describe("rooms", () => {
     expect(x(everyone, one, "T")).toBe(x(cheated, two, "T2"));
     expect(ids(everyone, two)).toEqual(["W", "T"]);
     expect(setup(everyone, "2").hidden).toBeUndefined();
+  });
+
+  it("a new part of a setup's own wall can be kept out of the room", () => {
+    const p = onSheet(two, addMarks([item("wall", "W2")]))(kitchen());
+    expect(ids(p, one)).toContain("W2");
+    const own = takeFromRoom("2", ["W2"])(p);
+    expect(ids(own, one)).not.toContain("W2");
+    expect(whereIs(own, setup(own, "2"), "W2")).toBe("setup");
+    expect(takeFromRoom("2", ["none"])(p)).toBe(p);
   });
 
   it("removing something shared can be for one setup only", () => {

@@ -1,5 +1,6 @@
 import { useLongPress } from "./hooks/useTouchGestures";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { ScaleDialog } from "./components/ScaleDialog";
 import { ContextMenuHost } from "./components/ContextMenu";
 import { ImportDialog } from "./components/ImportDialog";
 import { PdfExportDialog } from "./components/PdfExportDialog";
@@ -37,6 +38,7 @@ function App() {
       <ShotListPdfDialog />
       <RestorePointsDialog />
       <ConfirmDialog />
+      <ScaleDialog />
       <ContextMenuHost />
     </>
   );

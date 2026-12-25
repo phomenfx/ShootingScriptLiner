@@ -1,6 +1,7 @@
 /* The form of a floor plan item: a camera, an actor, a light, a wall… */
 import * as commands from "../../commands";
 import { camerasOver, coneOf, isTwoEnded, itemName, lineActors, MAX_CONE_DEGREES, PLAN_NAMES, radiusOf, withEnds, endsOf, type PlanKind } from "../../lib/planItems";
+import { carrying, isJoined, wallSizes } from "../../lib/planWalls";
 import * as edits from "../../model/edits";
 import { shapeCenter, shapeColor } from "../../lib/shapeGeometry";
 import { recolor } from "../../model/recolor";
@@ -27,7 +28,7 @@ export function PlanInspector({ project, shape }: { project: Project; shape: Sha
   const plan = shape.plan ?? {};
   const scale = findSheet(project, ref)?.scale;
   const setup = ref?.startsWith("setup:") ? findSetup(project, ref.slice("setup:".length))?.setup : undefined;
-  const update = (recipe: (s: ShapeMark) => ShapeMark) => applyDrawing(edits.updateMark(shape.id, (m) => (m.kind === "shape" ? recipe(m) : m)));
+  const update = (recipe: (s: ShapeMark) => ShapeMark) => applyDrawing(carrying(edits.updateMark(shape.id, (m) => (m.kind === "shape" ? recipe(m) : m))));
   const set = (patch: Partial<PlanInfo>) =>
     update((s) => ({ ...s, plan: Object.fromEntries(Object.entries({ ...s.plan, ...patch }).filter(([, value]) => value !== undefined && value !== "" && value !== false)) as PlanInfo }));
   const cone = coneOf(shape);
@@ -36,6 +37,7 @@ export function PlanInspector({ project, shape }: { project: Project; shape: Sha
   const actors = [...new Set(project.marks.flatMap((m) => (m.kind === "shape" && m.shape === "actor" && m.plan?.label ? [m.plan.label] : [])))].map((name) => ({ value: name, label: name }));
   const rows = (setup?.defaults.cameras ?? []).map((row) => row.name).filter(Boolean);
   const stops = plan.stops?.length ?? 0;
+  const joined = kind === "wall" && isJoined(project.marks, shape);
   /** With nothing to it but its looks, those are all the form has. */
   const plain = ["move", "wall", "window", "north"].includes(kind);
   /** A box resized around its middle, so typing a size doesn't move it. */
@@ -168,14 +170,14 @@ export function PlanInspector({ project, shape }: { project: Project; shape: Sha
             </Field>
           )}
           {isTwoEnded(kind) && !tied && (
-            <Field label="Length">
+            <Field label="Length" hint={joined ? "Along the inside of the room. The walls it meets come along." : undefined}>
               <LengthField
                 label="Length"
-                value={shape.widthPt}
+                value={joined ? wallSizes(project.marks).get(shape.id)!.length : shape.widthPt}
                 min={4}
                 scale={scale}
                 onChange={(length) =>
-                  update((s) => {
+                  joined ? commands.setWallLength(shape.id, length) : update((s) => {
                     const [a, b] = endsOf(s);
                     const k = length / s.widthPt;
                     return withEnds(s, a, { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
@@ -204,10 +206,17 @@ export function PlanInspector({ project, shape }: { project: Project; shape: Sha
               <NumberInput label="Symbol size" value={Math.round(shape.widthPt)} min={8} max={300} unit="len" onChange={(w) => w && resize(w, (shape.heightPt * w) / shape.widthPt)} />
             </Field>
           )}
-          {kind !== "actor" && radius === undefined && !tied && (
+          {kind !== "actor" && radius === undefined && !tied && !joined && (
             <Field label="Rotation">
               <NumberInput label="Rotation" value={Math.round(shape.rotation)} min={-360} max={360} step={5} unit="°" onChange={(r) => r !== undefined && update((s) => ({ ...s, rotation: ((r % 360) + 360) % 360 }))} />
             </Field>
+          )}
+          {kind === "wall" && !shape.locked && (
+            <div className="pf-wide pf-row-buttons">
+              <FooterButton title="Where the wall was last clicked, or in its middle. Then drag either part in or out." onClick={() => commands.addCorner(shape.id)}>
+                Add a corner
+              </FooterButton>
+            </div>
           )}
         </Group>
       </div>

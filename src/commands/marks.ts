@@ -5,6 +5,7 @@ import { imageSize, putAsset } from "../lib/assetStore";
 import { newId } from "../lib/ids";
 import { removeGuides, shiftMarks, } from "../model/edits";
 import { relettered } from "../lib/planItems";
+import { carrying, isJoined, isWall, pushWall, replaceWalls, resizeWall, withOpenings } from "../lib/planWalls";
 import { CLONE_NUDGE_PT, addMarks, cloneMark, findShot, unlinkMark, updateMark, updateSettings } from "../model/edits";
 import { outlineClipOf, } from "../model/outlineClipboard";
 import { markAsDefaults } from "../model/markDefaults";
@@ -16,6 +17,7 @@ import { applyDrawing, currentSheet, drawing } from "../stores/drawing";
 import { breakUndoGroup } from "../stores/projectStore";
 import { usePrefsStore } from "../stores/prefsStore";
 import { pasteOutline, selectedOutline } from "./clipboard";
+import { settleWalls } from "./rooms";
 import { copySetup } from "./setups";
 import { notify, project, session } from "./shared";
 
@@ -55,10 +57,13 @@ export async function addImage(file: Blob & { name?: string }, page: number = pa
 /** The page new things go on. A sheet has only one. */
 export const pageInUse = (): number => (currentSheet() ? 1 : session().activePage);
 
-export function selectedMarks(): Mark[] {
+/** The selected marks, on request with the doors and windows in the walls among them. */
+export function selectedMarks(openings = false): Mark[] {
   const selection = session().selection;
   if (selection?.kind !== "mark") return [];
-  return drawing().marks.filter((mark) => selection.ids.includes(mark.id));
+  const { marks } = drawing();
+  const ids = openings ? withOpenings(marks, selection.ids) : selection.ids;
+  return marks.filter((mark) => ids.includes(mark.id));
 }
 
 export function addAndSelect(marks: Mark[]): void {
@@ -111,9 +116,26 @@ export function nudgeSelection(dx: number, dy: number): boolean {
   const free = selectedMarks().filter((mark) => !mark.locked);
   if (free.length > 0) {
     nudgeStep(free.map((mark) => mark.id).join());
-    applyDrawing(shiftMarks(new Map(free.map((mark) => [mark.id, { dx, dy }]))));
+    const wall = free.length === 1 && isWall(free[0]!) ? free[0] : undefined;
+    // A joined wall is pushed, as when it is dragged. Everything joined to what moves comes along.
+    const before = drawing().marks;
+    if (wall && isJoined(before, wall)) {
+      const push = pushWall(before, wall, { x: dx, y: dy });
+      applyDrawing(carrying(replaceWalls(push.walls), { still: push.still }));
+      settleWalls(before, wall.id);
+    } else applyDrawing(carrying(shiftMarks(new Map(free.map((mark) => [mark.id, { dx, dy }])))));
   }
   return true;
+}
+
+/** Gives a wall a length along the inside of its room, and brings the rest of the room along. */
+export function setWallLength(id: string, lengthPt: number): void {
+  breakUndoGroup();
+  applyDrawing((p) => {
+    const marks = resizeWall(p.marks, id, lengthPt);
+    return marks === p.marks ? p : { ...p, marks };
+  });
+  breakUndoGroup();
 }
 
 export function restackSelection(to: "front" | "back"): void {
@@ -132,7 +154,7 @@ function arrangeSelection(plan: (items: Placed[]) => Map<string, Shift>): void {
   for (const mark of selectedMarks())
     pages.set(mark.page, [...(pages.get(mark.page) ?? []), { id: mark.id, box: markBounds(p, mark, legacy), locked: mark.locked }]);
   breakUndoGroup();
-  applyDrawing(shiftMarks(new Map([...pages.values()].flatMap((items) => [...plan(items)]))));
+  applyDrawing(carrying(shiftMarks(new Map([...pages.values()].flatMap((items) => [...plan(items)])))));
   breakUndoGroup();
 }
 
@@ -180,7 +202,7 @@ export function duplicateSelection(): void {
     if (clip) pasteOutline(clip, { kind: outline.kind, id: outline.ids[outline.ids.length - 1]! });
     return;
   }
-  addAndSelect(selectedMarks().map((mark) => cloneMark(mark, { nudgePt: CLONE_NUDGE_PT })));
+  addAndSelect(selectedMarks(true).map((mark) => cloneMark(mark, { nudgePt: CLONE_NUDGE_PT })));
 }
 
 /** Adds a vertex on the longest segment, or on the segment under a double-click. */

@@ -1,24 +1,28 @@
 import type { ActiveTool } from "../types/annotations";
-import { isTwoEnded, type PlanKind } from "./planItems";
+import { isTwoEnded, type PlanTool } from "./planItems";
 
 export type HintState = {
   tool: ActiveTool;
   /** What the plan tool places. */
-  planKind?: PlanKind;
-  /** Points placed so far on a Pen path being drawn. */
+  planKind?: PlanTool;
+  /** Points placed so far on a Pen path being drawn, or corners of walls. */
   drawing: number;
   /** How many marks are selected. */
   selected: number;
   /** A point of the selected path is picked. */
   pointPicked: boolean;
+  /** The one mark selected is a wall. */
+  wall?: boolean;
   /** Drawing on a setup's plan or a storyboard page. */
   sheet?: boolean;
 };
 
 /** One line on what the active tool can do right now. */
-export function toolHint({ tool, planKind = "camera", drawing, selected, pointPicked, sheet }: HintState): string {
+export function toolHint({ tool, planKind = "camera", drawing, selected, pointPicked, sheet, wall }: HintState): string {
   if (tool === "plan") {
-    if (planKind === "wall") return "Drag from one end to the other. Ends join walls close by. Press V when the walls are done.";
+    if (planKind === "wall" && drawing > 0) return `${drawing >= 3 ? "Click the first corner to close the room. " : "Click the next corner. "}Double-click or Enter ends the walls. Backspace takes the last one back.`;
+    if (planKind === "wall") return "Click from corner to corner, or drag out one wall. Ends join walls close by. Press V when the walls are done.";
+    if (planKind === "room") return "Click for a room of the usual size, or drag from corner to corner. Hold Shift for equal sides.";
     if (planKind === "door" || planKind === "window") return "Click on a wall to put it there, or drag from one side to the other.";
     if (planKind === "furniture") return "Drag to draw it, or click for the usual size.";
     if (isTwoEnded(planKind)) return "Drag from one end to the other.";
@@ -37,6 +41,7 @@ export function toolHint({ tool, planKind = "camera", drawing, selected, pointPi
   }
   if (pointPicked) return "Drag or use the arrow keys to move the point. Double-click it for sharp or curved. Delete removes it.";
   if (selected > 1) return "Drag any of them to move them all. Shift+click adds or removes one.";
+  if (selected === 1 && wall) return "Drag the wall in or out, or a corner. Double-click it to add a corner, then push either part.";
   if (selected === 1) return "Arrow keys nudge it. Right-click for more.";
   return "Click a mark to select it, or drag a box around several.";
 }

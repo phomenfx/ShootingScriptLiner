@@ -8,9 +8,10 @@ import type { FindMatch } from "../model/findText";
 import type { OutlineClip } from "../model/outlineClipboard";
 import { DEFAULT_PDF_OPTIONS, type PdfExportOptions } from "../model/pdfOptions";
 import { create } from "zustand";
-import type { Mark } from "../model/types";
+import type { Mark, PlanScale } from "../model/types";
 import type { ActiveTool } from "../types/annotations";
-import type { PlanKind } from "../lib/planItems";
+import type { PlanTool } from "../lib/planItems";
+import type { RoomShape } from "../lib/planWalls";
 import { clampViewerZoomPercent } from "../lib/appPreferences";
 import { usePrefsStore } from "./prefsStore";
 
@@ -79,12 +80,27 @@ type SessionState = {
   tableSort: TableSort | null;
   setTableSort: (sort: TableSort | null) => void;
   setPathPoint: (point: { markId: string; index: number } | null) => void;
+  /** Where along a wall it was last clicked, as a share of its length: a new corner goes there. */
+  wallSpot: { id: string; share: number } | null;
+  setWallSpot: (spot: { id: string; share: number } | null) => void;
   /** Scenes folded in the Scenes list. */
   collapsedSceneIds: Record<string, true>;
   activeTool: ActiveTool;
   /** What the plan tool places. */
-  planKind: PlanKind;
-  setPlanKind: (kind: PlanKind) => void;
+  planKind: PlanTool;
+  setPlanKind: (kind: PlanTool) => void;
+  /** Which shape the Room tool puts down. */
+  roomShape: RoomShape;
+  setRoomShape: (shape: RoomShape) => void;
+  /** Writes the length of every wall on plans drawn to scale. */
+  showSizes: boolean;
+  setShowSizes: (on: boolean) => void;
+  /** Waiting for a choice of feet, meters or neither: what to do with the answer. */
+  scaleQuestion: ((unit: PlanScale["unit"] | null) => void) | null;
+  askScale: (answer: SessionState["scaleQuestion"]) => void;
+  /** Setups whose blank plan is to stay without a scale. */
+  sketches: string[];
+  setSketches: (setupIds: string[]) => void;
   /** Shows what other setups have in the same room, faintly. */
   showOthers: boolean;
   setShowOthers: (on: boolean) => void;
@@ -213,6 +229,14 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   activeTool: "select",
   planKind: "camera",
   setPlanKind: (planKind) => set({ planKind, activeTool: "plan" }),
+  roomShape: "square",
+  setRoomShape: (roomShape) => set({ roomShape }),
+  showSizes: false,
+  setShowSizes: (showSizes) => set({ showSizes }),
+  scaleQuestion: null,
+  askScale: (scaleQuestion) => set({ scaleQuestion }),
+  sketches: [],
+  setSketches: (sketches) => set({ sketches }),
   showOthers: false,
   setShowOthers: (showOthers) => set({ showOthers }),
   shapeKind: "rectangle",
@@ -261,6 +285,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     set({ selection: ids.length > 0 ? { kind: "mark", ids: [...new Set(ids)] } : null, lineSegment: null, pathPoint: null, markTab: "own" }),
   clearSelection: () => set({ selection: null, lineSegment: null, pathPoint: null }),
   setPathPoint: (pathPoint) => set({ pathPoint }),
+  wallSpot: null,
+  setWallSpot: (wallSpot) => set({ wallSpot }),
   setPathDrawing: (pathDrawing) => set({ pathDrawing }),
   setTableSearch: (tableSearch) => set({ tableSearch }),
   setTableFilters: (tableFilters) => set({ tableFilters }),
@@ -338,6 +364,9 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       collapsedSceneIds: {},
       activeTool: "select",
       showOthers: false,
+      showSizes: false,
+      scaleQuestion: null,
+      sketches: [],
       snapEnabled: true,
       actionBarOffset: { x: 0, y: 0 },
       clipboard: null,
