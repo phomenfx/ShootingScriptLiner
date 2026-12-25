@@ -4,6 +4,7 @@ import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sort
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Minus, Plus, Presentation } from "lucide-react";
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import * as commands from "../../commands";
+import { useNearScreen } from "../../hooks/useNearScreen";
 import { allFrames, findFrame, FRAME_SHAPES, frameFieldChoices, frameFields, frameLabel, frameShape, frameSize, frameText, framesOf, NOT_LINKED, shotsWithoutFrames, type FrameText } from "../../model/frames";
 import { listScenes } from "../../model/shotList";
 import type { Frame, Project, Scene } from "../../model/types";
@@ -28,13 +29,18 @@ export function sceneTitle(scene: Scene): string {
   return [[indicator, location].filter(Boolean).join(" "), time].filter(Boolean).join(" - ") || "Untitled scene";
 }
 
-/** A frame among others: one with nothing in it yet is an outline, so what is drawn stands out. */
+/**
+ * A frame among others: one with nothing in it yet is an outline, so what is
+ * drawn stands out. Out of sight it keeps its place, and isn't drawn.
+ */
 export function FrameThumb({ project, frame }: { project: Project; frame: Frame }) {
-  if (frame.marks.length > 0) return <FramePaper project={project} frame={frame} />;
+  const paper = useRef<HTMLDivElement>(null);
+  const near = useNearScreen(paper, ".frames-scroll, .frame-strip", ".scene-frames");
   const { widthPt, heightPt } = frameSize(project);
+  const isEmpty = frame.marks.length === 0;
   return (
-    <div className="frame-paper is-empty" style={{ aspectRatio: `${widthPt} / ${heightPt}` }}>
-      Empty
+    <div ref={paper} className={isEmpty ? "frame-paper is-empty" : "frame-paper"} style={{ aspectRatio: `${widthPt} / ${heightPt}` }}>
+      {isEmpty ? "Empty" : near && <FramePaper project={project} frame={frame} />}
     </div>
   );
 }
