@@ -1,4 +1,5 @@
 import type { TableFilter, TableSort } from "../model/shotTable";
+import type { SheetKind } from "../model/sheetPdf";
 import type { ProjectSettings } from "../model/types";
 /**
  * What is going on in this window right now: selection, tool, page, open
@@ -134,6 +135,8 @@ type SessionState = {
   pdfExportOpen: boolean;
   pdfOptions: PdfExportOptions;
   shotListPdfOpen: boolean;
+  /** The export dialog for storyboards, setups and gear, with the kinds ticked in it. */
+  sheetPdfKinds: SheetKind[] | null;
   importText: { text: string; name: string } | null;
   /** Shots and scenes hidden from the table for now (Alt+H shows them). Not saved. */
   hiddenTableRows: string[];
@@ -189,6 +192,7 @@ type SessionState = {
   setPdfExportOpen: (open: boolean) => void;
   setPdfOptions: (options: PdfExportOptions) => void;
   setShotListPdfOpen: (open: boolean) => void;
+  setSheetPdfKinds: (kinds: SheetKind[] | null) => void;
   setImportText: (file: { text: string; name: string } | null) => void;
   hideTableRow: (id: string) => void;
   showAllTableRows: () => void;
@@ -287,6 +291,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   pdfExportOpen: false,
   pdfOptions: DEFAULT_PDF_OPTIONS,
   shotListPdfOpen: false,
+  sheetPdfKinds: null,
   importText: null,
   snapEnabled: true,
   actionBarOffset: { x: 0, y: 0 },
@@ -352,6 +357,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setPdfExportOpen: (pdfExportOpen) => set({ pdfExportOpen }),
   setPdfOptions: (pdfOptions) => set({ pdfOptions }),
   setShotListPdfOpen: (shotListPdfOpen) => set({ shotListPdfOpen }),
+  setSheetPdfKinds: (sheetPdfKinds) => set({ sheetPdfKinds }),
   setImportText: (importText) => set({ importText }),
   hideTableRow: (id) => set((s) => ({ hiddenTableRows: [...new Set([...s.hiddenTableRows, id])] })),
   showAllTableRows: () => set({ hiddenTableRows: [] }),

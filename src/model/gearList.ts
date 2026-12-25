@@ -1,0 +1,98 @@
+/*
+ * What to bring on each shoot day: cameras, lenses, support, lights and grip
+ * gear, added up from the setups and shots of the day. Gear is used again from
+ * setup to setup, so an amount is the most that is needed at once.
+ */
+import { effectiveSetup, effectiveShot, type EffectiveShot } from "./captions";
+import { fieldOn } from "./shotFields";
+import { setupOf, setupsInShooting, shotsOf } from "./setups";
+import { shotIdLabel } from "./shotList";
+import type { Project } from "./types";
+
+export type GearItem = { kind: string; name: string; amount: number; usedIn: string[] };
+export type GearDay = { date: string; items: GearItem[]; setups: number; shots: number };
+
+const KINDS: { kind: string; field: string; read: (values: EffectiveShot) => string[] }[] = [
+  { kind: "Camera", field: "camera", read: (v) => v.cameras.map((camera) => camera.name) },
+  { kind: "Lens", field: "lens", read: (v) => v.cameras.flatMap((camera) => camera.lenses) },
+  { kind: "Support", field: "system", read: (v) => v.system },
+  { kind: "Light", field: "lights", read: (v) => v.lights ?? [] },
+  { kind: "Grip", field: "grip", read: (v) => v.grip ?? [] },
+];
+
+/** "2x C-stand" and "C-stand x2" are two of them. "4x4 floppy" is one. */
+export function readAmount(text: string): { name: string; amount: number } {
+  const name = text.trim();
+  const match = /^(\d{1,3})\s*[x×]\s+(\D.*)$/i.exec(name) ?? /^(.*\D)\s+[x×]\s*(\d{1,3})$/i.exec(name);
+  if (!match) return { name, amount: 1 };
+  const [count, rest] = /^\d+$/.test(match[1]!) ? [match[1]!, match[2]!] : [match[2]!, match[1]!];
+  return Number(count) > 0 ? { name: rest.trim(), amount: Number(count) } : { name, amount: 1 };
+}
+
+/** One place gear is used: a setup with its shots on one day, or a shot with no setup. */
+type Place = { date: string; label: string; values: EffectiveShot[]; isSetup: boolean; shots: number };
+
+function places(project: Project, sceneIds: string[] | null): Place[] {
+  const wanted = (id: string) => !sceneIds || sceneIds.includes(id);
+  const out: Place[] = [];
+  const idOf = (sceneIndex: number, shotIndex: number) => shotIdLabel(project, sceneIndex, shotIndex);
+  for (const { scene, sceneIndex, setup } of setupsInShooting(project)) {
+    if (!wanted(scene.id)) continue;
+    const shots = shotsOf(scene, setup.id);
+    if (shots.length === 0) {
+      const values = effectiveSetup(scene, setup.defaults);
+      out.push({ date: values.date ?? "", label: setup.name, values: [values], isSetup: true, shots: 0 });
+      continue;
+    }
+    const days = new Map<string, Place>();
+    for (const shot of shots) {
+      if (shot.status === "cut") continue;
+      const values = effectiveShot(scene, shot);
+      const date = values.date ?? "";
+      let place = days.get(date);
+      if (!place) days.set(date, (place = { date, label: "", values: [], isSetup: true, shots: 0 }));
+      place.values.push(values);
+      place.shots += 1;
+      place.label += `${place.label ? ", " : ""}${idOf(sceneIndex, scene.shots.indexOf(shot))}`;
+    }
+    for (const place of days.values()) out.push({ ...place, label: `${setup.name} (${place.label})` });
+  }
+  project.scenes.forEach((scene, sceneIndex) => {
+    if (!wanted(scene.id)) return;
+    scene.shots.forEach((shot, i) => {
+      if (shot.status === "cut" || setupOf(scene, shot)) return;
+      const values = effectiveShot(scene, shot);
+      out.push({ date: values.date ?? "", label: idOf(sceneIndex, i), values: [values], isSetup: false, shots: 1 });
+    });
+  });
+  return out;
+}
+
+/** The gear of each day, in date order. What has no date comes last. */
+export function gearList(project: Project, sceneIds: string[] | null = null): GearDay[] {
+  const kinds = KINDS.filter(({ field }) => fieldOn(project, field));
+  const days = new Map<string, { day: GearDay; items: Map<string, GearItem> }>();
+  for (const place of places(project, sceneIds)) {
+    let entry = days.get(place.date);
+    if (!entry) days.set(place.date, (entry = { day: { date: place.date, items: [], setups: 0, shots: 0 }, items: new Map() }));
+    entry.day.setups += place.isSetup ? 1 : 0;
+    entry.day.shots += place.shots;
+    for (const { kind, read } of kinds) {
+      for (const text of new Set(place.values.flatMap(read).map((one) => one.trim()).filter(Boolean))) {
+        const { name, amount } = readAmount(text);
+        const key = `${kind}\n${name.toLowerCase()}`;
+        const item = entry.items.get(key);
+        if (!item) entry.items.set(key, { kind, name, amount, usedIn: [place.label] });
+        else {
+          item.amount = Math.max(item.amount, amount);
+          if (!item.usedIn.includes(place.label)) item.usedIn.push(place.label);
+        }
+      }
+    }
+  }
+  const rank = (item: GearItem) => KINDS.findIndex((one) => one.kind === item.kind);
+  return [...days.values()]
+    .map(({ day, items }) => ({ ...day, items: [...items.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true })) }))
+    .filter((day) => day.items.length > 0)
+    .sort((a, b) => (a.date ? (b.date ? (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) : -1) : b.date ? 1 : 0));
+}

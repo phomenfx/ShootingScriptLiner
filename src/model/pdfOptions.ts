@@ -3,6 +3,7 @@
  * scene), which kinds of marks, and which pages. Hidden shots never print.
  */
 import { findShot } from "./edits";
+import type { SheetKind } from "./sheetPdf";
 import type { Mark, Project } from "./types";
 
 export type PdfExportOptions = {
@@ -15,7 +16,12 @@ export type PdfExportOptions = {
   /** "all", "marked" (pages with something printed), or a range like "2-5, 8". */
   pages: "all" | "marked" | "range";
   range: string;
+  /** Other pages to put with the script, and where. */
+  add: AddedPages[];
+  addAt: "end" | "start";
 };
+
+export type AddedPages = SheetKind | "shotList";
 
 export const DEFAULT_PDF_OPTIONS: PdfExportOptions = {
   skipStatus: [],
@@ -24,6 +30,8 @@ export const DEFAULT_PDF_OPTIONS: PdfExportOptions = {
   include: { lines: true, captions: true, notes: true, shapes: true, unlinked: true },
   pages: "all",
   range: "",
+  add: [],
+  addAt: "end",
 };
 
 /** Whether a mark prints with these options (its shot's eye is checked separately). */

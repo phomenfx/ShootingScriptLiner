@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createProject, createScene, createShot } from "./defaults";
-import { clipText, DEFAULT_SHOT_LIST_PDF, layoutShotList, printGroups, wrapText, type DrawOp } from "./shotListPdf";
+import { clipText, wrapText, type DrawOp } from "./printLayout";
+import { DEFAULT_SHOT_LIST_PDF, layoutShotList, printGroups } from "./shotListPdf";
 import { TABLE_COLUMNS } from "./shotTable";
 import type { Project } from "./types";
 

@@ -6,7 +6,9 @@
  * one is skipped and listed.
  */
 import { DEFAULT_PDF_OPTIONS } from "../model/pdfOptions";
-import { DEFAULT_SHOT_LIST_PDF, PAPERS } from "../model/shotListPdf";
+import { PAPERS } from "../model/printLayout";
+import { SHEET_KINDS } from "../model/sheetPdf";
+import { DEFAULT_SHOT_LIST_PDF } from "../model/shotListPdf";
 import { FIELD_GROUPS } from "../model/shotFields";
 import { BUILT_IN_SUGGESTIONS, PROJECT_ONLY, SUGGESTION_FIELDS, type SuggestionField } from "../model/suggestions";
 import type { PrefsValues } from "../stores/prefsStore";
@@ -66,6 +68,8 @@ const PRIORITIES = ["nice", "must", "low"];
 function plain<K extends keyof FileSettings>(key: string, field: K, note: string, check: Check): Setting {
   return { key, note, check, read: (s) => s[field], write: (s, v) => void ((s as Record<string, unknown>)[field] = v) };
 }
+
+const ADDED_PAGES = [...SHEET_KINDS.map(({ id }) => id), "shotList"];
 
 /** A setting inside one of the PDF option groups. */
 function inside<G extends "linedPdf" | "shotListPdf">(group: G, key: string, path: string[], note: string, check: Check): Setting {
@@ -206,6 +210,8 @@ const ENTRIES: Entry[] = [
   inside("linedPdf", "skipPriority", ["skipPriority"], `Leave out shots with these priorities: any of ${PRIORITIES.map(quote).join(", ")}`, listOf(PRIORITIES)),
   inside("linedPdf", "pages", ["pages"], 'Pages to print: "all", "marked" (pages with something printed) or "range"', oneOf(["all", "marked", "range"])),
   inside("linedPdf", "range", ["range"], 'The pages when "range" is chosen, like "2-5, 8"', text),
+  inside("linedPdf", "add", ["add"], `Other pages to put with the script: any of ${ADDED_PAGES.map(quote).join(", ")}`, listOf(ADDED_PAGES)),
+  inside("linedPdf", "addAt", ["addAt"], 'Where those pages go: "end" or "start"', oneOf(["end", "start"])),
 
   { section: "Shot list PDF" },
   inside("shotListPdf", "paper", ["paper"], `Paper: ${PAPERS.map((p) => quote(p.id)).join(", ")}`, oneOf(PAPERS.map((p) => p.id))),

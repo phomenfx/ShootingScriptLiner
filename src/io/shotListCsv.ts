@@ -141,10 +141,12 @@ function csvCell(value: string): string {
   return /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
-/** CSV text with a byte-order mark so spreadsheet apps read accents correctly. With a project, its own columns are added and those it has turned off are left out. */
+/** CSV text with a byte-order mark so spreadsheet apps read accents correctly. */
+export const toCsv = (rows: string[][]): string => `﻿${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
+
+/** The shot list as CSV. With a project, its own columns are added and those it has turned off are left out. */
 export function rowsToCsv(rows: ShotListRow[], project?: Project): string {
   const own = project ? customFields(project).map((f) => ({ head: f.label, field: f.id })) : [];
   const heads = [...COLUMNS, ...own].filter((c) => !project || !c.field || fieldOn(project, c.field)).map((c) => c.head);
-  const lines = [heads.map(csvCell).join(","), ...rows.map((row) => heads.map((head) => csvCell(row[head] ?? "")).join(","))];
-  return `﻿${lines.join("\r\n")}`;
+  return toCsv([heads, ...rows.map((row) => heads.map((head) => row[head] ?? ""))]);
 }

@@ -4,10 +4,9 @@ import {
   cssFontFamily,
   findBundledFont,
   parseFontFamilies,
-  sanitizePdfExportText,
   type FontManifest,
 } from "./bundledFonts";
-import { embedBundledFaceForExport } from "./pdfExportFonts";
+import { embedBundledFaceForExport, printable } from "./pdfExportFonts";
 
 const SAMPLE_MANIFEST: FontManifest = {
   fonts: [
@@ -63,9 +62,10 @@ describe("findBundledFont", () => {
   });
 });
 
-describe("sanitizePdfExportText", () => {
-  it("keeps ASCII labels", () => {
-    expect(sanitizePdfExportText("1A (cont.)")).toBe("1A (cont.)");
+describe("printable", () => {
+  it("keeps accents and quotes the font has, and leaves out the rest", () => {
+    const font = { getCharacterSet: () => [..."1A (cont.)Café’s·"].map((ch) => ch.codePointAt(0)!) } as unknown as PDFFont;
+    expect(printable(font, "1A (cont.)\r\nCafé’s · 🎬")).toBe("1A (cont.)\nCafé’s · ");
   });
 });
 

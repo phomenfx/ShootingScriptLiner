@@ -1,0 +1,389 @@
+/*
+ * The printed storyboard, setup sheets, setup table and gear list: what goes in
+ * and how it is laid out. Each can be a PDF of its own or go with the lined script.
+ */
+import { allFrames, frameSize, frameText, type FrameText } from "./frames";
+import { gearList } from "./gearList";
+import { sceneNumber } from "./numbering";
+import { clipText, layoutTable, MARGIN, paperSize, wrapText, type DrawOp, type Measure, type PaperId, type PrintPage, type TableLayout, type TableLook } from "./printLayout";
+import { roomOf } from "./rooms";
+import { setupMinutes, setupsInScript, setupsInShooting, shotsOf, type FoundSetup } from "./setups";
+import { setupColumns, type SetupColumn } from "./setupTable";
+import { boardSheet, findSheet, frameSheet, setupSheet } from "./sheets";
+import { formatMinutes, projectColumns } from "./shotTable";
+import type { Frame, Project, Scene } from "./types";
+
+export type SheetKind = "storyboard" | "setups" | "setupTable" | "gear";
+
+/** In the order they print. */
+export const SHEET_KINDS: { id: SheetKind; label: string; file: string }[] = [
+  { id: "storyboard", label: "Storyboard", file: "storyboard" },
+  { id: "setups", label: "Setup sheets", file: "setups" },
+  { id: "setupTable", label: "Setup table", file: "setup-table" },
+  { id: "gear", label: "Gear list", file: "gear-list" },
+];
+
+export const FRAMES_PER_PAGE = [1, 2, 4, 6] as const;
+
+export type SheetPdfOptions = {
+  paper: PaperId;
+  /** Scenes to print; null prints every scene. */
+  sceneIds: string[] | null;
+  framesPerPage: (typeof FRAMES_PER_PAGE)[number];
+  sceneOnNewPage: boolean;
+  /** Storyboard pages, after the frames. */
+  boards: boolean;
+  /** Setup sheets and the setup table: in script order or in shooting order. */
+  setupOrder: "script" | "shooting";
+  /** A page of each room with every camera in it, before the first of its setups. */
+  rooms: boolean;
+  /** Lengths of walls, on plans to scale. */
+  sizes: boolean;
+};
+
+export const DEFAULT_SHEET_PDF: SheetPdfOptions = {
+  paper: "letter",
+  sceneIds: null,
+  framesPerPage: 6,
+  sceneOnNewPage: true,
+  boards: true,
+  setupOrder: "script",
+  rooms: false,
+  sizes: true,
+};
+
+export type PrintExtra = {
+  measure: Measure;
+  formatDate?: (iso: string) => string;
+  printedOn?: string;
+};
+
+/* ---------- what prints ---------- */
+
+/** A scene choice saved with another project prints everything. */
+const pickedScenes = (project: Project, options: SheetPdfOptions): string[] | null =>
+  options.sceneIds?.some((id) => project.scenes.some((scene) => scene.id === id)) ? options.sceneIds : null;
+
+const scenesOf = (project: Project, options: SheetPdfOptions): Scene[] => {
+  const ids = pickedScenes(project, options);
+  return ids ? project.scenes.filter((scene) => ids.includes(scene.id)) : project.scenes;
+};
+
+const setupsOf = (project: Project, options: SheetPdfOptions): FoundSetup[] => {
+  const scenes = new Set(scenesOf(project, options));
+  return (options.setupOrder === "shooting" ? setupsInShooting(project) : setupsInScript(project)).filter(({ scene }) => scenes.has(scene));
+};
+
+/** Whether there is anything of a kind to print. */
+export function hasSheets(project: Project, kind: SheetKind): boolean {
+  if (kind === "storyboard") return allFrames(project).length > 0 || !!project.boards?.length;
+  if (kind === "gear") return gearList(project).length > 0;
+  return project.scenes.some((scene) => !!scene.setups?.length);
+}
+
+const sceneTitle = (project: Project, scene: Scene): string => {
+  const { indicator, location, time } = scene.heading;
+  const slug = [[indicator, location].filter(Boolean).join(" "), time].filter(Boolean).join(" - ");
+  return `Scene ${sceneNumber(project, project.scenes.indexOf(scene))}${slug ? `   ${slug}` : ""}`;
+};
+
+const nameOf = (project: Project) => project.name || "Untitled";
+
+/* ---------- pages ---------- */
+
+const TITLE_PT = 14;
+const SMALL_PT = 8;
+
+type Opts = { bold?: boolean; gray?: number };
+const textOp = (x: number, y: number, text: string, sizePt: number, { bold = false, gray = 0.1 }: Opts = {}): DrawOp => ({ op: "text", x, y, text, sizePt, bold, gray });
+
+/** Text in at most `most` lines; the last is cut short with "…" when there is more. */
+function fitLines(text: string, width: number, most: number, measure: (t: string) => number): string[] {
+  const lines = wrapText(text, width, measure);
+  return lines.length <= most ? lines : [...lines.slice(0, most - 1), clipText(`${lines.slice(most - 1).join(" ")}`, width, measure)];
+}
+
+/** Titles at the top of each page and numbers at the bottom, once the page count is known. */
+function withTitles(pages: (PrintPage & { title: string; right?: string })[], { measure, printedOn }: PrintExtra): PrintPage[] {
+  return pages.map(({ title, right = printedOn ?? "", ...page }, i) => {
+    const edge = page.widthPt - MARGIN;
+    const label = `Page ${i + 1} of ${pages.length}`;
+    const rightW = measure(right, SMALL_PT, false);
+    const ops = [
+      ...page.ops,
+      textOp(MARGIN, MARGIN + TITLE_PT, clipText(title, edge - MARGIN - rightW - 12, (t) => measure(t, TITLE_PT, true)), TITLE_PT, { bold: true }),
+      ...(right ? [textOp(edge - rightW, MARGIN + TITLE_PT, right, SMALL_PT, { gray: 0.4 })] : []),
+      textOp(edge - measure(label, SMALL_PT, false), page.heightPt - MARGIN, label, SMALL_PT, { gray: 0.4 }),
+    ];
+    return { ...page, ops };
+  });
+}
+
+const TOP = MARGIN + TITLE_PT + 14;
+const FOOT = SMALL_PT + 10;
+
+/* ---------- storyboard ---------- */
+
+const GRIDS: Record<SheetPdfOptions["framesPerPage"], [cols: number, rows: number][]> = {
+  1: [[1, 1]],
+  2: [[1, 2], [2, 1]],
+  4: [[2, 2], [4, 1], [1, 4]],
+  6: [[2, 3], [3, 2], [1, 6], [6, 1]],
+};
+const GAP = 16;
+
+/** The page turned, and divided, so that the frames come out as big as they can. */
+export function frameGrid(paper: PaperId, perPage: SheetPdfOptions["framesPerPage"], ratio: number, textH: number) {
+  const grids = [true, false].flatMap((landscape) =>
+    GRIDS[perPage].map(([cols, rows]) => {
+      const { widthPt, heightPt } = paperSize(paper, landscape);
+      const cellW = (widthPt - MARGIN * 2 - GAP * (cols - 1)) / cols;
+      const cellH = (heightPt - TOP - MARGIN - FOOT - GAP * (rows - 1)) / rows;
+      return { landscape, cols, rows, cellW, cellH, frameW: Math.min(cellW, (cellH - textH) / ratio) };
+    })
+  );
+  return grids.reduce((best, one) => (one.frameW > best.frameW + 0.5 ? one : best));
+}
+
+function storyboardPages(project: Project, options: SheetPdfOptions, extra: PrintExtra): PrintPage[] {
+  const scenes = scenesOf(project, options).filter((scene) => scene.frames?.length);
+  const { widthPt, heightPt } = frameSize(project);
+  const ratio = heightPt / widthPt;
+  const per = options.framesPerPage;
+  const size = per === 1 ? 12 : per === 2 ? 10.5 : 9;
+  const lh = size * 1.28;
+  const measure = (bold: boolean) => (t: string) => extra.measure(t, size, bold);
+
+  // Room for text only where some frame has it: one or two lines of details, and the caption.
+  const texts = new Map<Frame, FrameText>(scenes.flatMap((scene) => scene.frames!.map((frame) => [frame, frameText(project, frame)] as const)));
+  const some = (has: (text: FrameText) => unknown) => [...texts.values()].some(has);
+  const captionLines = per === 1 ? 5 : 3;
+  const lines = (some((t) => t.details) ? 2 : some((t) => t.number) ? 1 : 0) + (some((t) => t.caption) ? captionLines : 0);
+  const textH = lines ? lines * lh + 6 : 0;
+  const grid = frameGrid(options.paper, per, ratio, textH);
+  const page = paperSize(options.paper, grid.landscape);
+  const frameH = grid.frameW * ratio;
+
+  const groups: { title: string; frames: Frame[] }[] = options.sceneOnNewPage
+    ? scenes.map((scene) => ({ title: sceneTitle(project, scene), frames: scene.frames! }))
+    : [{ title: `${nameOf(project)}: Storyboard`, frames: scenes.flatMap((scene) => scene.frames!) }];
+  const right = options.sceneOnNewPage ? [`${nameOf(project)}: Storyboard`, extra.printedOn].filter(Boolean).join("   ") : extra.printedOn;
+
+  const pages = groups.flatMap(({ title, frames }) =>
+    Array.from({ length: Math.ceil(frames.length / per) }, (_, n) => {
+      const ops: DrawOp[] = [];
+      frames.slice(n * per, (n + 1) * per).forEach((frame, i) => {
+        const cellX = MARGIN + (i % grid.cols) * (grid.cellW + GAP);
+        const x = cellX + (grid.cellW - grid.frameW) / 2;
+        let y = TOP + Math.floor(i / grid.cols) * (grid.cellH + GAP);
+        ops.push({ op: "sheet", ref: frameSheet(frame.id)!, x, y, w: grid.frameW });
+        const text = texts.get(frame)!;
+        // Upright frames are narrow: their words may use the whole cell.
+        const narrow = grid.frameW < grid.cellW * 0.6;
+        const [left, width] = narrow ? [cellX, grid.cellW] : [x, grid.frameW];
+        y += frameH + 6 + size;
+        if (text.number || text.details) {
+          const indent = text.number ? extra.measure(text.number, size, true) + size * 0.7 : 0;
+          if (text.number) ops.push(textOp(left, y, text.number, size, { bold: true }));
+          const details = text.details ? fitLines(text.details, width - indent, 2, measure(false)) : [""];
+          details.forEach((line, j) => line && ops.push(textOp(left + indent, y + j * lh, line, size, { gray: 0.3 })));
+          y += details.length * lh;
+        }
+        if (text.caption) fitLines(text.caption, width, captionLines, measure(false)).forEach((line, j) => ops.push(textOp(left, y + j * lh, line, size)));
+      });
+      return { ...page, ops, title, right };
+    })
+  );
+  const boards = options.boards ? (project.boards ?? []) : [];
+  return [
+    ...withTitles(pages, extra),
+    // Whole pages print at their own size, with nothing added.
+    ...boards.map(({ id, sheet }): PrintPage => ({ widthPt: sheet.widthPt, heightPt: sheet.heightPt, ops: [{ op: "sheet", ref: boardSheet(id)!, x: 0, y: 0, w: sheet.widthPt }] })),
+  ];
+}
+
+/* ---------- setup sheets ---------- */
+
+/** What the sheet of a setup says about it: every value it has, named as in the setup table. */
+export function setupFacts(project: Project, { scene, setup }: FoundSetup, formatDate: (iso: string) => string = (d) => d): { label: string; text: string }[] {
+  return setupColumns(project)
+    .filter((column) => !["setup", "description", "shots"].includes(column.id))
+    .map((column) => {
+      const text = column.read(project, scene, setup).text.trim();
+      return { label: column.label, text: column.id === "date" && text ? formatDate(text) || text : text };
+    })
+    .filter(({ text }) => text);
+}
+
+const SHOT_COLUMNS: { id: string; share: number }[] = [
+  { id: "shot", share: 0.8 },
+  { id: "type", share: 1.6 },
+  { id: "subject", share: 2 },
+  { id: "lens", share: 1.2 },
+  { id: "movement", share: 1.4 },
+  { id: "notes", share: 4 },
+];
+
+function setupPages(project: Project, options: SheetPdfOptions, extra: PrintExtra): PrintPage[] {
+  const page = paperSize(options.paper, true);
+  const right = page.widthPt - MARGIN;
+  const bottom = page.heightPt - MARGIN - FOOT;
+  const size = 9.5;
+  const lh = size * 1.28;
+  const measure = (bold: boolean) => (t: string) => extra.measure(t, size, bold);
+  const pages: (PrintPage & { title: string; right?: string })[] = [];
+  const roomsDone = new Set<string>();
+
+  for (const found of setupsOf(project, options)) {
+    const { scene, setup } = found;
+    const room = roomOf(project, setup);
+    if (options.rooms && room && !roomsDone.has(room.id)) {
+      roomsDone.add(room.id);
+      const ratio = room.sheet.heightPt / room.sheet.widthPt;
+      const w = Math.min(page.widthPt - MARGIN * 2, (bottom - TOP) / ratio);
+      pages.push({
+        ...page,
+        title: `Room: ${room.name}`,
+        ops: [{ op: "sheet", ref: `room:${room.id}`, x: (page.widthPt - w) / 2, y: TOP, w, sizes: options.sizes }],
+      });
+    }
+
+    const title = `Setup ${setup.name}`.replace(/^Setup (setup\b)/i, "$1");
+    const heading = [sceneTitle(project, scene), extra.printedOn].filter(Boolean).join("   ");
+    let ops: DrawOp[] = [];
+    let y = TOP;
+    const start = (name: string) => {
+      ops = [];
+      pages.push({ ...page, ops, title: name, right: heading });
+      y = TOP;
+    };
+    /** Starts another page when so much doesn't fit on this one. */
+    const need = (height: number) => {
+      if (y + height <= bottom || y === TOP) return false;
+      start(`${title} (cont.)`);
+      return true;
+    };
+    start(title);
+
+    if (setup.description) {
+      for (const line of fitLines(setup.description, right - MARGIN, 4, measure(false))) {
+        ops.push(textOp(MARGIN, y + size, line, size, { gray: 0.25 }));
+        y += lh;
+      }
+      y += 6;
+    }
+
+    // The plan on the left, with what the setup says beside it. Without a plan that takes the whole width, in two columns.
+    const sheet = findSheet(project, setupSheet(setup.id));
+    const facts = setupFacts(project, found, extra.formatDate);
+    let factX = MARGIN;
+    let factW = right - MARGIN;
+    let planBottom = y;
+    if (sheet?.marks.length) {
+      const w = Math.min((right - MARGIN) * 0.62, (bottom - y - 60) / (sheet.heightPt / sheet.widthPt));
+      ops.push({ op: "sheet", ref: setupSheet(setup.id)!, x: MARGIN, y, w, sizes: options.sizes });
+      planBottom = y + w * (sheet.heightPt / sheet.widthPt);
+      factX = MARGIN + w + GAP;
+      factW = right - factX;
+    }
+    const labelW = Math.min(factW * 0.42, Math.max(0, ...facts.map(({ label }) => extra.measure(label, size, false))) + 10);
+    for (const { label, text } of facts) {
+      const lines = wrapText(text, factW - labelW, measure(false));
+      // A long list carries on over the page, at its full width.
+      if (need(lines.length * lh + 4)) [factX, factW, planBottom] = [MARGIN, right - MARGIN, TOP];
+      ops.push(textOp(factX, y + size, clipText(label, labelW - 6, measure(false)), size, { gray: 0.45 }));
+      lines.forEach((line, i) => ops.push(textOp(factX + labelW, y + size + i * lh, line, size)));
+      y += lines.length * lh + 4;
+    }
+    // Its shots, under the plan when what the setup says beside it goes further down.
+    const beside = factX > MARGIN && y > planBottom;
+    const tableW = beside ? factX - GAP - MARGIN : right - MARGIN;
+    y = (beside ? planBottom : Math.max(y, planBottom)) + 14;
+    const shots = shotsOf(scene, setup.id);
+    const columns = projectColumns(project);
+    const used = SHOT_COLUMNS.flatMap(({ id, share }) => {
+      const column = columns.find((one) => one.id === id);
+      return column && shots.some((shot) => column.read(project, scene, shot).text.trim()) ? [{ column, share }] : [];
+    });
+    const shares = used.reduce((sum, { share }) => sum + share, 0);
+    const place = (width: number) => {
+      let at = MARGIN;
+      return used.map(({ column, share }) => {
+        const w = (width * share) / shares;
+        at += w;
+        return { column, x: at - w, w };
+      });
+    };
+    let [width, placed] = [tableW, place(tableW)];
+    const header = () => {
+      ops.push({ op: "fill", x: MARGIN, y, w: width, h: lh + 5, gray: 0.9 });
+      for (const { column, x, w } of placed) ops.push(textOp(x + 4, y + size + 2, clipText(column.label, w - 8, measure(true)), size, { bold: true }));
+      y += lh + 5;
+    };
+    shots.forEach((shot, i) => {
+      const wrapped = () => {
+        const cells = placed.map(({ column, w }) => wrapText(column.read(project, scene, shot).text, w - 8, measure(column.id === "shot")));
+        return { cells, height: Math.max(1, ...cells.map((lines) => lines.length)) * lh + 5 };
+      };
+      let { cells, height } = wrapped();
+      const turned = need(height + (i === 0 ? lh + 5 : 0));
+      if (turned) {
+        [width, placed] = [right - MARGIN, place(right - MARGIN)];
+        ({ cells, height } = wrapped());
+      }
+      if (turned || i === 0) header();
+      const gray = shot.status === "cut" ? 0.55 : 0.1;
+      placed.forEach(({ column, x }, c) => cells[c]!.forEach((line, j) => line && ops.push(textOp(x + 4, y + size + 2 + j * lh, line, size, { bold: column.id === "shot", gray }))));
+      y += height;
+      ops.push({ op: "line", x1: MARGIN, y1: y, x2: MARGIN + width, y2: y, widthPt: 0.5, gray: 0.75 });
+    });
+  }
+  return withTitles(pages, extra);
+}
+
+/* ---------- tables ---------- */
+
+const TABLE_LOOK: TableLook = { paper: "letter", landscape: true, fit: true, scalePct: 100, fontSizePt: 9, newPagePerGroup: false, checkbox: false, wrap: true, titles: true };
+
+const minutesText = (minutes: number) => (minutes ? `Est. ${formatMinutes(minutes)}` : "");
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** The setup table with the columns and widths it has on screen. */
+export function setupTableLayout(project: Project, options: SheetPdfOptions, columns: SetupColumn[], widths: Record<string, number>, extra: PrintExtra): TableLayout {
+  const setups = setupsOf(project, options);
+  const row = ({ scene, setup }: FoundSetup) => ({ cells: columns.map((column) => column.read(project, scene, setup).text) });
+  const meta = (found: FoundSetup[]) => [count(found.length, "setup"), minutesText(found.reduce((sum, { scene, setup }) => sum + (setupMinutes(scene, setup) ?? 0), 0))].filter(Boolean).join(" · ");
+  const groups =
+    options.setupOrder === "shooting"
+      ? [{ title: "Shooting order", meta: meta(setups), rows: setups.map(row) }]
+      : [...new Set(setups.map(({ scene }) => scene))].map((scene) => {
+          const own = setups.filter((found) => found.scene === scene);
+          return { title: sceneTitle(project, scene), meta: meta(own), rows: own.map(row) };
+        });
+  return layoutTable(
+    { title: `${nameOf(project)}: Setups`, columns: columns.map(({ id, label, width }) => ({ id, label, width: widths[`setups:${id}`] ?? width })), nameColumn: "setup", groups },
+    { ...TABLE_LOOK, paper: options.paper },
+    extra.measure,
+    extra.printedOn
+  );
+}
+
+const GEAR_COLUMNS = [
+  { id: "kind", label: "Kind", width: 5 },
+  { id: "item", label: "Item", width: 14 },
+  { id: "amount", label: "Amount", width: 4.5 },
+  { id: "usedIn", label: "Used in", width: 20 },
+];
+
+export function gearLayout(project: Project, options: SheetPdfOptions, extra: PrintExtra): TableLayout {
+  const groups = gearList(project, pickedScenes(project, options)).map((day) => ({
+    title: day.date ? extra.formatDate?.(day.date) || day.date : "No date",
+    meta: [day.setups ? count(day.setups, "setup") : "", count(day.shots, "shot")].filter(Boolean).join(" · "),
+    rows: day.items.map(({ kind, name, amount, usedIn }) => ({ cells: [kind, name, String(amount), usedIn.join("; ")] })),
+  }));
+  return layoutTable({ title: `${nameOf(project)}: Gear list`, columns: GEAR_COLUMNS, nameColumn: "item", groups }, { ...TABLE_LOOK, paper: options.paper, landscape: false, checkbox: true }, extra.measure, extra.printedOn);
+}
+
+/** The pages of the kinds that are drawn rather than listed. */
+export const drawnPages = (project: Project, kind: "storyboard" | "setups", options: SheetPdfOptions, extra: PrintExtra): PrintPage[] =>
+  kind === "storyboard" ? storyboardPages(project, options, extra) : setupPages(project, options, extra);

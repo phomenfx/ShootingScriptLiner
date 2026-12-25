@@ -10,7 +10,6 @@ import {
 export {
   getBundledFontLoadErrors,
   parseFontFamilies,
-  sanitizePdfExportText,
 } from "./bundledFonts";
 
 let fontOptions: FontOption[] = [];

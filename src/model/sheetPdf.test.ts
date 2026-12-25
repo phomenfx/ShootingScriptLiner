@@ -1,0 +1,135 @@
+import { describe, expect, it } from "vitest";
+import { createProject, createScene, createShot } from "./defaults";
+import { createFrame } from "./frames";
+import { gearList, readAmount } from "./gearList";
+import type { DrawOp, PrintPage } from "./printLayout";
+import { DEFAULT_SHEET_PDF, drawnPages, frameGrid, gearLayout, setupTableLayout, type SheetPdfOptions } from "./sheetPdf";
+import { createSetup } from "./setups";
+import { setupColumns } from "./setupTable";
+import type { Project } from "./types";
+
+/** Every character is half the text size wide. */
+const extra = { measure: (text: string, size: number) => text.length * size * 0.5 };
+const options = (patch: Partial<SheetPdfOptions> = {}): SheetPdfOptions => ({ ...DEFAULT_SHEET_PDF, ...patch });
+const texts = (ops: DrawOp[]) => ops.flatMap((o) => (o.op === "text" ? [o.text] : []));
+const sheets = (page: PrintPage) => page.ops.flatMap((o) => (o.op === "sheet" ? [o] : []));
+
+/** Two scenes: one with a setup of two shots and a loose shot, one with a shot. */
+function sample(): Project {
+  const p = createProject();
+  p.name = "Test";
+  const [one, two] = [createScene(), createScene()];
+  const setup = { ...createSetup("Window"), description: "By the window", defaults: { cameras: [{ name: "A", lenses: ["35mm"] }], system: ["Sticks"], lights: ["2x Aputure 600"], date: "2026-03-02" } };
+  one.heading = { indicator: "INT.", location: "KITCHEN", time: "DAY" };
+  one.setups = [setup];
+  one.shots = [
+    { ...createShot(p), setupId: setup.id, notes: "She looks up" },
+    { ...createShot(p), setupId: setup.id, own: { cameras: [{ name: "A", lenses: ["85mm"] }] } },
+    { ...createShot(p), own: { lights: ["Aputure 600"], grip: ["C-stand x3"], date: "2026-03-02" } },
+  ];
+  two.shots = [{ ...createShot(p), own: { cameras: [{ name: "B", lenses: ["35mm"] }] } }];
+  p.scenes = [one, two];
+  return p;
+}
+
+describe("gear list", () => {
+  it("reads amounts, and leaves sizes alone", () => {
+    expect(readAmount("2x C-stand")).toEqual({ name: "C-stand", amount: 2 });
+    expect(readAmount("C-stand x 3")).toEqual({ name: "C-stand", amount: 3 });
+    expect(readAmount("4x4 floppy")).toEqual({ name: "4x4 floppy", amount: 1 });
+    expect(readAmount("2 x 4 lumber")).toEqual({ name: "2 x 4 lumber", amount: 1 });
+  });
+
+  it("adds up each day, with the most needed at once and where", () => {
+    const days = gearList(sample());
+    expect(days.map((day) => day.date)).toEqual(["2026-03-02", ""]);
+    const [day] = days;
+    expect(day).toMatchObject({ setups: 1, shots: 3 });
+    const item = (name: string) => day!.items.find((one) => one.name === name);
+    expect(day!.items.map((one) => one.kind)).toEqual(["Camera", "Lens", "Lens", "Support", "Light", "Grip"]);
+    expect(item("Aputure 600")).toMatchObject({ amount: 2, usedIn: ["Window (1A, 1B)", "1C"] });
+    expect(item("C-stand")).toMatchObject({ amount: 3, usedIn: ["1C"] });
+    expect(item("85mm")).toMatchObject({ usedIn: ["Window (1A, 1B)"] });
+  });
+
+  it("leaves out cut shots, fields that are off and scenes not picked", () => {
+    const p = sample();
+    p.scenes[0]!.shots[2]!.status = "cut";
+    p.settings.fieldsOff = ["system"];
+    const names = gearList(p, [p.scenes[0]!.id]).flatMap((day) => day.items.map((one) => one.name));
+    expect(names).toEqual(["A", "35mm", "85mm", "Aputure 600"]);
+  });
+
+  it("prints a day as a group", () => {
+    const layout = gearLayout(sample(), options(), extra);
+    expect(texts(layout.pages[0]!)).toEqual(expect.arrayContaining(["2026-03-02", "No date", "Aputure 600"]));
+  });
+});
+
+describe("storyboard pages", () => {
+  it("turns the page so the frames are as big as they can be", () => {
+    expect(frameGrid("letter", 1, 9 / 16, 60)).toMatchObject({ landscape: true, cols: 1, rows: 1 });
+    expect(frameGrid("letter", 6, 9 / 16, 60)).toMatchObject({ landscape: false, cols: 2, rows: 3 });
+    expect(frameGrid("letter", 4, 16 / 9, 60)).toMatchObject({ cols: 4, rows: 1 });
+  });
+
+  it("puts so many frames on a page, each scene on a new one, inside the edges", () => {
+    const p = sample();
+    p.scenes[0]!.frames = [...p.scenes[0]!.shots.map((shot) => createFrame(shot.id)), createFrame(p.scenes[0]!.shots[0]!.id)];
+    p.scenes[1]!.frames = [createFrame()];
+    const pages = drawnPages(p, "storyboard", options({ framesPerPage: 2 }), extra);
+    expect(pages.map((page) => sheets(page).length)).toEqual([2, 2, 1]);
+    expect(texts(pages[0]!.ops)).toEqual(expect.arrayContaining(["1A", "She looks up", "Page 1 of 3"]));
+    expect(texts(pages[1]!.ops)).toContain("1A.2");
+    for (const page of pages) for (const op of sheets(page)) expect(op.x + op.w).toBeLessThanOrEqual(page.widthPt - 35);
+    expect(drawnPages(p, "storyboard", options({ framesPerPage: 2, sceneOnNewPage: false }), extra).map((page) => sheets(page).length)).toEqual([2, 2, 1]);
+    expect(drawnPages(p, "storyboard", options({ framesPerPage: 6, sceneOnNewPage: false }), extra)).toHaveLength(1);
+    expect(drawnPages(p, "storyboard", options({ sceneIds: [p.scenes[1]!.id] }), extra)).toHaveLength(1);
+  });
+
+  it("adds whole pages at their own size", () => {
+    const p = sample();
+    p.boards = [{ id: "b", name: "Page 1", sheet: { widthPt: 500, heightPt: 300, marks: [] } }];
+    expect(drawnPages(p, "storyboard", options(), extra)).toMatchObject([{ widthPt: 500, heightPt: 300 }]);
+    expect(drawnPages(p, "storyboard", options({ boards: false }), extra)).toHaveLength(0);
+  });
+});
+
+describe("setup sheets", () => {
+  it("prints a page for each setup with its values and shots", () => {
+    const pages = drawnPages(sample(), "setups", options(), extra);
+    expect(pages).toHaveLength(1);
+    expect(texts(pages[0]!.ops)).toEqual(expect.arrayContaining(["Setup Window", "By the window", "35mm", "Sticks", "2x Aputure 600", "1A", "1B", "She looks up"]));
+    expect(sheets(pages[0]!)).toHaveLength(0);
+  });
+
+  it("shows the plan, and a room once before the first of its setups", () => {
+    const p = sample();
+    const wall = { id: "w", kind: "shape", page: 1, shape: "wall", x: 0, y: 0, widthPt: 100, heightPt: 6, rotation: 0, plan: {} } as never;
+    p.rooms = [{ id: "r", name: "Kitchen", sheet: { widthPt: 792, heightPt: 612, marks: [wall] } }];
+    p.scenes[0]!.setups = [{ ...p.scenes[0]!.setups![0]!, roomId: "r" }, { ...createSetup("Door"), roomId: "r" }];
+    const pages = drawnPages(p, "setups", options({ rooms: true }), extra);
+    expect(pages.map((page) => sheets(page)[0]!.ref)).toEqual(["room:r", ...p.scenes[0]!.setups!.map((setup) => `setup:${setup.id}`)]);
+    expect(texts(pages[0]!.ops)).toContain("Room: Kitchen");
+  });
+
+  it("carries on over the page when a setup has many shots", () => {
+    const p = sample();
+    const setupId = p.scenes[0]!.setups![0]!.id;
+    p.scenes[0]!.shots = Array.from({ length: 80 }, () => ({ ...createShot(p), setupId }));
+    const pages = drawnPages(p, "setups", options(), extra);
+    expect(pages.length).toBeGreaterThan(1);
+    expect(texts(pages[1]!.ops)).toEqual(expect.arrayContaining(["Setup Window (cont.)", "Shot"]));
+    for (const page of pages) for (const op of page.ops) if (op.op === "text") expect(op.y).toBeLessThanOrEqual(page.heightPt - 36);
+  });
+});
+
+describe("setup table", () => {
+  it("groups by scene, or runs in shooting order", () => {
+    const p = sample();
+    p.scenes[1]!.setups = [createSetup("Hall")];
+    const table = (patch: Partial<SheetPdfOptions>) => texts(setupTableLayout(p, options(patch), setupColumns(p), {}, extra).pages[0]!);
+    expect(table({})).toEqual(expect.arrayContaining(["Scene 1   INT. KITCHEN - DAY", "Window", "Hall"]));
+    expect(table({ setupOrder: "shooting" })).toContain("Shooting order");
+  });
+});

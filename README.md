@@ -1,6 +1,6 @@
 # Shooting Script Liner
 
-A free, open-source web app for creating a lined shooting script and building a shot list. Import the script PDF, draw coverage lines on it, build your scenes and shots beside it, and export a lined PDF and a shot list.
+A free, open-source web app for creating a lined shooting script and building a shot list. Import the script PDF, draw coverage lines on it, build your scenes and shots beside it, plan setups and storyboards, and export it all as PDFs and spreadsheets.
 
 **Use it online:** [phomenfx.github.io/ShootingScriptLiner](https://phomenfx.github.io/ShootingScriptLiner/). The tool runs entirely locally in your browser, and works offline once installed as an app or run from the portable version. Projects are saved as `.zip` files containing a `.json` project file and the original script PDF.
 
@@ -28,7 +28,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 - **Shot list table**: group by scene or shoot date, reorder, resize and hide columns, filter, zoom, edit cells and paste blocks from a spreadsheet.
 - **Choose your columns**: camera, lighting, wardrobe, props and more. Add your own, turn off the ones a project doesn't need, and sort or filter by any of them.
 - **Setups**: group shots that share a camera and lighting position, give them their values and time in one place, and put the setups in shooting order with start times.
-- **Script, Setups and Storyboards tabs**: each setup has a page to sketch its plan on, and storyboards have frames and pages of their own. They use the same drawing tools as the script plus an Eraser, and their marks never count toward a shot's pages or lines. For now these pages are saved in the project but not exported.
+- **Script, Setups and Storyboards tabs**: each setup has a page to sketch its plan on, and storyboards have frames and pages of their own. They use the same drawing tools as the script plus an Eraser, and their marks never count toward a shot's pages or lines. They print on their own or with the script.
 - **Storyboards**: frames linked to shots, in an order of their own that never changes the shot list. Draw with a pen, arrows and push-in or pull-out boxes, trace the frame before, or give a frame a photo. Import a storyboard PDF and box its drawings to turn them into frames. Pick the frame shape (2.39:1 to 9:16) and what is written under frames, and present them full screen with the arrow keys.
 - **Floor plans**: cameras and lights with view cones you shape by hand (filled, outlined or both), lights drawn by their type (panel, tube, bounce, flag, sun, bulb or lamp head), actors with numbered positions, movement arrows, walls, doors, windows, furniture, a north arrow, and a 180° line that points out cameras on the wrong side. Setups can share a room: move a shared table and every setup in the room follows, or keep the change to one setup with **Only here**. A camera can start a new shot.
 - **Rooms**: put down a square, L, U or T-shaped room, or click walls from corner to corner. Walls stay joined: push one or drag a corner and the rest of the room follows, with doors and windows staying in their wall. Double-click a wall to add a corner, then push either part out to make a nook or a step. Hold **Alt** to move one wall by itself. Plans drawn to scale, in feet or meters, show lengths while you drag, and you can click a wall's length to type it, such as `10' 6"` or `3.2 m`.
@@ -38,7 +38,13 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 
 - **Lined PDF**: the script with your lines, captions, notes and shapes, filtered by status, priority, scene and kind of mark, for all pages, only marked pages or a page range.
 - **Shot list PDF**: choose the columns, paper size, orientation, scale or fit-to-width, font, grouping and filters.
+- **Storyboard PDF**: 1, 2, 4 or 6 frames on a page with the words you picked under them, then any whole storyboard pages.
+- **Setup sheets PDF**: a page for each setup with its floor plan, gear, lighting and shots, and if you like a page for each room with every camera in it.
+- **Gear list PDF**: cameras, lenses, support, lights and grip gear for each shoot day, added up from the setups and shots, with a box to tick. Write `2x C-stand` when you need two.
+- **Setup table PDF and CSV**, in script order or shooting order.
 - **Shot list CSV** for spreadsheets.
+
+Any of these can go in the lined PDF too, before or after the script: tick them under **Also add** in its export dialog.
 
 Export choices are saved with the project, and **Save as my defaults** makes them the starting point for new projects.
 
@@ -59,7 +65,7 @@ Export choices are saved with the project, and **Save as my defaults** makes the
 Everything happens on your own device. Your script and projects are never uploaded anywhere.
 
 - Opening a script or project reads it in your browser; drawing, the shot list, Find, scene detection and script comparison all run locally.
-- Exports (lined PDF, shot list PDF, CSV, project ZIP) are made on your device and downloaded straight to it.
+- Exports (PDFs, CSVs, project ZIP) are made on your device and downloaded straight to it.
 - Autosave, restore points and the cached script stay in your browser's storage on that computer. Clearing the browser's site data removes them.
 - No accounts, analytics or tracking. The website only delivers the app's own files when you open it; after that the installed app (or the portable version) works with no connection at all.
 

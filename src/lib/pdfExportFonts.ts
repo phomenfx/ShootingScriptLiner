@@ -146,4 +146,37 @@ export async function resolvePdfExportFont(
   );
 }
 
-export { sanitizePdfExportText } from "./bundledFonts";
+const drawable = new WeakMap<PDFFont, (ch: string) => boolean>();
+
+function drawableIn(font: PDFFont): (ch: string) => boolean {
+  let supported: Set<number> | null = null;
+  try {
+    supported = new Set(font.getCharacterSet());
+  } catch {
+    supported = null;
+  }
+  const cache = new Map<string, boolean>();
+  return (ch) => {
+    let known = cache.get(ch);
+    if (known === undefined) {
+      if (supported && supported.size > 0) known = supported.has(ch.codePointAt(0)!);
+      else {
+        try {
+          font.encodeText(ch);
+          known = true;
+        } catch {
+          known = false;
+        }
+      }
+      cache.set(ch, known);
+    }
+    return known;
+  };
+}
+
+/** The text as the font can draw it. Any other character is left out rather than failing the export. */
+export function printable(font: PDFFont, text: string): string {
+  let ok = drawable.get(font);
+  if (!ok) drawable.set(font, (ok = drawableIn(font)));
+  return [...text.replace(/\r\n?/g, "\n").replace(/\t/g, " ")].filter((ch) => ch === " " || ch === "\n" || ok(ch)).join("");
+}

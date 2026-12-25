@@ -252,10 +252,3 @@ export async function loadBundledFontBytes(
 ): Promise<ArrayBuffer> {
   return loadBundledTtfBytes(bold ? entry.bold : entry.regular);
 }
-
-/** Strip characters that mis-encode in some PDF viewers. */
-export function sanitizePdfExportText(text: string): string {
-  return text
-    .replace(/\r\n/g, "\n")
-    .replace(/[^\t\n\x20-\x7E]/g, "");
-}

@@ -5,10 +5,14 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as commands from "../commands";
 import { choiceEntries } from "../model/registry";
-import { markPrints, pagesToKeep, type PdfExportOptions } from "../model/pdfOptions";
+import { markPrints, pagesToKeep, type AddedPages, type PdfExportOptions } from "../model/pdfOptions";
+import { hasSheets, SHEET_KINDS } from "../model/sheetPdf";
 import { usePrefsStore } from "../stores/prefsStore";
 import { useProjectStore } from "../stores/projectStore";
 import { useSessionStore } from "../stores/sessionStore";
+import { SheetChoices } from "./SheetPdfDialog";
+
+const ADDED: { id: AddedPages; label: string }[] = [...SHEET_KINDS, { id: "shotList", label: "Shot list" }];
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -145,8 +149,45 @@ export function PdfExportDialog() {
               </div>
             </section>
 
+            <section className="export-group">
+              <h3>Also add</h3>
+              <div className="export-checks">
+                {ADDED.map(({ id, label }) => {
+                  const there = id === "shotList" ? project.scenes.length > 0 : hasSheets(project, id);
+                  return (
+                    <label key={id} title={there ? undefined : "There is nothing to print yet"}>
+                      <input
+                        type="checkbox"
+                        checked={there && options.add.includes(id)}
+                        disabled={!there}
+                        onChange={(ev) => setOptions({ add: ev.target.checked ? [...options.add, id] : options.add.filter((one) => one !== id) })}
+                      />
+                      {label}
+                    </label>
+                  );
+                })}
+              </div>
+              {options.add.length > 0 && (
+                <>
+                  <div className="export-checks">
+                    <span className="export-label">Where</span>
+                    <label>
+                      <input type="radio" checked={options.addAt === "end"} onChange={() => setOptions({ addAt: "end" })} />
+                      After the script
+                    </label>
+                    <label>
+                      <input type="radio" checked={options.addAt === "start"} onChange={() => setOptions({ addAt: "start" })} />
+                      Before it
+                    </label>
+                  </div>
+                  <SheetChoices kinds={options.add} />
+                  {options.add.includes("shotList") && <p className="export-note">The shot list uses the choices of its own export dialog.</p>}
+                </>
+              )}
+            </section>
+
             <p className="import-summary">
-              {plural(count("line"), "line")}, {plural(count("text"), "note")}, {plural(count("shape"), "shape")} on {plural(pages.length, "page")}.
+              {plural(count("line"), "line")}, {plural(count("text"), "note")}, {plural(count("shape"), "shape")} on {plural(pages.length, "page")}{options.add.length > 0 ? ", and the pages added" : ""}.
             </p>
           </div>
           <div className="dialog-buttons">

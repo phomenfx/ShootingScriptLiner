@@ -4,6 +4,7 @@ import { ChevronDown, FolderOpen, Menu as MenuIcon, Monitor, Moon, Save, Setting
 import { useStore } from "zustand";
 import * as commands from "../../commands";
 import { useDrawing, useSheetRef } from "../../stores/drawing";
+import { hasSheets } from "../../model/sheetPdf";
 import { fieldOn } from "../../model/shotFields";
 import { STAGE_TABS } from "../pdf/Stage";
 import { useProjectStore } from "../../stores/projectStore";
@@ -42,11 +43,22 @@ export function TopBar() {
   const firstPageAlone = useProjectStore((s) => s.project.settings.drawing.firstPageAlone);
 
   const hasScript = useProjectStore((s) => !!s.project.script);
+  const hasBoards = useProjectStore((s) => hasSheets(s.project, "storyboard"));
+  const hasSetups = useProjectStore((s) => hasSheets(s.project, "setups"));
+  const sheetExports: MenuEntry[] = [
+    { label: "Storyboard PDF…", disabled: !hasBoards, onSelect: () => commands.requestExportSheets("storyboard") },
+    { label: "Setup sheets PDF…", disabled: !hasSetups, onSelect: () => commands.requestExportSheets("setups") },
+    { label: "Setup table PDF…", disabled: !hasSetups, onSelect: () => commands.requestExportSheets("setupTable") },
+    { label: "Setup table CSV", disabled: !hasSetups, onSelect: commands.exportSetupsCsv },
+    { label: "Gear list PDF…", onSelect: () => commands.requestExportSheets("gear") },
+  ];
   const exportEntries: MenuEntry[] = [
     { label: "Lined script PDF…", shortcut: keysFor("exportPdf"), onSelect: commands.requestExportLinedPdf },
     { label: "Shot list PDF…", onSelect: commands.requestExportShotListPdf },
     { label: "Shot list CSV", onSelect: () => void commands.exportShotListCsv() },
-    { label: "Both", onSelect: () => void commands.exportBoth() },
+    { label: "Lined script PDF and shot list CSV", onSelect: () => void commands.exportBoth() },
+    SEPARATOR,
+    ...sheetExports,
   ];
 
   const canInstall = useCanInstall();
@@ -62,7 +74,8 @@ export function TopBar() {
     SEPARATOR,
     { label: "Export lined PDF…", shortcut: keysFor("exportPdf"), onSelect: commands.requestExportLinedPdf },
     { label: "Export shot list PDF…", onSelect: commands.requestExportShotListPdf },
-    { label: "Export shot list CSV…", onSelect: () => void commands.exportShotListCsv() },
+    { label: "Export shot list CSV", onSelect: () => void commands.exportShotListCsv() },
+    { kind: "sub", label: "Export storyboard, setups and gear", entries: sheetExports },
     SEPARATOR,
     { label: "Project settings…", shortcut: keysFor("settings"), onSelect: () => openSettings(true) },
     { label: "Keyboard shortcuts", shortcut: keysFor("shortcuts"), onSelect: () => openSettings(true, "shortcuts") },

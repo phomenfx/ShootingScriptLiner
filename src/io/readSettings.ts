@@ -1,5 +1,6 @@
 /** Reads the settings of a project file. */
 import { DEFAULT_PDF_OPTIONS, type PdfExportOptions } from "../model/pdfOptions";
+import { DEFAULT_SHEET_PDF, type SheetPdfOptions } from "../model/sheetPdf";
 import { DEFAULT_SHOT_LIST_PDF, type ShotListPdfOptions } from "../model/shotListPdf";
 import {
   completeCaptionFields,
@@ -118,6 +119,7 @@ export function readSettings(raw: unknown): ProjectSettings {
     const choices: NonNullable<ProjectSettings["exportChoices"]> = {};
     if (isRecord(raw.exportChoices.linedPdf)) choices.linedPdf = { ...DEFAULT_PDF_OPTIONS, ...(raw.exportChoices.linedPdf as Partial<PdfExportOptions>) };
     if (isRecord(raw.exportChoices.shotListPdf)) choices.shotListPdf = { ...DEFAULT_SHOT_LIST_PDF, ...(raw.exportChoices.shotListPdf as Partial<ShotListPdfOptions>) };
+    if (isRecord(raw.exportChoices.sheetPdf)) choices.sheetPdf = { ...DEFAULT_SHEET_PDF, ...(raw.exportChoices.sheetPdf as Partial<SheetPdfOptions>) };
     settings.exportChoices = choices;
   }
   if (isRecord(raw.revisions)) {
