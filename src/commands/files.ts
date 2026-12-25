@@ -1,6 +1,9 @@
 /** Projects and scripts: autosave, new, open, save, import and update. */
 import { restoreView, withCurrentView } from "../lib/projectView";
+import type { PageText } from "../model/findText";
+import { followText } from "../model/followText";
 import { compareScripts } from "../model/scriptCompare";
+import { matchText, readDraft } from "../model/textMatch";
 import { placeUnplacedV1Marks } from "../io/migrateV1";
 import { buildProjectZip, downloadBlob, readProjectFile, scriptNameInJson } from "../io/projectFiles";
 import { readProjectJson } from "../io/readProject";
@@ -22,7 +25,9 @@ import { freshProject,
   useProjectStore,
   markProjectUnsaved,
 } from "../stores/projectStore";
+import { startChecking } from "./checking";
 import { scriptFileForExport } from "./exporting";
+import { scriptLayout } from "./find";
 import { confirm, confirmWithOption, errorText, notify, pickFile, project, session } from "./shared";
 
 /** Key of a project's script in the browser's PDF cache. */
@@ -255,7 +260,7 @@ export async function importPdf(file: File): Promise<void> {
   try {
     const script = await describeScript(await file.arrayBuffer(), file.name);
     const current = project();
-    // A script is already in use: compare page by page, so marks can follow their pages.
+    // A script is already in use: compare the text, so marks can follow it.
     const oldFile = current.script ? await scriptFileForExport() : null;
     if (oldFile && current.marks.length > 0) {
       await updateScript(oldFile, file, script);
@@ -278,51 +283,64 @@ export async function requestUpdateScript(): Promise<void> {
   if (file) await importPdf(file);
 }
 
+const some = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
 /**
  * Swaps in an updated script: says which pages changed, were added or were
- * removed, and (when chosen) moves each mark to the page its text moved to.
+ * removed, and (when chosen) moves each mark to where its text is now. Marks
+ * that need a look go on the check list.
  */
 async function updateScript(oldFile: File, newFile: File, script: ScriptInfo): Promise<void> {
-  const { readScriptLines } = await import("../io/scriptText");
-  const [oldPages, newPages] = await Promise.all([readScriptLines(oldFile), readScriptLines(newFile)]);
-  const noText = (pages: string[][]) => pages.every((lines) => lines.length === 0);
-  if (noText(oldPages) || noText(newPages)) {
+  const [oldLayout, newLayout] = await Promise.all([scriptLayout(oldFile), scriptLayout(newFile)]);
+  const noText = (pages: PageText[]) => pages.every((page) => page.lines.length === 0);
+  if (noText(oldLayout) || noText(newLayout)) {
     // Scanned pages have no text to compare; fall back to the plain warning.
     const warning = scriptMismatchMessage(compareScript(project().script, script), project().script, script);
     if (warning && !(await confirm(warning, "Use this script"))) return;
     await adoptScript(newFile, script);
+    notify(`${noText(newLayout) ? "The new script" : "The script you had"} is a scan with no text to compare, so your marks stayed where they were. Check them against the new pages.`);
     return;
   }
-  const c = compareScripts(oldPages, newPages);
-  const moves = c.pageMap.some((to, i) => to !== i + 1);
+  const textOf = (pages: PageText[]) => pages.map((page) => page.lines.map((line) => line.text.trim()));
+  const c = compareScripts(textOf(oldLayout), textOf(newLayout));
+  const match = matchText(readDraft(oldLayout), readDraft(newLayout));
+  const oldPages = project().script!.pages;
+  const follow = (p: Project) => followText(p, match, oldPages, script.pages, c.pageMap);
+  const ahead = follow(project());
+
   const list = (pages: number[]) => (pages.length > 8 ? `${pages.slice(0, 8).join(", ")}…` : pages.join(", "));
-  const parts = [`Compared with the script in use (${oldPages.length} → ${newPages.length} pages).`];
+  const parts = [`Compared with the script in use (${oldLayout.length} → ${newLayout.length} pages).`];
   if (c.changed.length === 0 && c.removed.length === 0) parts.push("No page text changed.");
   else {
     const changedOnly = c.changed.filter((p) => !c.added.includes(p));
     if (changedOnly.length) parts.push(`Changed: ${changedOnly.length === 1 ? "page" : "pages"} ${list(changedOnly)}.`);
     if (c.added.length) parts.push(`New: ${c.added.length === 1 ? "page" : "pages"} ${list(c.added)}.`);
-    if (c.removed.length) parts.push(`Gone: old ${c.removed.length === 1 ? "page" : "pages"} ${list(c.removed)} (their marks go to the next page).`);
+    if (c.removed.length) parts.push(`Gone: old ${c.removed.length === 1 ? "page" : "pages"} ${list(c.removed)}.`);
   }
-  const follow = moves
-    ? await confirmWithOption(parts.join(" "), "Use updated script", { label: "Move marks to follow their pages", checked: true })
+  if (ahead.moved) parts.push(`The text beside ${some(ahead.moved, "line or other mark", "lines and other marks")} is somewhere else now.`);
+  const move = ahead.moved
+    ? await confirmWithOption(parts.join(" "), "Use updated script", { label: "Move marks to follow their text", checked: true })
     : (await confirm(parts.join(" "), "Use updated script"))
       ? false
       : null;
-  if (follow === null) return;
+  if (move === null) return;
   await adoptScript(newFile, script);
-  if (follow) {
+  let check = ahead.check;
+  if (move) {
     breakUndoGroup();
-    useProjectStore.getState().apply((p) => ({
-      ...p,
-      marks: p.marks.map((mark) => {
-        const to = c.pageMap[mark.page - 1];
-        return to !== undefined && to !== mark.page ? { ...mark, page: to } : mark;
-      }),
-    }));
+    useProjectStore.getState().apply((p) => {
+      const followed = follow(p);
+      check = followed.check;
+      return { ...p, marks: followed.marks };
+    });
     breakUndoGroup();
   }
-  if (c.changed.length) notify(`Check your lines on changed ${c.changed.length === 1 ? "page" : "pages"} ${list(c.changed)}.`);
+  if (!move && ahead.moved) {
+    if (c.changed.length) notify(`Your marks stayed where they were. Check them on changed ${c.changed.length === 1 ? "page" : "pages"} ${list(c.changed)}.`);
+    return;
+  }
+  if (move) session().flashNotice(`Moved ${some(ahead.moved, "mark")} to where the text is now. Undo puts ${ahead.moved === 1 ? "it" : "them"} back.`);
+  if (check.length) startChecking(check);
 }
 
 /**

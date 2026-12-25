@@ -5,6 +5,7 @@
  */
 export { confirm } from "./shared";
 export * from "./find";
+export * from "./checking";
 export * from "./coverage";
 export * from "./exporting";
 export * from "./files";

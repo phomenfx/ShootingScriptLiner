@@ -554,6 +554,11 @@
   color: var(--color-text);
   font: inherit;
 }
+.check-reason {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text);
+}
 .find-count {
   min-width: 5.5rem;
   font-size: var(--font-size-sm);

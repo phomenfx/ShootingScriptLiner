@@ -17,6 +17,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 - **Outlines** around lines, captions, notes and shapes so they read over the script.
 - **Vertical margin continuation**: drag a line past the page edge and it shows `(cont.)`.
 - **Find on script** (Ctrl+F), with every match highlighted.
+- **Update script**: load a new draft and your lines move to where their text is now, across pages too. Whatever isn't certain stays put and is listed for you to check. It needs text in both PDFs, so a scan has to go through text recognition first.
 - **Coverage check** (View menu, off by default) tints text in scenes that no line runs past. It needs text in the PDF, and never prints.
 - **Detect scenes** from the script's headings, using its printed scene numbers if it has them.
 

@@ -6,6 +6,7 @@ import type { ProjectSettings } from "../model/types";
  * dialogs, clipboard, the loaded script PDF. None of it is saved.
  */
 import type { FindMatch, TextLine } from "../model/findText";
+import type { MarkToCheck } from "../model/followText";
 import type { OutlineClip } from "../model/outlineClipboard";
 import { DEFAULT_PDF_OPTIONS, type PdfExportOptions } from "../model/pdfOptions";
 import { create } from "zustand";
@@ -154,6 +155,9 @@ type SessionState = {
   /** Coverage check: marks script text no line covers. `text` is what to check on each page, once it is read. */
   coverage: { on: boolean; text: TextLine[][] | null };
   setCoverage: (patch: Partial<SessionState["coverage"]>) => void;
+  /** Marks to look at after a script update, stepped through in a bar over the script. */
+  toCheck: { items: MarkToCheck[]; index: number };
+  setToCheck: (toCheck: SessionState["toCheck"]) => void;
   /** On a narrow window, the one side panel that is open (null: none). */
   compactPanel: "properties" | "scenes" | null;
   setCompactPanel: (panel: "properties" | "scenes" | null) => void;
@@ -304,6 +308,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setFind: (patch) => set((s) => ({ find: { ...s.find, ...patch } })),
   coverage: { on: false, text: null },
   setCoverage: (patch) => set((s) => ({ coverage: { ...s.coverage, ...patch } })),
+  toCheck: { items: [], index: 0 },
+  setToCheck: (toCheck) => set({ toCheck }),
   compactPanel: "properties",
   setCompactPanel: (compactPanel) => set({ compactPanel }),
   stylusSeen: false,
@@ -401,6 +407,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setScriptPdfFile: (scriptPdfFile) => set({ scriptPdfFile }),
   reset: () =>
     set({
+      toCheck: { items: [], index: 0 },
       selection: null,
       tab: "script",
       planId: null,

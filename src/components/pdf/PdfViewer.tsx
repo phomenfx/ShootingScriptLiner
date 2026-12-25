@@ -1,4 +1,5 @@
 import { useTouchGestures } from "../../hooks/useTouchGestures";
+import { CheckBar } from "./CheckBar";
 import { FindBar } from "./FindBar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, File, Rows3 } from "lucide-react";
@@ -188,6 +189,7 @@ export function PdfViewer({ file }: Props) {
     <div className="pdf-viewer" ref={viewerRef}>
       <ScriptToolbar />
       <FindBar />
+      <CheckBar />
       {loadError && <p className="pdf-error">{loadError}</p>}
       {!file && (
         <div
