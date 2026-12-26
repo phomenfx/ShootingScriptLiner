@@ -17,10 +17,12 @@ export type HintState = {
   several?: boolean;
   /** Drawing on a setup's plan or a storyboard page. */
   sheet?: boolean;
+  /** That page is a floor plan. */
+  plan?: boolean;
 };
 
 /** One line on what the active tool can do right now. */
-export function toolHint({ tool, planKind = "camera", drawing, selected, pointPicked, sheet, item, several }: HintState): string {
+export function toolHint({ tool, planKind = "camera", drawing, selected, pointPicked, sheet, plan, item, several }: HintState): string {
   if (tool === "plan") {
     const more = several ? "Press V when done." : "Hold Shift to place several.";
     if (planKind === "wall" && drawing > 0) return `${drawing >= 3 ? "Click the first corner to close the room. " : "Click the next corner. "}Double-click or Enter ends the walls. Backspace takes the last one back.`;
@@ -56,5 +58,6 @@ export function toolHint({ tool, planKind = "camera", drawing, selected, pointPi
   if (selected === 1 && item === "wall") return "Drag the wall in or out, or a corner. Double-click it to add a corner, then push either part.";
   if (selected === 1 && item && canMoveOn(item)) return "Double-click it to name it. Use Move to drag it to its next position. Right-click for more.";
   if (selected === 1) return "Arrow keys nudge it. Right-click for more.";
+  if (plan) return "Click an item to select it, or drag a box around several. Right-click to add something there.";
   return "Click a mark to select it, or drag a box around several.";
 }

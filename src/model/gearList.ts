@@ -4,7 +4,7 @@
  * setup to setup, so an amount is the most that is needed at once.
  */
 import { effectiveSetup, effectiveShot, type EffectiveShot } from "./captions";
-import { isGrip, lightType } from "../lib/planLights";
+import { isGrip, lightLook, lightText, lightType, takesModifier } from "../lib/planLights";
 import { planOf } from "./rooms";
 import { fieldOn } from "./shotFields";
 import { setupOf, setupsInShooting, shotsOf } from "./setups";
@@ -31,17 +31,23 @@ export function readAmount(text: string): { name: string; amount: number } {
   return Number(count) > 0 ? { name: rest.trim(), amount: Number(count) } : { name, amount: 1 };
 }
 
-/** The models of the lights on a setup's floor plan, two of the same as an amount of 2. */
+/** The models of the lights on a setup's floor plan and what is on them, two of the same as an amount of 2. */
 function planGear(project: Project, setup: Setup): { kind: string; name: string; amount: number }[] {
   const found = new Map<string, { kind: string; name: string; amount: number }>();
+  const add = (kind: string, name: string, amount: number) => {
+    const key = `${kind}\n${name.toLowerCase()}`;
+    found.set(key, { kind, name: found.get(key)?.name ?? name, amount: (found.get(key)?.amount ?? 0) + amount });
+  };
   for (const mark of planOf(project, setup).marks) {
     if (mark.kind !== "shape" || mark.shape !== "light" || lightType(mark.plan) === "Sunlight") continue;
-    for (const model of mark.plan?.models ?? []) {
+    const models = mark.plan?.models ?? [];
+    for (const model of models) {
       const { name, amount } = readAmount(model);
-      const kind = isGrip(mark.plan) ? "Grip" : "Light";
-      const key = `${kind}\n${name.toLowerCase()}`;
-      found.set(key, { kind, name: found.get(key)?.name ?? name, amount: (found.get(key)?.amount ?? 0) + amount });
+      add(isGrip(mark.plan) ? "Grip" : "Light", name, amount);
     }
+    // One written as a model already, such as "Chimera", is that softbox.
+    const on = mark.plan?.modifier;
+    if (on && takesModifier(lightText(mark.plan)) && !models.some((model) => lightLook(model, true) === on)) add("Light", on === "softbox" ? "Softbox" : "Octabox", 1);
   }
   return [...found.values()];
 }

@@ -20,17 +20,15 @@ type GroupProps = {
   /** A group that can be off has its checkbox in the header. */
   enabled?: boolean;
   onEnabledChange?: (enabled: boolean) => void;
-  /** A smaller group inside another group\'s body. */
-  sub?: boolean;
   children: ReactNode;
 };
 
-export function Group({ name, title, note, sub, enabled, onEnabledChange, children }: GroupProps) {
+export function Group({ name, title, note, enabled, onEnabledChange, children }: GroupProps) {
   const folded = usePrefsStore((s) => !!s.foldedGroups[name]);
   const setFolded = usePrefsStore((s) => s.setGroupFolded);
   const bodyId = useId();
   return (
-    <section className={sub ? "pf-group pf-subgroup" : "pf-group"}>
+    <section className="pf-group">
       <header className="pf-group-head">
         {onEnabledChange && (
           <input

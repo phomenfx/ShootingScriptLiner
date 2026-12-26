@@ -8,7 +8,7 @@ import { newPlanItem } from "../lib/planItems";
 import { blankSheet } from "./rooms";
 import { createSetup } from "./setups";
 import { setupColumns } from "./setupTable";
-import type { Project } from "./types";
+import type { PlanInfo, Project } from "./types";
 
 /** Every character is half the text size wide. */
 const extra = { measure: (text: string, size: number) => text.length * size * 0.5 };
@@ -63,6 +63,23 @@ describe("gear list", () => {
     expect(gear()).toEqual([["Light", "Aputure 600", 2], ["Light", "LiteMat 4", 2], ["Grip", "4x4 floppy", 1], ["Grip", "C-stand", 3]]);
     p.settings.fieldsOff = ["grip"];
     expect(gear()).toHaveLength(2);
+  });
+
+  it("counts the softboxes and octaboxes on lights", () => {
+    const p = sample();
+    const light = (id: string, plan: PlanInfo) => ({ ...newPlanItem("light", 1, { x: 100, y: 100 }, []), id, plan });
+    p.scenes[0]!.setups![0]!.plan = {
+      ...blankSheet(),
+      marks: [
+        light("1", { light: "Lamp", modifier: "softbox" }),
+        light("2", { light: "LED panel", models: ["LiteMat 4"], modifier: "softbox" }),
+        light("3", { light: "Lamp", models: ["1.2K HMI"], modifier: "octabox" }),
+        light("4", { light: "Lamp", models: ["Chimera"], modifier: "softbox" }),
+        light("5", { light: "Flag", modifier: "softbox" }),
+      ],
+    };
+    const names = gearList(p)[0]!.items.filter((one) => one.kind === "Light").map((one) => `${one.amount} ${one.name}`);
+    expect(names).toEqual(["1 1.2K HMI", "2 Aputure 600", "1 Chimera", "1 LiteMat 4", "1 Octabox", "2 Softbox"]);
   });
 
   it("leaves out cut shots, fields that are off and scenes not picked", () => {

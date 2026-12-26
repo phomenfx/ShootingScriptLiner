@@ -1,7 +1,7 @@
 /*
  * The color bar above Properties. It shows the color of what is selected, and
  * clicking a swatch recolors that as one undo step. With nothing selected it is
- * the color new shots and marks start with.
+ * the color new shots, lines and shapes start with, the same one as in Settings.
  * A mark locked to its shot's color recolors the shot.
  */
 import { Lock, LockOpen, Pipette } from "lucide-react";
@@ -91,21 +91,15 @@ function setFollowsShot(follow: boolean): void {
   breakUndoGroup();
 }
 
-/** Tools that draw in the color picked here. */
-const COLORED: readonly string[] = ["line", "text", "shape", "pen", "polygon"];
-
 export function ColorBar() {
   const newShotColor = useProjectStore((s) => s.project.settings.general.newShotColor);
   // On a storyboard frame it is the color drawn with.
   const sheet = useSheetRef();
   const onFrame = !!frameIdOf(sheet);
-  const tool = useSessionStore((s) => s.activeTool);
   const ink = useSessionStore((s) => s.ink.color);
   const project = useDrawing();
   const selection = useSessionStore((s) => s.selection);
   const picked = onFrame && selection?.kind !== "mark" ? [] : selectedColors(project, selection);
-  // On the drawing tabs there is often nothing to color: floor plan items come in their own colors.
-  if (sheet !== null && !onFrame && picked.length === 0 && !COLORED.includes(tool)) return null;
   const current = picked[0] ?? (onFrame ? ink : newShotColor);
   const mixed = picked.length > 1;
   const linked = linkedMarks(project, selection);
@@ -118,7 +112,7 @@ export function ColorBar() {
         : "Has its own color. Click to follow the shot's color again.";
   const target = selection?.kind === "shot" ? "the selected shot" : selection?.kind === "scene" ? "the scene's shots" : selection?.kind === "mark" ? "the selection" : null;
   const hint = (color: string) =>
-    picked.length > 0 && target ? `${color}: recolors ${target}` : onFrame ? `${color}: draws on this frame` : `${color}: default for new shots and marks`;
+    picked.length > 0 && target ? `${color}: recolors ${target}` : onFrame ? `${color}: draws on this frame` : `${color}: sets the default color for new shots, lines and shapes`;
   return (
     <div className="color-bar" role="toolbar" aria-label="Color">
       <button

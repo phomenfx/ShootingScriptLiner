@@ -10,11 +10,12 @@ export function ToolHint() {
   const selected = useSessionStore((s) => (s.selection?.kind === "mark" ? s.selection.ids.length : 0));
   const pointPicked = useSessionStore((s) => s.pathPoint !== null);
   const several = useSessionStore((s) => s.placeSeveral);
-  const sheet = useSheetRef() !== null;
+  const ref = useSheetRef();
+  const sheet = ref !== null;
   const { marks } = useDrawing();
   const picked = useSessionStore((s) => (s.selection?.kind === "mark" ? s.selection.ids[0] : undefined));
   const mark = sheet && picked ? marks.find((one) => one.id === picked) : undefined;
-  const text = toolHint({ tool, planKind, drawing, selected, pointPicked, sheet, several, item: mark?.kind === "shape" && mark.plan ? mark.shape : undefined });
+  const text = toolHint({ tool, planKind, drawing, selected, pointPicked, sheet, plan: ref?.startsWith("setup:"), several, item: mark?.kind === "shape" && mark.plan ? mark.shape : undefined });
   return (
     <p className="script-hint" title={text}>
       {text}

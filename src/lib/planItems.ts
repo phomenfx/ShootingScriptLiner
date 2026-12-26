@@ -299,6 +299,12 @@ export function facing(marks: Mark[], at: Point): number {
   return !to || away(to) < 1 ? 0 : ((Math.atan2(to.y - at.y, to.x - at.x) * 180) / Math.PI + 450) % 360;
 }
 
+/** A new item as a click puts it down: facing what is there, or along the wall it is on. */
+export function putDown(item: ShapeMark, at: Point, marks: Mark[], wallReachPt: number): ShapeMark {
+  if (item.shape === "camera" || item.shape === "light" || item.shape === "actor") return { ...item, rotation: facing(marks, at) };
+  return item.shape === "door" || item.shape === "window" ? alongWall(marks, item, at, wallReachPt) : item;
+}
+
 /* ---------- arrows between items ---------- */
 
 /** What the ends of a movement arrow can be tied to. */

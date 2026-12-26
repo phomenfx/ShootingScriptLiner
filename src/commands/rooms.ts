@@ -1,8 +1,8 @@
 /** Rooms, the items setups share through them, and new setups in the same place. */
-import { type PlanTool, facingCamera, followItems, itemName, lineActors, newPlanItem } from "../lib/planItems";
+import { type PlanKind, type PlanTool, facingCamera, followItems, itemName, lineActors, newPlanItem, putDown } from "../lib/planItems";
 import { newId } from "../lib/ids";
 import { PLAN_SCALES } from "../lib/planSizes";
-import { closedWalls, cornerNear, isWall, removeCorner, splitWall, withOpenings } from "../lib/planWalls";
+import { closedWalls, cornerNear, isWall, removeCorner, roomWalls, splitWall, usualRoom, withOpenings, type RoomShape } from "../lib/planWalls";
 import type { Point } from "../lib/geometry";
 import { endsOf } from "../lib/planItems";
 import { deleteMarks, updateMark, type Edit } from "../model/edits";
@@ -37,7 +37,7 @@ import {
 } from "../model/rooms";
 import { addSetup, createSetup, findSetup, nextSetupName, shotsOf } from "../model/setups";
 import { findSheet, onSheet, updateSheet } from "../model/sheets";
-import type { Mark, PlanScale, Project, Scene, Setup, ShapeMark, Sheet } from "../model/types";
+import type { Mark, PlanInfo, PlanScale, Project, Scene, Setup, ShapeMark, Sheet } from "../model/types";
 import { applyDrawing, currentSheet, drawing, openSetupId, watchDrawing } from "../stores/drawing";
 import { applyIntoLastStep, breakUndoGroup, pointerHeld, useProjectStore } from "../stores/projectStore";
 import type { Notice } from "../stores/sessionStore";
@@ -306,6 +306,32 @@ function withScale(then: () => void): void {
 export function pickPlanTool(kind: PlanTool, { several = false, actor = null }: { several?: boolean; actor?: string | null } = {}): void {
   if (kind === "axis") return addAxis();
   withScale(() => session().setPlanKind(kind, { several, actor }));
+}
+
+/** How far from a wall a door put down by the menu still goes on it. */
+const NEAR_WALL_PT = 14;
+
+/** Puts an item of the usual size down at a point, as a click with its tool does. */
+export function addPlanItem(kind: PlanKind, at: Point, info: Pick<PlanInfo, "label" | "light"> = {}): void {
+  if (kind === "axis") return addAxis();
+  withScale(() => {
+    const { marks, settings } = drawing();
+    const item = inUsualStyle(settings, newPlanItem(kind, 1, at, marks, findSheet(project(), currentSheet())?.scale));
+    session().setActiveTool("select");
+    addAndSelect([putDown({ ...item, plan: { ...item.plan, ...info } }, at, marks, NEAR_WALL_PT)]);
+  });
+}
+
+/** Puts a room of the usual size down around a point. */
+export function addRoomAt(shape: RoomShape, at: Point): void {
+  withScale(() => {
+    const { marks, settings } = drawing();
+    const scale = findSheet(project(), currentSheet())?.scale;
+    const walls = roomWalls(shape, 1, ...usualRoom(shape, at, scale), marks, scale).map((wall) => inUsualStyle(settings, wall));
+    session().setActiveTool("select");
+    addAndSelect(walls);
+    session().selectMarks(walls.map((wall) => wall.id));
+  });
 }
 
 /** The cast to put on the plan: who is in the setup's shots first, then everyone else, without those who are there. */

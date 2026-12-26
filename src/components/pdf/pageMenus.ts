@@ -14,9 +14,11 @@ import type { NormalizedPoint } from "../../types/annotations";
 import { arrangeLists } from "../arrangeMenu";
 import { boardLinks } from "../boardMenus";
 import { openContextMenu, type ContextMenuItem } from "../ContextMenu";
-import { planActions } from "../planMenu";
+import type { Point } from "../../lib/geometry";
+import { newItemMenu, planActions } from "../planMenu";
 
-type Page = { project: Project; pageNum: number; onScript: boolean; onFrame: boolean };
+/** `at`: where the pointer is on the page, in points. */
+type Page = { project: Project; pageNum: number; at: Point; onScript: boolean; onFrame: boolean };
 
 const arrangeItems = (count: number): ContextMenuItem[] => arrangeLists(count).map(({ label, items }) => ({ label, sub: items }));
 
@@ -62,10 +64,11 @@ export function openGuideMenu(e: MouseEvent, guide: GuideLine, { pageNum, onScri
 }
 
 /** Right-click where nothing is. */
-export function openEmptyMenu(e: MouseEvent, { project, pageNum }: Page): void {
+export function openEmptyMenu(e: MouseEvent, { project, pageNum, at }: Page): void {
   const setup = commands.planSetup();
   const hidden = setup ? hiddenItems(project, setup).length : 0;
   openContextMenu(e, [
+    ...newItemMenu(at),
     ...pasteItems(pageNum),
     ...(hidden > 0 ? ["separator" as const, { label: hidden === 1 ? "Show 1 hidden item" : `Show ${hidden} hidden items`, onSelect: commands.showHiddenHere }] : []),
   ]);
@@ -103,8 +106,9 @@ function shotItems(project: Project, shotId: string | undefined): ContextMenuIte
 }
 
 /** Right-click on one mark. `spot` is where on a line, and `first` goes on top. */
-export function openMarkMenu(e: MouseEvent, mark: Mark, { project, pageNum, onScript, onFrame }: Page, { spot, first }: { spot?: { index: number; at: NormalizedPoint }; first: ContextMenuItem[] }): void {
+export function openMarkMenu(e: MouseEvent, mark: Mark, { project, pageNum, at, onScript, onFrame }: Page, { spot, first }: { spot?: { index: number; at: NormalizedPoint }; first: ContextMenuItem[] }): void {
   openContextMenu(e, [
+    ...newItemMenu(at),
     ...first,
     ...editItems(pageNum, !!mark.locked),
     ...arrangeItems(1),

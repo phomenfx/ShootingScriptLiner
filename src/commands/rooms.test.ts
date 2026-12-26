@@ -45,6 +45,33 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("adding from the right-click menu", () => {
+  beforeEach(() => open(0));
+
+  it("puts an item where the pointer was, facing the nearest actor, as one undo step", () => {
+    const before = drawing().marks.length;
+    commands.addPlanItem("light", { x: 200, y: 100 }, { light: "LED panel" });
+    const light = item("light");
+    expect(light).toMatchObject({ rotation: 180, plan: { light: "LED panel" } });
+    expect([light.x + light.widthPt / 2, light.y + light.heightPt / 2]).toEqual([200, 100]);
+    expect(session().selection).toMatchObject({ kind: "mark", ids: [light.id] });
+    useProjectStore.temporal.getState().undo();
+    expect(drawing().marks).toHaveLength(before);
+  });
+
+  it("puts a door on the wall it is on, and a room around the pointer", () => {
+    commands.addRoomAt("square", { x: 300, y: 400 });
+    expect(kinds().filter((kind) => kind === "wall")).toHaveLength(4);
+    expect(session().selection!.ids).toHaveLength(4);
+    const wall = item("wall");
+    commands.addPlanItem("door", { x: 300, y: wall.y + 10 });
+    expect(item("door").y + item("door").heightPt / 2).toBeCloseTo(wall.y + wall.heightPt / 2);
+    commands.addPlanItem("actor", { x: 300, y: 400 }, { label: "Anna" });
+    expect(item("actor")).toBeDefined();
+    expect(drawing().marks.at(-1)).toMatchObject({ plan: { label: "Anna" } });
+  });
+});
+
 describe("changing something shared", () => {
   it("shares the set and copies the actors, but not the camera", () => {
     expect(kinds().sort()).toEqual(["actor", "actor", "furniture"]);

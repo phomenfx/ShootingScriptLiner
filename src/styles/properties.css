@@ -123,30 +123,8 @@
   min-width: 0;
 }
 
-.pf-fill .pf-group-body > .pf-wide,
-.pf-fill .pf-group-body > .pf-subgroup {
+.pf-fill .pf-group-body > .pf-wide {
   flex-basis: 100%;
-}
-
-/* A group inside another group's body: full width, with a lighter header. */
-.pf-subgroup {
-  grid-column: 1 / -1;
-}
-
-.pf-subgroup .pf-group-head {
-  height: 1.625rem;
-  padding: 0;
-  border-top: 0;
-  background: none;
-}
-
-.pf-subgroup .pf-group-title {
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.pf-subgroup .pf-group-body {
-  padding: 0.5rem 0 0.25rem;
 }
 
 .pf-three {
@@ -362,13 +340,6 @@ textarea.pf-grows {
   grid-area: 1 / 2;
 }
 
-.pf-followed {
-  margin: 0 0 0.25rem;
-  color: var(--color-text-dim);
-  font-size: var(--font-size-sm);
-  font-style: italic;
-}
-
 .pf-chip .pf-chip-open {
   color: inherit;
   font: inherit;
@@ -472,6 +443,12 @@ textarea.pf-grows {
 .pf-lockable > .pf-input,
 .pf-lockable > .pf-chips {
   padding-right: 1.625rem;
+}
+
+/* A value that comes from somewhere else (a scene, setup or shot) is gray. */
+.is-locked .pf-input,
+.is-locked .pf-chip {
+  color: var(--color-text-dim);
 }
 
 .pf-lockable > select.pf-input {

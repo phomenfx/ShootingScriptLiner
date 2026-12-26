@@ -1,7 +1,7 @@
 /* The floor plan tools: putting items down, rooms, walls corner after corner, and the Movement tool. */
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { isTyping } from "../../../hooks/useGlobalShortcuts";
-import { alongWall, canMoveOn, canTie, endsOf, facing, followItems, isTwoEnded, newPlanItem, ontoWall, positionsOf, stopAt, withEnds, withPosition, withTies, type PlanKind } from "../../../lib/planItems";
+import { canMoveOn, canTie, endsOf, followItems, isTwoEnded, newPlanItem, ontoWall, positionsOf, putDown, stopAt, withEnds, withPosition, withTies, type PlanKind } from "../../../lib/planItems";
 import { lineUpCorner, lineUpLength, roomWalls, usualRoom } from "../../../lib/planWalls";
 import { hitsShape, MIN_SHAPE_PT, rotationToward, shapeCenter } from "../../../lib/shapeGeometry";
 import * as edits from "../../../model/edits";
@@ -124,17 +124,13 @@ export function usePlanDrawing(page: ShapePage, hits: ShapeHits) {
   /** The item a press at `a` and a drag to `b` make. A press alone puts down one of the usual size. */
   const itemAt = (a: Pt, b: Pt, shift: boolean): ShapeMark => {
     const kind = tool === "room" ? "wall" : tool;
-    const dragged = !isClick(a, b);
-    if (kind === "furniture" && dragged) return { ...newItem(kind, a), ...boxFrom(a, b, shift) };
-    if (kind === "camera" || kind === "light" || kind === "actor") {
-      // Pressed where it stands and dragged to where it looks.
-      const made = newItem(kind, a);
-      const item = kind === "actor" && nextActor ? { ...made, plan: { ...made.plan, label: nextActor } } : made;
-      return { ...item, rotation: dragged ? rotationToward(item, b, shift ? 15 : (snapDegrees ?? undefined)) : facing(shapes, a) };
-    }
+    const made = newItem(kind, a);
+    const item = kind === "actor" && nextActor ? { ...made, plan: { ...made.plan, label: nextActor } } : made;
+    if (isClick(a, b)) return putDown(item, a, shapes, wallReach);
+    if (kind === "furniture") return { ...item, ...boxFrom(a, b, shift) };
+    // Pressed where it stands and dragged to where it looks.
+    if (kind === "camera" || kind === "light" || kind === "actor") return { ...item, rotation: rotationToward(item, b, shift ? 15 : (snapDegrees ?? undefined)) };
     if (!isTwoEnded(kind)) return newItem(kind, b);
-    const item = newItem(kind, a);
-    if (!dragged) return kind === "door" || kind === "window" ? alongWall(shapes, item, a, wallReach) : item;
     const from = ontoWall(shapes, kind, a, wallReach) ?? a;
     return withEnds(item, from, ontoWall(shapes, kind, b, wallReach) ?? snapFrom(from, b, shift));
   };

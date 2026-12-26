@@ -428,7 +428,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     const pu = getPointUnclamped(e);
     const p = onPage(pu);
     const top = topHit(e);
-    const menuPage = { project: v2Project, pageNum, onScript, onFrame };
+    const menuPage = { project: v2Project, pageNum, at: { x: p.x * sheetPt.widthPt, y: p.y * sheetPt.heightPt }, onScript, onFrame };
     const mark = top ? markById.get(top.id) : undefined;
     if (!mark) {
       const guide = guideAt(eventPx(e));
