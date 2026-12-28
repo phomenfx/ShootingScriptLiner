@@ -366,7 +366,7 @@ function setupPages(project: Project, options: SheetPdfOptions, extra: PrintExtr
 
 /* ---------- tables ---------- */
 
-const TABLE_LOOK: TableLook = { paper: "letter", landscape: true, fit: true, scalePct: 100, fontSizePt: 9, newPagePerGroup: false, checkbox: false, wrap: true, titles: true };
+export const TABLE_LOOK: TableLook = { paper: "letter", landscape: true, fit: true, scalePct: 100, fontSizePt: 9, newPagePerGroup: false, checkbox: false, wrap: true, titles: true };
 
 const minutesText = (minutes: number) => (minutes ? `Est. ${formatMinutes(minutes)}` : "");
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

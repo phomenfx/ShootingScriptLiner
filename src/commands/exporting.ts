@@ -7,10 +7,11 @@ import { projectFileStem } from "../io/writeProject";
 import { loadPdfFromCache } from "../lib/pdfCache";
 import type { PageWriter } from "../lib/pdfPages";
 import type { PrintPage, TableLayout } from "../model/printLayout";
-import { DEFAULT_SHEET_PDF, drawnPages, gearLayout, SHEET_KINDS, setupTableLayout, type SheetKind, type SheetPdfOptions } from "../model/sheetPdf";
+import { DEFAULT_SHEET_PDF, drawnPages, gearLayout, SHEET_KINDS, setupTableLayout, TABLE_LOOK, type SheetKind, type SheetPdfOptions } from "../model/sheetPdf";
+import { dayReport, takesSheet } from "../model/takeExports";
 import { layoutShotList, type ShotListPdfOptions } from "../model/shotListPdf";
 import { setupColumnFixed, setupColumns, setupColumnUsual, type SetupColumn } from "../model/setupTable";
-import { setupsInShooting } from "../model/schedule";
+import { dayName, setupsInShooting } from "../model/schedule";
 import { setupsInScript } from "../model/setups";
 import { sceneNumber } from "../model/numbering";
 import { orderColumns, projectColumns, type TableColumn } from "../model/shotTable";
@@ -157,6 +158,29 @@ export async function exportShotListPdf(): Promise<void> {
 export async function exportShotListCsv(): Promise<void> {
   const csv = rowsToCsv(buildShotListRows(project()), project());
   downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${projectFileStem(project())}-shot-list.csv`);
+}
+
+/* ---------- takes ---------- */
+
+/** A row for every take, for the edit. */
+export function exportTakesCsv(): void {
+  downloadBlob(new Blob([toCsv(takesSheet(project()))], { type: "text/csv;charset=utf-8" }), `${projectFileStem(project())}-takes.csv`);
+}
+
+/** What was filmed on a day and what wasn't, with its takes. */
+export async function exportDayReport(dayId: string | undefined): Promise<void> {
+  try {
+    const { doc, writer } = await newPdf(shotListPdfOptions().font);
+    const p = project();
+    const day = p.days?.find((one) => one.id === dayId);
+    const name = day ? dayName(p, day) : "Not on a day";
+    doc.setTitle(`${p.name || "Untitled"}: Report, ${name}`);
+    const look = { ...TABLE_LOOK, paper: sheetPdfOptions().paper };
+    await writer.add(p, pagesOf(dayReport(p, dayId, look, { ...shotListPdfExtra(), measure: writer.measure })));
+    downloadPdf(await doc.save(), `${name.toLowerCase().replaceAll(" ", "-")}-report`);
+  } catch (error) {
+    notify(errorText(error, "Could not export the day report PDF."));
+  }
 }
 
 /* ---------- storyboard, setups and gear ---------- */

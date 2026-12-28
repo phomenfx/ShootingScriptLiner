@@ -5,6 +5,7 @@ import { useStore } from "zustand";
 import * as commands from "../../commands";
 import { sheetView } from "../../model/sheets";
 import { useSheetRef } from "../../stores/drawing";
+import { dayTitle } from "../../model/schedule";
 import { hasSheets } from "../../model/sheetPdf";
 import { fieldOn } from "../../model/shotFields";
 import { STAGE_TABS } from "../pdf/Stage";
@@ -50,12 +51,27 @@ export function TopBar() {
   const hasPictures = useProjectStore((s) => s.project.assets.length > 0);
   const hasBoards = useProjectStore((s) => hasSheets(s.project, "storyboard"));
   const hasSetups = useProjectStore((s) => hasSheets(s.project, "setups"));
+  const takes = useProjectStore((s) => s.project.takes);
+  const days = useProjectStore((s) => s.project.days);
+  const reportDays = (days ?? []).filter((day) => day.items.length > 0 || takes?.some((take) => take.dayId === day.id));
+  const dayless = !!takes?.some((take) => !take.dayId);
   const sheetExports: MenuEntry[] = [
     { label: "Storyboard PDF…", disabled: !hasBoards, onSelect: () => commands.requestExportSheets("storyboard") },
     { label: "Setup sheets PDF…", disabled: !hasSetups, onSelect: () => commands.requestExportSheets("setups") },
     { label: "Setup table PDF…", disabled: !hasSetups, onSelect: () => commands.requestExportSheets("setupTable") },
     { label: "Setup table CSV", disabled: !hasSetups, onSelect: commands.exportSetupsCsv },
     { label: "Gear list PDF…", onSelect: () => commands.requestExportSheets("gear") },
+    SEPARATOR,
+    { label: "Takes CSV", disabled: !takes?.length, onSelect: commands.exportTakesCsv },
+    {
+      kind: "sub",
+      label: "Day report PDF",
+      disabled: reportDays.length === 0 && !dayless,
+      entries: [
+        ...reportDays.map((day): MenuEntry => ({ label: dayTitle(useProjectStore.getState().project, day), onSelect: () => void commands.exportDayReport(day.id) })),
+        ...(dayless ? [{ label: "Not on a day", onSelect: () => void commands.exportDayReport(undefined) }] : []),
+      ],
+    },
   ];
   const exportEntries: MenuEntry[] = [
     { label: "Lined PDF…", shortcut: keysFor("exportPdf"), onSelect: commands.requestExportLinedPdf },
