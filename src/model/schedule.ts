@@ -113,6 +113,8 @@ export type DayRow = {
   minutes?: number;
   /** Minutes after midnight. */
   start: number;
+  /** For one shot shown under its setup: the setup's row. */
+  parent?: DayRow;
 };
 
 export type DayPlan = {
@@ -209,6 +211,18 @@ export function dayPlans(project: Project): DayPlan[] {
 export function rowOf(project: Project, id: string | null): DayRow | undefined {
   const place = id ? placeOf(project, id) : undefined;
   return place && dayPlans(project)[place.dayIndex]!.rows.find((row) => row.items.some((item) => itemId(item) === id));
+}
+
+/** The shots of a setup's row, each as a row to show under it. */
+export function shotRows({ setup, ...parent }: DayRow): DayRow[] {
+  if (!setup) return [];
+  const times = shotTimes(parent.scene!, setup);
+  let next = parent.start;
+  return parent.shots.map((shot, i) => {
+    const [start, minutes] = [next, times.get(shot.id)];
+    next += minutes ?? 0;
+    return { id: `in-setup:${shot.id}`, items: [parent.items[i]!], scene: parent.scene, sceneIndex: parent.sceneIndex, shots: [shot], part: false, minutes, start, parent: { setup, ...parent } };
+  });
 }
 
 /* ---------- days ---------- */
@@ -317,6 +331,16 @@ export const takePlaceOf =
     return putOnDay(ids, day.id, (after ?? isBefore(project, ids[0]!, row.id)) ? next && itemId(next) : row.id)(project);
   };
 
+/** Puts items where one shot is, which can be between the shots of a setup. */
+export const takePlaceOfShot =
+  (ids: string[], shotId: string): Edit =>
+  (project) => {
+    const place = placeOf(project, shotId);
+    if (!place || ids.includes(shotId)) return project;
+    const next = place.day.items[place.index + 1];
+    return putOnDay(ids, place.day.id, isBefore(project, ids[0]!, shotId) ? next && itemId(next) : shotId)(project);
+  };
+
 /** Takes items off their days. Shots, setups and scenes stay in the project; a time block is gone. */
 export const takeOffDays =
   (ids: string[]): Edit =>
@@ -358,6 +382,15 @@ export const moveRow =
     const at = rows.findIndex((row) => row.items.some((item) => itemId(item) === id));
     if (!place || !rows[at + by]) return project;
     return putOnDay(rows[at]!.items.map(itemId), place.day.id, rows[by < 0 ? at - 1 : at + 2]?.id)(project);
+  };
+
+/** Moves a shot one step up or down among those taken with it. */
+export const moveInRow =
+  (shotId: string, by: -1 | 1): Edit =>
+  (project) => {
+    const items = rowOf(project, shotId)?.items.map(itemId) ?? [];
+    const other = items[items.indexOf(shotId) + by];
+    return other ? takePlaceOfShot([shotId], other)(project) : project;
   };
 
 /* ---------- time blocks ---------- */

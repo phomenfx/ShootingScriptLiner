@@ -12,18 +12,22 @@ import {
   isBefore,
   itemId,
   moveDay,
+  moveInRow,
   moveRow,
   nextDay,
   placeOf,
   putOnDay,
+  rowOf,
   sceneItems,
   sendToDay,
   setDayValue,
   setupItems,
   shareOut,
+  shotRows,
   shotTimes,
   takeOffDays,
   takePlaceOf,
+  takePlaceOfShot,
   updateBlock,
   whichDays,
 } from "./schedule";
@@ -115,6 +119,22 @@ describe("items", () => {
     const project = sample();
     expect(run(project, takePlaceOf(["a", "b"], "a"))).toBe(project);
     expect([isBefore(project, "a", "c"), isBefore(project, "c", "a"), isBefore(project, "a", "y"), isBefore(project, "d", "a")]).toEqual([true, false, false, false]);
+  });
+
+  it("take the place of one shot, also inside a setup", () => {
+    expect(shown(run(sample(), takePlaceOfShot(["b"], "a")))[0]).toEqual(["2026-03-02", "b a c"]);
+    expect(shown(run(sample(), takePlaceOfShot(["a"], "b")))[0]).toEqual(["2026-03-02", "b a c"]);
+    expect(shown(run(sample(), takePlaceOfShot(["d"], "b")))[0]).toEqual(["2026-03-02", "a d b c"]);
+    const project = sample();
+    expect(run(project, takePlaceOfShot(["b"], "b"))).toBe(project);
+  });
+
+  it("move within their setup and no further", () => {
+    expect(shown(run(sample(), moveInRow("a", 1)))[0]).toEqual(["2026-03-02", "b a c"]);
+    expect(shown(run(sample(), moveInRow("b", -1)))[0]).toEqual(["2026-03-02", "b a c"]);
+    const project = sample();
+    expect(run(project, moveInRow("b", 1))).toBe(project);
+    expect(run(project, moveInRow("a", -1))).toBe(project);
   });
 
   it("stand for a scene with its setups whole", () => {
@@ -213,6 +233,12 @@ describe("the schedule after an edit", () => {
 });
 
 describe("rows of a day", () => {
+  it("have a row for each shot of a setup, one after another", () => {
+    const project = sample();
+    expect(shotRows(rowOf(project, "a")!).map(({ items, start, minutes }) => [items.map(itemId).join(), start, minutes])).toEqual([["a", 450, 30], ["b", 480, 10]]);
+    expect(shotRows(rowOf(project, "c")!)).toEqual([]);
+  });
+
   it("name their scene once while it stays the same, over time blocks", () => {
     const project = run(sample(), addBlock("one", createBlock("Lunch"), "c"), putOnDay(["d"], "one"));
     expect(dayPlans(project)[0]!.rows.map((row) => row.run?.map((one) => one.id).join(" "))).toEqual(["a b c", undefined, undefined, "d"]);

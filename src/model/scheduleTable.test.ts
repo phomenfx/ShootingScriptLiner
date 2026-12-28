@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createProject, createScene } from "./defaults";
 import type { Edit } from "./edits";
-import { addBlock, putOnDay, rowOf } from "./schedule";
+import { addBlock, putOnDay, rowOf, shotRows } from "./schedule";
 import { dayColumns, listUnits, rowName, setRowMinutes } from "./scheduleTable";
 import type { Project, Shot } from "./types";
 
@@ -86,12 +86,38 @@ describe("a row's time", () => {
   });
 });
 
+describe("a shot shown under its setup", () => {
+  const minutesOf = (project: Project, at: number) => dayColumns(project).find((column) => column.id === "minutes")!.read(project, project.scenes[0]!, shotRows(rowOf(project, "a")!)[at]!);
+
+  it("has its own number, words and share of the time", () => {
+    const project = sample();
+    const row = shotRows(rowOf(project, "a")!)[1]!;
+    expect(rowName(project, row)).toBe("Shot 1B");
+    expect(minutesOf(project, 1)).toMatchObject({ text: "10m", inherited: false });
+    const longer = setRowMinutes(rowOf(project, "a")!, 80)(project);
+    expect(minutesOf(longer, 1)).toMatchObject({ text: "20m", inherited: true });
+  });
+
+  it("changes the setup's time by as much as its own", () => {
+    const project = sample();
+    const longer = setRowMinutes(shotRows(rowOf(project, "a")!)[1]!, 25)(project);
+    expect(times(longer)).toEqual({ setup: 55, shots: [30, 25, 10] });
+    expect(minutesOf(longer, 1)).toMatchObject({ text: "25m", inherited: false });
+  });
+});
+
 describe("the list beside the schedule", () => {
   const listed = (...args: Parameters<typeof listUnits>) => listUnits(...args).map(({ number, units, items }) => [number, units.map((unit) => `${unit.kind} ${unit.name}`).join(", "), items.join(" ")]);
 
   it("has each scene's setups, then its loose shots", () => {
     expect(listed(sample())).toEqual([["1", "setup 1-1, shot 1C", "a b c"], ["2", "shot 2A", "d"]]);
     expect(listed(sample(), "anna")).toEqual([["1", "shot 1C", "a b c"]]);
+  });
+
+  it("has a setup's shots in it, or only those that match a search", () => {
+    const inside = (search: string) => listUnits(sample(), search).flatMap(({ units }) => units.map((unit) => `${unit.name}: ${unit.shots.map((one) => one.name).join(" ")}`));
+    expect(inside("")).toEqual(["1-1: 1A 1B", "1C: ", "2A: "]);
+    expect(inside("master")).toEqual(["1-1: 1A 1B"]);
   });
 
   it("can show only what is on no day", () => {

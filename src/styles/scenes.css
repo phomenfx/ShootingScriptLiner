@@ -499,3 +499,20 @@ div.scene-list-empty p {
   font-size: 0.75rem;
   white-space: nowrap;
 }
+
+/* A setup on the schedule's list, with its shots in it like a folder. */
+.setup-folder {
+  box-shadow: inset 3px 0 0 var(--unit);
+}
+
+.setup-folder .is-setup:not(.selected) {
+  background: color-mix(in srgb, var(--unit) 12%, transparent);
+}
+
+.setup-folder .is-setup.selected {
+  box-shadow: inset 0 1px 0 var(--color-accent), inset 0 -1px 0 var(--color-accent);
+}
+
+.setup-folder .shot-row:not(.is-setup) {
+  padding-left: 2.875rem;
+}

@@ -379,6 +379,32 @@
   margin-left: 0.75rem;
 }
 
+/* A setup holds its shots like a folder: a tinted row, with its color down the side of what is in it. */
+.schedule-table .is-setup:not(.selected) td {
+  background-color: color-mix(in srgb, var(--unit) 12%, var(--color-card));
+}
+
+/* A blue setup looks much like a selected one, so that has lines around it too. */
+.schedule-table .is-setup.selected:not(.drop-above, .drop-below) td {
+  box-shadow: inset 0 1px 0 var(--color-accent), inset 0 -1px 0 var(--color-accent);
+}
+
+.schedule-table :is(.is-setup, .in-setup) td:first-child {
+  background-image: linear-gradient(var(--unit), var(--unit));
+  background-repeat: no-repeat;
+  background-size: 3px 100%;
+}
+
+.schedule-table .is-setup .table-fold {
+  display: inline-grid;
+  margin: 0 0.25rem 0 -0.1875rem;
+  vertical-align: middle;
+}
+
+.schedule-table .in-setup .table-dot {
+  margin-left: 1.125rem;
+}
+
 .day-shot {
   margin-right: 0.5rem;
 }

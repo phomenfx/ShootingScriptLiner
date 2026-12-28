@@ -133,6 +133,9 @@ type SessionState = {
   /** Days folded on the schedule. */
   foldedDays: string[];
   setFoldedDays: (dayIds: string[]) => void;
+  /** Setups open on the schedule, showing their shots. */
+  openSetups: string[];
+  setOpenSetups: (setupIds: string[]) => void;
   /** The schedule's row that was clicked: a setup can have several. Cleared with the selection. */
   dayRow: string | null;
   /** Selects what a row of the schedule is of. */
@@ -325,6 +328,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setFoldedFrames: (foldedFrames) => set({ foldedFrames }),
   foldedDays: [],
   setFoldedDays: (foldedDays) => set({ foldedDays }),
+  openSetups: [],
+  setOpenSetups: (openSetups) => set({ openSetups }),
   dayRow: null,
   selectDayRow: (dayRow, kind, id) => {
     get().select(kind, id);
@@ -486,6 +491,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       showSizes: false,
       foldedFrames: [],
       foldedDays: [],
+      openSetups: [],
       scaleQuestion: null,
       coverageFor: null,
       sketches: [],

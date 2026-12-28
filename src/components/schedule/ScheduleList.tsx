@@ -1,7 +1,7 @@
-/* The Scenes panel on the Schedule tab: each scene with its setups and loose shots, and the day each is on. */
+/* The Scenes panel on the Schedule tab: each scene with its setups, their shots in them, and its loose shots, and the day each is on. */
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { GripVertical } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { whichDays } from "../../model/schedule";
 import { listUnits, type SceneUnits, type Unit } from "../../model/scheduleTable";
 import type { Project } from "../../model/types";
@@ -11,6 +11,7 @@ import { Segmented } from "../properties/parts";
 import { ListTools } from "../scenes/ListTools";
 import { SceneHead } from "../scenes/SceneHead";
 import type { Dragged, DropPlace } from "./ScheduleDrag";
+import { SetupFold } from "./SetupFold";
 
 export function ScheduleList() {
   const project = useProjectStore((s) => s.project);
@@ -49,7 +50,7 @@ export function ScheduleList() {
             project={project}
             listed={one}
             // While searching, every match is shown.
-            folded={!searching && !!collapsed[one.scene.id]}
+            folded={(id) => !searching && !!collapsed[id]}
             selectedId={selection?.kind === "setup" || selection?.kind === "shot" ? selection.ids[0] : undefined}
           />
         ))}
@@ -58,7 +59,10 @@ export function ScheduleList() {
   );
 }
 
-function SceneGroup({ project, listed: { scene, number, units, items }, folded, selectedId }: { project: Project; listed: SceneUnits; folded: boolean; selectedId?: string }) {
+type FoldedRows = (id: string) => boolean;
+
+function SceneGroup({ project, listed: { scene, number, units, items }, folded: isFolded, selectedId }: { project: Project; listed: SceneUnits; folded: FoldedRows; selectedId?: string }) {
+  const folded = isFolded(scene.id);
   return (
     <div className="scene-block">
       <SceneHead scene={scene} number={number} folded={folded} count={0} handle={<Handle id={scene.id} items={items} label={`Scene ${number}`} />}>
@@ -67,7 +71,7 @@ function SceneGroup({ project, listed: { scene, number, units, items }, folded, 
       {!folded && units.length > 0 && (
         <div className="scene-shots">
           {units.map((unit) => (
-            <UnitRow key={unit.id} project={project} unit={unit} selected={unit.id === selectedId || (unit.kind === "setup" && !!selectedId && unit.items.includes(selectedId))} />
+            <UnitRows key={unit.id} project={project} unit={unit} folded={isFolded(unit.id)} selectedId={selectedId} />
           ))}
         </div>
       )}
@@ -75,13 +79,30 @@ function SceneGroup({ project, listed: { scene, number, units, items }, folded, 
   );
 }
 
-function UnitRow({ project, unit, selected }: { project: Project; unit: Unit; selected: boolean }) {
+/** A setup and, while it is open, its shots under it. Or a shot without a setup. */
+function UnitRows({ project, unit, folded, selectedId }: { project: Project; unit: Unit; folded: boolean; selectedId?: string }) {
+  const { id, shots, color } = unit;
+  if (unit.kind === "shot") return <UnitRow project={project} unit={unit} selected={id === selectedId} />;
+  const holdsPicked = shots.some((shot) => shot.id === selectedId);
+  return (
+    <div className="setup-folder" style={{ "--unit": color ?? "var(--color-text-dim)" } as CSSProperties}>
+      <UnitRow project={project} unit={unit} selected={id === selectedId || (folded && holdsPicked)}>
+        {shots.length > 0 && <SetupFold className="row-btn" name={unit.name} folded={folded} onFold={(fold) => useSessionStore.getState().setSceneCollapsed(id, fold)} />}
+      </UnitRow>
+      {!folded && shots.map((shot) => <UnitRow key={shot.id} project={project} unit={shot} selected={shot.id === selectedId} />)}
+    </div>
+  );
+}
+
+function UnitRow({ project, unit, selected, children }: { project: Project; unit: Unit; selected: boolean; children?: ReactNode }) {
+  const isSetup = unit.kind === "setup";
   const pick = () => useSessionStore.getState().select(unit.kind, unit.id);
   return (
-    <div role="row" tabIndex={0} aria-selected={selected} className={selected ? "shot-row setup-row selected" : "shot-row setup-row"} onClick={pick} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && pick()}>
-      <Handle id={unit.id} items={unit.items} label={`${unit.kind === "setup" ? "Setup" : "Shot"} ${unit.name}`} />
-      <span className="shot-dot" style={{ background: unit.color ?? "var(--color-text-dim)" }} />
-      <span className="setup-name">{unit.name}</span>
+    <div role="row" tabIndex={0} aria-selected={selected} className={["shot-row setup-row", isSetup && "is-setup", selected && "selected"].filter(Boolean).join(" ")} onClick={pick} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && pick()}>
+      {children}
+      <Handle id={unit.id} items={unit.items} label={`${isSetup ? "Setup" : "Shot"} ${unit.name}`} />
+      {!isSetup && <span className="shot-dot" style={{ background: unit.color }} />}
+      <span className={isSetup ? "setup-name" : "shot-id"}>{unit.name}</span>
       <span className="setup-about">{unit.about}</span>
       <Days project={project} items={unit.items} />
     </div>
