@@ -1,11 +1,10 @@
 import { customFields, customText, isChecked, setCustomText, writeCustom } from "../../model/customFields";
-import { EXTRA_FIELDS, FIELD_GROUPS, fieldOn } from "../../model/shotFields";
-import { remembersTyped, SUGGESTION_FIELDS, suggestionsFor, type SuggestionField } from "../../model/suggestions";
-import { rememberTyped, TagInput, TagPicker } from "./ListFields";
+import { fieldOn } from "../../model/shotFields";
+import { TagInput } from "./ListFields";
 import { revisionColor, revisionLabel } from "../../model/revisions";
 import { sceneNumber, shotSuffixes } from "../../model/numbering";
 import { Plus, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import * as commands from "../../commands";
 import { cameraRowPrints, captionFieldText, printsField, printsSceneNumber, shotCaption, withCameraRowPrint, withMarkPrint, withPrintField, withSceneNumberPrint } from "../../model/captions";
 import { followedValues } from "../../model/captions";
@@ -18,16 +17,15 @@ import { DayPicker, RemoveButton } from "./DayForms";
 import { FrameChips } from "./FrameForm";
 import { describeLength, formatEighths, formatPageRange, sceneLength, shotLength } from "../../model/pageLength";
 import { shotIdLabel } from "../../model/shotList";
-import { choiceEntries, choiceLabel, keyForText, keyForTypedText } from "../../model/registry";
+import { choiceEntries, choiceLabel } from "../../model/registry";
 import type { CameraRow, CustomField, LineMark, MarkOwn, Project, Scene, Setup, SetupDefaults, Shot, ShotOwn, TextMark } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { onSchedule, useSessionStore, type SetupTab } from "../../stores/sessionStore";
 import { ColorField, CommitInput, Field, Footer, FooterButton, Group, Lockable, LockButton, NumberInput, Select, TextInput } from "./parts";
 import { RoomFields } from "./RoomFields";
-
-const INDICATORS = ["INT.", "EXT.", "INT./EXT."];
-const TIMES = ["DAY", "NIGHT", "DAWN", "DUSK", "MORNING", "EVENING", "LATER", "CONTINUOUS"];
+import { formField, groupIds, INDICATORS, TIMES, type FieldValue, type MarkField } from "./shotFormFields";
+import { cameraLabel, CameraRows, FieldInput } from "./shotInputs";
 
 const apply = (edit: edits.Edit) => useProjectStore.getState().apply(edit);
 function step(edit: edits.Edit) {
@@ -37,173 +35,6 @@ function step(edit: edits.Edit) {
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
-
-/* ---------- camera rows ---------- */
-
-/** Print checkboxes for each camera row: one for its name, one for its lenses. */
-type RowPrint = {
-  prints: (part: "camera" | "lens", index: number) => boolean;
-  set: (part: "camera" | "lens", index: number, on: boolean) => void;
-  removed: (index: number) => void;
-};
-
-function CameraRows({
-  cameras,
-  print,
-  name: showName,
-  lens: showLens,
-  onChange,
-}: {
-  cameras: CameraRow[];
-  /** Whether camera names and lenses are in use (Settings > Columns). */
-  name: boolean;
-  lens: boolean;
-  print?: RowPrint;
-  onChange: (cameras: CameraRow[]) => void;
-}) {
-  const setRow = (index: number, patch: Partial<CameraRow>) =>
-    onChange(cameras.map((camera, i) => (i === index ? { ...camera, ...patch } : camera)));
-  const tick = (part: "camera" | "lens", index: number, name: string) =>
-    print && (
-      <input
-        type="checkbox"
-        className="pf-camera-tick"
-        checked={print.prints(part, index)}
-        aria-label={`Print ${part === "camera" ? "camera" : "lenses of"} ${name} in the caption`}
-        title={`Print ${part === "camera" ? "this camera" : "these lenses"} in the caption`}
-        onChange={(e) => print.set(part, index, e.target.checked)}
-      />
-    );
-  return (
-    <div className="pf-cameras">
-      {cameras.map((camera, index) => (
-        <div className="pf-camera" key={index}>
-          {showName && (
-            <>
-              {tick("camera", index, camera.name || `camera ${index + 1}`)}
-              <input
-                className="pf-input pf-camera-name"
-                aria-label={`Camera ${index + 1} name`}
-                placeholder="Cam"
-                value={camera.name}
-                onChange={(e) => setRow(index, { name: e.target.value })}
-              />
-            </>
-          )}
-          {showLens && (
-            <>
-              {tick("lens", index, camera.name || `camera ${index + 1}`)}
-              <TagPicker
-                field="lenses"
-                values={camera.lenses}
-                label={`Lenses of camera ${camera.name || index + 1}`}
-                placeholder="Lens…"
-                onChange={(lenses) => setRow(index, { lenses })}
-              />
-            </>
-          )}
-          <button type="button" className="pf-icon-btn" title="Remove camera" aria-label={`Remove camera ${camera.name || index + 1}`} onClick={() => {
-              print?.removed(index);
-              onChange(cameras.filter((_, i) => i !== index));
-            }}>
-            <X size={13} strokeWidth={1.75} />
-          </button>
-        </div>
-      ))}
-      <button type="button" className="pf-btn pf-btn-small" onClick={() => onChange([...cameras, { name: "", lenses: [] }])}>
-        <Plus size={12} strokeWidth={2} /> Camera
-      </button>
-    </div>
-  );
-}
-
-const cameraLabel = (project: Project) => (!fieldOn(project, "camera") ? "Lens" : !fieldOn(project, "lens") ? "Camera" : "Camera and lens");
-
-/* ---------- fields ---------- */
-
-/** The fields both forms draw the same way: what they hold and how they look. */
-const FORM_FIELDS = [
-  { id: "type", label: "Shot type", inherits: false, list: false, placeholder: "WS, MS, CU…" },
-  { id: "angle", label: "Angle", inherits: false, list: false },
-  { id: "subject", label: "Subject", inherits: false, list: false, wide: true },
-  { id: "cast", label: "Cast", inherits: false, list: true, wide: true },
-  { id: "additionalInfo", label: "Additional info", inherits: false, list: false, wide: true },
-  { id: "notes", label: "Notes", inherits: false, list: false, wide: true, multiline: true },
-  { id: "indicator", label: "INT/EXT", inherits: true, list: false },
-  { id: "location", label: "Location", inherits: true, list: false },
-  { id: "time", label: "Time of day", inherits: true, list: false },
-  { id: "movement", label: "Movement", inherits: true, list: true, wide: true },
-  { id: "system", label: "System", inherits: true, list: true, wide: true },
-  { id: "fps", label: "FPS", inherits: true, list: false },
-  { id: "audio", label: "Audio", inherits: true, list: true, wide: true },
-  { id: "sync", label: "Sync", inherits: true, list: false },
-  { id: "date", label: "Day", inherits: false, list: false, type: "date" },
-  ...EXTRA_FIELDS,
-] as const;
-
-type AnyField = (typeof FORM_FIELDS)[number];
-/** Fields only the shot has. On a mark's Shot tab each can be that mark's own. */
-type MarkField = Extract<AnyField, { inherits: false }>["id"] | "tags" | "setup";
-type FormField = { id: AnyField["id"]; label: string; inherits: boolean; list: boolean; wide?: boolean; placeholder?: string; multiline?: boolean; type?: "date" };
-type FieldValue = string | string[];
-
-const formField = (id: string): FormField | undefined => FORM_FIELDS.find((f) => f.id === id);
-const groupIds = (label: string) => FIELD_GROUPS.find((g) => g.label === label)!.ids;
-const hasSuggestions = (id: string): id is SuggestionField => SUGGESTION_FIELDS.some((f) => f.id === id);
-
-/** The input for one field: tags, a text field with a list, or plain text. */
-function FieldInput({
-  project,
-  field: f,
-  value,
-  onChange,
-  onBlur,
-}: {
-  project: Project;
-  field: FormField;
-  value: FieldValue | undefined;
-  onChange: (value: FieldValue) => void;
-  onBlur?: (text: string) => void;
-}) {
-  if (f.list) return <TagPicker field={f.id as SuggestionField} values={(value as string[] | undefined) ?? []} label={`Add ${f.label}`} onChange={onChange} />;
-  return <TextFieldInput project={project} field={f} value={value as string | undefined} onChange={onChange} onBlur={onBlur} />;
-}
-
-function TextFieldInput({ project, field: f, value, onChange: write, onBlur: left }: { project: Project; field: FormField; value: string | undefined; onChange: (value: string) => void; onBlur?: (text: string) => void }) {
-  const myDefaults = usePrefsStore((s) => s.suggestionDefaults);
-  // A field emptied to type something else stays empty meanwhile, even when it would follow the scene now.
-  const [emptied, setEmptied] = useState(false);
-  const onChange = (next: string) => {
-    setEmptied(next === "");
-    write(next);
-  };
-  const onBlur = (next: string) => {
-    setEmptied(false);
-    left?.(next);
-  };
-  const { lists } = project.settings;
-  const text = emptied ? "" : (value ?? "");
-  const common = { label: f.label, placeholder: f.placeholder, multiline: f.multiline, type: f.type };
-  // Angle and sync keep a key for their usual values, and show its label.
-  if (f.id === "sync")
-    return <TextInput {...common} value={choiceLabel("sync", text, lists)} suggestions={choiceEntries("sync", lists).map((e) => e.label)} onChange={(t) => onChange(keyForText("sync", t, lists))} onBlur={onBlur} />;
-  if (f.id === "angle")
-    return <TextInput {...common} value={choiceLabel("angle", text, lists)} suggestions={suggestionsFor(project, "angle", myDefaults)} onChange={(t) => onChange(keyForTypedText("angle", t, lists))} onBlur={onBlur} />;
-  const id: string = f.id;
-  const suggestions = id === "indicator" ? INDICATORS : id === "time" ? TIMES : hasSuggestions(id) ? suggestionsFor(project, id, myDefaults) : undefined;
-  return (
-    <TextInput
-      {...common}
-      value={text}
-      suggestions={suggestions}
-      onChange={onChange}
-      onBlur={(t) => {
-        onBlur(t);
-        if (hasSuggestions(id) && remembersTyped(id)) rememberTyped(id, [t]);
-      }}
-    />
-  );
-}
 
 /** One of the project's own columns on the shot. */
 function CustomInput({ field: f, shot }: { field: CustomField; shot: Shot }) {

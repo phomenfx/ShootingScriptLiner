@@ -24,6 +24,7 @@ import { framesFollowShots } from "../model/frameLinks";
 import { migrateV1 } from "./migrateV1";
 import { ProjectReadError, type ReadResult, Skip, isRecord, nonEmpty, num, optString } from "./readValues";
 import { datesToDays, type OldProject, readDays } from "./readDays";
+import { readTakes } from "./readTakes";
 import { readScene } from "./readScenes";
 import { type MarkContext, readMark } from "./readMarks";
 import { readSettings } from "./readSettings";
@@ -298,6 +299,8 @@ function readV2(input: unknown): ReadResult {
   if (dayStart && isClockTime(dayStart)) project.dayStart = dayStart;
   const days = readDays(raw.days, scenes, notices);
   if (days.length > 0) project.days = days;
+  const takes = readTakes(raw.takes, notices);
+  if (takes.length > 0) project.takes = takes;
   const savedAt = nonEmpty(raw.savedAt);
   const appVersion = nonEmpty(raw.appVersion);
   const script = readScript(raw.script);

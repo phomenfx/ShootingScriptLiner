@@ -15,6 +15,7 @@ import type {
   ShotOwn,
 } from "../model/types";
 import type { Dated } from "./readDays";
+import { readOnSet } from "./readTakes";
 import { Skip, bool, isRecord, need, nonEmpty, num, optString, stringList, tagList } from "./readValues";
 
 export function readCameras(value: unknown): CameraRow[] | undefined {
@@ -97,6 +98,8 @@ function readShot(raw: unknown, settings: ProjectSettings): Shot {
   if (camera !== undefined && Number.isInteger(camera) && camera >= 0) shot.setupCamera = camera;
   const own = readOwn(raw.own);
   if (own) shot.own = own;
+  const onSet = readOnSet(raw.onSet);
+  if (onSet) shot.onSet = onSet;
   if (isRecord(raw.custom)) {
     const custom: Record<string, string> = {};
     for (const { id } of settings.customFields ?? []) {

@@ -34,6 +34,7 @@ export const SUGGESTION_FIELDS = [
   { id: "wildSound", label: "Wild sound", single: false },
   { id: "music", label: "Music", single: false },
   { id: "soundEffects", label: "Sound effects", single: false },
+  { id: "issues", label: "Take issues", single: false },
 ] as const;
 
 export type SuggestionField = (typeof SUGGESTION_FIELDS)[number]["id"];
@@ -72,6 +73,7 @@ export const BUILT_IN_SUGGESTIONS: Record<SuggestionField, string[]> = {
   wildSound: ["Room tone", "Wild lines", "Wild effects"],
   music: ["Playback on set", "Live", "Score", "Source music"],
   soundEffects: [],
+  issues: [],
   vfx: ["Green screen", "Screen replacement", "Clean-up", "Wire removal", "Set extension", "Composite", "Clean plate"],
   props: [],
   wardrobe: [],
@@ -113,8 +115,9 @@ export const remembersTyped = (field: SuggestionField) => field === "lut" || !SU
 /** The remembering fields kept directly on a shot or its scene (lenses belong to cameras). */
 const TAG_FIELDS = SUGGESTION_FIELDS.map((f) => f.id).filter((id) => id !== "lenses" && remembersTyped(id));
 
-/** The tags in one field across every scene and shot. */
+/** The tags in one field across every scene and shot, or every take. */
 function usedTags(project: Project, field: SuggestionField): string[] {
+  if (field === "issues") return (project.takes ?? []).flatMap((take) => take.issues ?? []);
   return project.scenes.flatMap((scene) => {
     const defaults: Partial<Record<string, unknown>> = scene.defaults;
     const setups = (scene.setups ?? []).map((setup) => (setup.defaults as Partial<Record<string, unknown>>)[field]);

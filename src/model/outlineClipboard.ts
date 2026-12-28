@@ -14,7 +14,8 @@ export type OutlineClip = ListClip | { kind: "frames"; frames: Frame[] };
 /** Where a paste lands: after the selected shot or scene, or at the end. */
 export type OutlineAnchor = { kind: "shot" | "scene"; id: string } | null;
 
-function cloneShot(shot: Shot): Shot {
+/** What was filmed stays with the shot it was filmed for. */
+function cloneShot({ onSet: _filmed, ...shot }: Shot): Shot {
   return { ...structuredClone(shot), id: newId() };
 }
 

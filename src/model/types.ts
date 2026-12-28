@@ -187,6 +187,8 @@ export type Shot = {
   /** Per-shot print checkboxes that differ from the project caption settings. */
   print?: Record<string, boolean>;
   own?: ShotOwn;
+  /** What it was filmed with, where that isn't as planned. */
+  onSet?: OnSetValues;
   /** Values of the project's own columns, by column id. */
   custom?: Record<string, string>;
 } & ShotExtras;
@@ -225,6 +227,41 @@ export type ShootDay = {
   notes?: string;
   /** In the order they are shot. A shot is on one day at most. */
   items: DayItem[];
+};
+
+/* ---------- On set ---------- */
+
+/** What a shot is filmed with. A field that is present replaces the planned one, even when empty. */
+export type OnSetValues = Omit<MarkOwn, "print" | "date" | "setup" | "tags" | "indicator" | "location" | "time"> & {
+  /** What has to match in the scene's other shots. */
+  continuity?: string;
+};
+
+export type TakeCamera = CameraRow & { roll?: string; clip?: string };
+
+/** One recording: a take of a shot, or sound with no picture. What isn't known is left out. */
+export type Take = {
+  id: string;
+  /** Missing: sound with no picture. */
+  shotId?: string;
+  /** The number of its scene when it was recorded. */
+  scene?: string;
+  /** What was on the slate: the shot's number then, or what the sound is of. */
+  name: string;
+  number?: number;
+  /** The shooting day it was recorded on, and its date, which stays when the day changes. */
+  dayId?: string;
+  date?: string;
+  /** best, good, okay or bad. */
+  rating?: string;
+  issues?: string[];
+  note?: string;
+  seconds?: number;
+  cameras: TakeCamera[];
+  soundRoll?: string;
+  soundFile?: string;
+  /** The shot's values when it was made. */
+  values: OnSetValues;
 };
 
 /* ---------- Marks ---------- */
@@ -621,6 +658,8 @@ export type Project = {
   scenes: Scene[];
   /** Shooting days, by date. Those with no date come last. */
   days?: ShootDay[];
+  /** What was recorded, in that order. */
+  takes?: Take[];
   /** Rooms setups can share. */
   rooms?: Room[];
   /** Storyboard pages, in order. */

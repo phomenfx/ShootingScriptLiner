@@ -18,7 +18,7 @@ import type { Project, Scene, Shot } from "./types";
 
 export type DayColumn = TableColumn<DayRow>;
 
-const shotText = (shot: Shot | undefined) => [shot?.type, shot?.subject].filter(Boolean).join(" ");
+export const shotText = (shot: Shot | undefined) => [shot?.type, shot?.subject].filter(Boolean).join(" ");
 
 const idOf = (project: Project, row: DayRow, shot: Shot) => shotIdLabel(project, row.sceneIndex, row.scene!.shots.indexOf(shot));
 
