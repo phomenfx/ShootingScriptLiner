@@ -44,8 +44,12 @@ export function showTab(tab: StageTab): void {
     if (session().selection?.kind !== "shot") s.select("setup", id);
     return;
   }
-  // From a frame to the script: its shot stays in hand.
-  const shot = s.selection?.kind === "frame" ? findShot(p, findFrame(p, s.selection.ids[0])?.frame.shotId)?.shot : undefined;
+  // From a frame to the script, or from a line to its takes: its shot stays in hand.
+  const picked = s.selection?.ids[0];
+  const mark = tab === "onset" && s.selection?.kind === "mark" ? p.marks.find((one) => one.id === picked) : undefined;
+  const linked = s.selection?.kind === "frame" ? findFrame(p, picked)?.frame.shotId : mark?.kind !== "image" ? mark?.shotId : undefined;
+  const shot = findShot(p, linked)?.shot;
+  if (tab === "onset" && s.tab !== tab) s.setOnSet({ soundOnly: false, takeId: null });
   s.setTab(shownTab(p, tab));
   if (shot && !session().selection) s.select("shot", shot.id);
 }

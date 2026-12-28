@@ -23,7 +23,7 @@ type Selection = { kind: SelectionKind; ids: string[] } | null;
 
 /** The tabs above the page. */
 export type SetupTab = "setup" | "plan" | "values";
-export type StageTab = "script" | "setups" | "storyboards" | "schedule";
+export type StageTab = "script" | "setups" | "storyboards" | "schedule" | "onset";
 
 /** What frames are drawn with: a shade is wide, light, and lies behind the lines. */
 export type Ink = { color: string; widthPt: number; shade?: boolean };
@@ -40,6 +40,9 @@ export type Notice =
 
 /** Whether the schedule is what is seen: the shot list table covers it. */
 export const onSchedule = (s: { tab: StageTab; scenesView: "list" | "table" }): boolean => s.tab === "schedule" && s.scenesView === "list";
+
+/** Whether the On set tab is what is seen. */
+export const isOnSet = (s: { tab: StageTab; scenesView: "list" | "table" }): boolean => s.tab === "onset" && s.scenesView === "list";
 
 const isOver = (notice: Notice): boolean => typeof notice !== "string" && !!notice.over;
 
@@ -139,6 +142,17 @@ type SessionState = {
   /** What is in scenes folded on the schedule, by item. Its list folds its own. */
   foldedScenes: string[];
   setFoldedScenes: (itemIds: string[]) => void;
+  /** The day the On set tab is on when no shot says so: "" is what is on no day, and null not chosen yet. */
+  onSetDay: string | null;
+  /** On set shows the sound recorded with no shot. */
+  soundOnly: boolean;
+  /** The take that was picked. Null: the last one. */
+  takeId: string | null;
+  /** The take being timed, and since when. Not saved. */
+  takeTimer: { id: string; from: number } | null;
+  /** A line on the script to bring into view beside the takes, once. */
+  lookAt: string | null;
+  setOnSet: (patch: Partial<Pick<SessionState, "onSetDay" | "soundOnly" | "takeId" | "takeTimer" | "lookAt">>) => void;
   /** The schedule's row that was clicked: a setup can have several. Cleared with the selection. */
   dayRow: string | null;
   /** Selects what a row of the schedule is of. */
@@ -283,7 +297,7 @@ const MAX_COLUMNS = 6;
 
 /** Marks picked on one page are let go when another comes up. A setup is too, by leaving its tab. */
 /** Whether what is selected is still at hand on another tab. */
-const keepsWith = (selection: Selection, tab: StageTab) => !selection || (selection.kind === "setup" ? tab === "schedule" : !["frame", "day", "block"].includes(selection.kind));
+const keepsWith = (selection: Selection, tab: StageTab) => !selection || (selection.kind === "setup" ? tab === "schedule" || tab === "onset" : !["frame", "day", "block"].includes(selection.kind));
 
 const withoutMarks = (s: SessionState): Partial<SessionState> => (s.selection?.kind === "mark" ? { selection: null, lineSegment: null, pathPoint: null } : {});
 
@@ -335,6 +349,12 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setOpenSetups: (openSetups) => set({ openSetups }),
   foldedScenes: [],
   setFoldedScenes: (foldedScenes) => set({ foldedScenes }),
+  onSetDay: null,
+  soundOnly: false,
+  takeId: null,
+  takeTimer: null,
+  lookAt: null,
+  setOnSet: (patch) => set(patch),
   dayRow: null,
   selectDayRow: (dayRow, kind, id) => {
     get().select(kind, id);
@@ -498,6 +518,11 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       foldedDays: [],
       openSetups: [],
       foldedScenes: [],
+      onSetDay: null,
+      soundOnly: false,
+      takeId: null,
+      takeTimer: null,
+      lookAt: null,
       scaleQuestion: null,
       coverageFor: null,
       sketches: [],

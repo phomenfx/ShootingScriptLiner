@@ -71,7 +71,14 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
   const [erased, setErased] = useState<ReadonlySet<string>>(NOTHING);
   const v2Project = useMemo(() => (erased.size === 0 ? drawn : { ...drawn, marks: drawn.marks.filter((mark) => !erased.has(mark.id)) }), [drawn, erased]);
   const project = useMemo(() => toLegacyProject(v2Project), [v2Project]);
-  const activeTool = useSessionStore((s) => s.activeTool);
+  /** The shot that is up beside its takes, where the script is only read. */
+  const reading = useSessionStore((s) => onScript && s.tab === "onset");
+  const picked = useSessionStore((s) => (reading && !s.soundOnly && s.selection?.kind === "shot" ? s.selection.ids[0] : undefined));
+  const upShot = picked && drawn.marks.some((mark) => mark.kind === "line" && mark.shotId === picked) ? picked : undefined;
+  /** Beside the takes, the lines of other shots stand back. */
+  const markClass = (shotId: string | undefined) => (upShot && shotId !== upShot ? "mark-dim" : undefined);
+  const tool = useSessionStore((s) => s.activeTool);
+  const activeTool = reading ? "select" : tool;
   const selectedIds = useSessionStore((s) => (s.selection?.kind === "mark" ? s.selection.ids : NO_IDS));
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   // One mark: its handles, action bar and form. Several: they highlight and move together.
@@ -98,7 +105,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
 
   /* ---------- guide lines from the rulers ---------- */
   const showRulers = usePrefsStore((s) => s.rulers);
-  const guideLines = showRulers ? (v2Project.guides ?? []).filter((g) => g.page === undefined || g.page === pageNum) : [];
+  const guideLines = showRulers && !reading ? (v2Project.guides ?? []).filter((g) => g.page === undefined || g.page === pageNum) : [];
   const guideDrag = useRef<GuideLine | null>(null);
   const guideAt = (px: { x: number; y: number }) => guideLines.find((g) => Math.abs(px[g.axis] * ptPerPx - g.at) <= 5 * touchScale() * ptPerPx);
 
@@ -191,6 +198,17 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
   };
 
+  const lookAt = useSessionStore((s) => (reading ? s.lookAt : null));
+  useEffect(() => {
+    if (!lookAt || markById.get(lookAt)?.page !== pageNum) return;
+    // After the view has started for the page, which would else have the last word.
+    const timer = setTimeout(() => {
+      svgRef.current?.querySelector(`[data-mark-id="${CSS.escape(lookAt)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      useSessionStore.getState().setOnSet({ lookAt: null });
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [lookAt, pageNum]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const lockedIds = new Set(v2Project.marks.filter((mark) => mark.locked).map((mark) => mark.id));
   const handlePointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -200,6 +218,11 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     e.preventDefault();
     window.getSelection()?.removeAllRanges();
     markPageInUse();
+    if (reading) {
+      const mark = markById.get(topHit(e)?.id ?? "");
+      if (mark && mark.kind !== "image" && mark.shotId) commands.pickSetShot(mark.shotId);
+      return;
+    }
     const pu = getPointUnclamped(e);
     const p = onPage(pu);
 
@@ -424,6 +447,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
 
   /** Right-click: picks the mark under the pointer the way a click would, then offers its actions. */
   const handleContextMenu = (e: React.MouseEvent) => {
+    if (reading) return e.preventDefault();
     markPageInUse();
     const pu = getPointUnclamped(e);
     const p = onPage(pu);
@@ -446,6 +470,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
   };
 
   const handleDoubleClick = (e: React.MouseEvent) => {
+    if (reading) return;
     // Pen: a double-click finishes the path, left open.
     if (activeTool === "polygon" && shapeGestures.drawingPath()) {
       shapeGestures.finishPath(false);
@@ -568,6 +593,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
         const file = [...e.dataTransfer.files].find((f) => f.type === "image/png" || f.type === "image/jpeg");
         if (!file) return;
         e.preventDefault();
+        if (reading) return;
         const pu = getPointUnclamped(e);
         void commands.addImage(file, pageNum, { x: clamp01(pu.x) * sheetPt.widthPt, y: clamp01(pu.y) * sheetPt.heightPt });
       }}
@@ -577,21 +603,23 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       <Fragment key={level}>
       {shapeGestures.shapesAt(level)}
       {drawnLines.filter(({ mark }) => levelOf(mark) === level).map(({ line, mark, style }) => (
-        <LineGraphic
-          key={line.id}
-          line={line}
-          mark={mark?.kind === "line" ? mark : undefined}
-          style={style}
-          width={width}
-          height={height}
-          scale={labelScale}
-          selected={selectedSet.has(line.id)}
-          segment={lineSegment?.lineId === line.id ? lineSegment.index : null}
-        />
+        <g key={line.id} data-mark-id={line.id} className={markClass(line.shotId)}>
+          <LineGraphic
+            line={line}
+            mark={mark?.kind === "line" ? mark : undefined}
+            style={style}
+            width={width}
+            height={height}
+            scale={labelScale}
+            selected={selectedSet.has(line.id)}
+            segment={lineSegment?.lineId === line.id ? lineSegment.index : null}
+          />
+        </g>
       ))}
       {placedLabels.filter((label) => levelOfId(label.line.id) === level).map((label) => (
         <ScriptTextBlock
           key={`${label.line.id}-${label.which}`}
+          className={markClass(label.line.shotId)}
           frame={label.frame}
           runs={label.runs}
           fill={label.fill}
@@ -608,6 +636,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       {placedNotes.filter((note) => levelOfId(note.text.id) === level).map((note) => (
         <ScriptTextBlock
           key={note.text.id}
+          className={markClass(note.text.shotId)}
           frame={note.frame}
           runs={note.runs}
           fill={note.fill}

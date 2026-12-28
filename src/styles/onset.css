@@ -1,0 +1,238 @@
+/* The On set tab: the shots of the day, the script, and the takes with the shot's fields */
+
+/* ---------- the script beside the takes ---------- */
+
+.stage-body.is-split {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+.is-split .stage-page {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.is-split .stage-page + .stage-page {
+  border-left: 1px solid var(--color-border);
+}
+
+/* The lines of the shots that aren't up. */
+.mark-dim {
+  opacity: 0.3;
+}
+
+/* ---------- the shots of the day ---------- */
+
+.onset-tools .pf-input {
+  flex: 1;
+  width: auto;
+}
+
+.onset-list .shot-row {
+  padding-left: 0.375rem;
+}
+
+.onset-list .is-setup {
+  margin-left: 1px;
+  border-left: 3px solid var(--unit);
+  background: color-mix(in srgb, var(--unit) 12%, transparent);
+}
+
+.onset-list .in-setup {
+  margin-left: 1px;
+  border-left: 3px solid var(--unit);
+  padding-left: 1.125rem;
+}
+
+.onset-block {
+  color: var(--color-text-dim);
+}
+
+.onset-block .setup-about {
+  color: inherit;
+  font-style: italic;
+}
+
+.onset-sound {
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* ---------- the takes ---------- */
+
+.take-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  container-type: inline-size;
+}
+
+.take-head {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.625rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.take-head > b {
+  flex: none;
+  font-size: 1rem;
+}
+
+.take-head > .pf-input {
+  flex: none;
+  width: 8rem;
+}
+
+.take-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pf.take-bar {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  height: auto;
+  padding: 0.5rem 0.625rem;
+}
+
+.take-new {
+  border-color: var(--color-accent);
+  background: var(--color-accent-tint);
+  font-weight: 600;
+}
+
+.take-name {
+  flex: none;
+  margin-left: 0.25rem;
+}
+
+.take-bar .pf-segmented {
+  flex: 1 1 13rem;
+  max-width: 22rem;
+}
+
+.take-length {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.take-length .pf-input {
+  width: 4.25rem;
+}
+
+.take-running {
+  display: flex;
+  align-items: center;
+  border-color: var(--color-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.take-fields {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.take-fields .pf-field {
+  flex: 1 1 0;
+}
+
+.shot-table.take-table {
+  height: auto;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* Six takes or so, then it scrolls by itself. */
+.take-table .shot-table-scroll {
+  max-height: 13.25rem;
+}
+
+.take-table table {
+  min-width: 100%;
+}
+
+/* ---------- the shot's fields ---------- */
+
+.pf.onset-fields {
+  flex-direction: row;
+  align-items: flex-start;
+  height: auto;
+}
+
+.onset-fields > div {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.onset-fields > div + div {
+  border-left: 1px solid var(--color-border);
+}
+
+/* Short fields three or four across, and long ones two, where a panel would have two and one. */
+.pf-fill.onset-fields .pf-group-body > * {
+  flex: 1 1 6.25rem;
+}
+
+.pf-fill.onset-fields .pf-group-body > .pf-wide {
+  flex-basis: 11rem;
+}
+
+.pf-fill.onset-fields .pf-group-body > .pf-wide:has(.pf-cameras) {
+  flex-basis: 100%;
+}
+
+.onset-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.5;
+}
+
+.onset-notes button {
+  margin-right: 0.375rem;
+}
+
+/* One column of fields where there isn't room for two. */
+@container (max-width: 34rem) {
+  .pf.onset-fields {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .onset-fields > div {
+    flex: none;
+  }
+
+  .onset-fields > div + div {
+    border-left: 0;
+  }
+
+  .take-fields {
+    flex-wrap: wrap;
+  }
+
+  .take-fields .pf-field {
+    flex-basis: 14rem;
+  }
+}
+
+/* In a narrow window the script is over the takes. */
+@media (max-width: 900px) {
+  .stage-body.is-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .is-split .stage-page + .stage-page {
+    border-top: 1px solid var(--color-border);
+    border-left: 0;
+  }
+}

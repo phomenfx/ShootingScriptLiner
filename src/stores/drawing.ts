@@ -18,6 +18,9 @@ type Where = { tab: StageTab; planId: string | null; boardId: string | null; boa
 /** The tab in front. Setups turned off in Settings have no tab. */
 export const shownTab = (project: Project, tab: StageTab): StageTab => (tab === "setups" && !fieldOn(project, "setup") ? "script" : tab);
 
+/** The script shows on a tab of its own, and beside the takes. */
+export const showsScript = (tab: StageTab): boolean => tab === "script" || tab === "onset";
+
 /** The setup whose plan is open: the last one used, or the first there is. */
 export const openSetupId = (project: Project, planId: string | null): string | undefined =>
   findSetup(project, planId ?? undefined)?.setup.id ?? project.scenes.flatMap((scene) => scene.setups ?? [])[0]?.id;
@@ -80,7 +83,7 @@ export function useSheetRef(): SheetRef {
 /** The project as this page sees it. The script waits while another tab is in front, so drawing there doesn't redraw it. */
 export function useDrawing(): Project {
   const ref = useSheetRef();
-  const waiting = useSessionStore((s) => ref === null && s.tab !== "script" && shownTab(useProjectStore.getState().project, s.tab) !== "script");
+  const waiting = useSessionStore((s) => ref === null && !showsScript(shownTab(useProjectStore.getState().project, s.tab)));
   const last = useRef<Project | null>(null);
   return useProjectStore((s) => {
     if (waiting && last.current) return last.current;
@@ -98,7 +101,7 @@ export function useProjectWhile(inUse: boolean): Project {
 
 const zoomTab = () => {
   const tab = shownTab(useProjectStore.getState().project, useSessionStore.getState().tab);
-  return tab === "script" ? null : tab;
+  return showsScript(tab) ? null : (tab as Exclude<StageTab, "script" | "onset">);
 };
 
 /** Zoom of the tab in front, in percent. Each tab keeps its own. */

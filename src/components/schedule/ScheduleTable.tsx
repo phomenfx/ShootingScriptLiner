@@ -14,6 +14,7 @@ import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, isBefo
 import { dayColumns, looseText, rowName, type DayColumn } from "../../model/scheduleTable";
 import { choiceLabel } from "../../model/registry";
 import { formatClock, formatMinutes, pasteRows } from "../../model/shotTable";
+import { firstToFilm } from "../../model/takes";
 import { fieldOn } from "../../model/shotFields";
 import type { Project, Scene, ShootDay, Shot } from "../../model/types";
 import { usePrefsStore } from "../../stores/prefsStore";
@@ -150,6 +151,7 @@ export function ScheduleTable() {
     const ids = row.items.map(itemId);
     const { scene, setup, block } = row;
     const [shot] = row.shots;
+    const first = firstToFilm(row.shots);
     openContextMenu(e, [
       ...(row.parent
         ? []
@@ -167,6 +169,7 @@ export function ScheduleTable() {
         ],
       },
       "separator",
+      ...(first ? [{ label: "Open in On set", onSelect: () => commands.openOnSet(first.id) }] : []),
       ...(setup && scene ? setupLinks(project, scene, setup.id) : shot && !row.rows ? boardLinks(project, shot.id) : []),
       ...(block ? [{ label: "Duplicate", onSelect: () => commands.copyBlock(block.id) }] : []),
       { label: "Remove", shortcut: "Del", onSelect: () => commands.takeOff(ids) },

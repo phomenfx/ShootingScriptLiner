@@ -1,15 +1,16 @@
 /*
  * The middle of the window: tabs for the script, the setups' plans, the
- * storyboard pages and the schedule, and the page of the one in front. The script stays mounted
- * behind the others, so it keeps its place.
+ * storyboard pages, the schedule and the takes, and the page of the one in front. The script stays
+ * mounted behind the others, so it keeps its place, and shows beside the takes.
  */
 import type { KeyboardEvent } from "react";
 import * as commands from "../../commands";
 import { fieldOn } from "../../model/shotFields";
-import { shownTab, SheetContext } from "../../stores/drawing";
+import { shownTab, showsScript, SheetContext } from "../../stores/drawing";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore, type StageTab } from "../../stores/sessionStore";
 import { ProjectCheck } from "../ProjectCheck";
+import { TakePanel } from "../onset/TakePanel";
 import { ScheduleTable } from "../schedule/ScheduleTable";
 import { ScriptPane } from "./ScriptPane";
 import { SheetViewer } from "./SheetViewer";
@@ -19,6 +20,7 @@ export const STAGE_TABS: { id: StageTab; label: string }[] = [
   { id: "setups", label: "Setups" },
   { id: "storyboards", label: "Storyboards" },
   { id: "schedule", label: "Schedule" },
+  { id: "onset", label: "On set" },
 ];
 
 export function Stage() {
@@ -45,15 +47,15 @@ export function Stage() {
           </button>
         ))}
       </div>
-      <div className="stage-body">
-        <div className={shown === "script" ? "stage-page" : "stage-page is-behind"} aria-hidden={shown !== "script" || undefined}>
+      <div className={shown === "onset" ? "stage-body is-split" : "stage-body"}>
+        <div className={showsScript(shown) ? "stage-page" : "stage-page is-behind"} aria-hidden={!showsScript(shown) || undefined}>
           <SheetContext.Provider value={null}>
             <ScriptPane />
           </SheetContext.Provider>
         </div>
         {shown !== "script" && (
           <div className="stage-page">
-            {shown === "schedule" ? <ScheduleTable /> : <SheetViewer key={shown} tab={shown} />}
+            {shown === "onset" ? <TakePanel /> : shown === "schedule" ? <ScheduleTable /> : <SheetViewer key={shown} tab={shown} />}
           </div>
         )}
       </div>

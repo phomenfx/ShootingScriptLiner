@@ -12,7 +12,7 @@ import {
 } from "../stores/projectStore";
 import { currentSheet, drawing, setStageZoom, stageZoom } from "../stores/drawing";
 import { usePrefsStore } from "../stores/prefsStore";
-import { useSessionStore } from "../stores/sessionStore";
+import { isOnSet, useSessionStore } from "../stores/sessionStore";
 import { isFrameSheet } from "../model/sheets";
 import type { ViewerLayoutMode } from "../types/viewerLayout";
 import { scriptFileForExport } from "./exporting";
@@ -21,14 +21,20 @@ import { forgetSharedChange } from "./rooms";
 import { closeFrame, drawnFrameId } from "./frames";
 import { followChange } from "./sheets";
 
-/** Opens the page of a shot's first line and keeps the shot selected. Returns false when it has none. */
-export function jumpToShot(shotId: string): boolean {
+/** Turns the script to a shot's first line. Undefined when it has none. */
+export function turnToShot(shotId: string) {
   const marks = project().marks.filter((m) => m.kind !== "image" && m.shotId === shotId);
   const mark = marks.find((m) => m.kind === "line") ?? marks[0];
-  if (!mark) return false;
-  session().setTab("script");
+  if (!mark) return undefined;
   session().setViewerPage(mark.page);
   session().setActivePage(mark.page);
+  return mark;
+}
+
+/** Opens the page of a shot's first line and keeps the shot selected. Returns false when it has none. */
+export function jumpToShot(shotId: string): boolean {
+  if (!turnToShot(shotId)) return false;
+  session().setTab("script");
   session().select("shot", shotId);
   return true;
 }
@@ -94,6 +100,7 @@ export function toggleScenesView(): void {
 
 export function deselect(): void {
   const s = session();
+  if (isOnSet(s)) return; // a shot is always up
   if (s.selection || s.pathDrawing > 0) return s.clearSelection();
   // With nothing picked, Escape puts the tool down, then goes back to all frames.
   if (drawnFrameId()) {

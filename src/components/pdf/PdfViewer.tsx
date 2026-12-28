@@ -18,6 +18,7 @@ import {
   spreadCount,
   spreadIndexFromPage,
 } from "../../lib/pdfSpread";
+import { showsScript } from "../../stores/drawing";
 import { useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -41,7 +42,7 @@ export function PdfViewer({ file }: Props) {
   const [dropping, setDropping] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const toolHints = usePrefsStore((s) => s.toolHints);
-  const rulers = usePrefsStore((s) => s.rulers);
+  const showRulers = usePrefsStore((s) => s.rulers);
   const canvasWrapRef = useRef<HTMLDivElement>(null);
   const viewerPage = useSessionStore((s) => s.viewerPage);
   const activePage = useSessionStore((s) => s.activePage);
@@ -59,7 +60,10 @@ export function PdfViewer({ file }: Props) {
 
   useAnnotationKeyboard(activePage);
 
-  const inFront = useSessionStore((s) => s.tab === "script");
+  const inFront = useSessionStore((s) => showsScript(s.tab));
+  /** Beside the takes the script is only read. */
+  const reading = useSessionStore((s) => s.tab === "onset");
+  const rulers = showRulers && !reading;
   const spread = { firstPageAlone };
   const shownPage = layoutMode === "scroll" || layoutMode === "spread" ? activePage : viewerPage;
 
@@ -187,7 +191,7 @@ export function PdfViewer({ file }: Props) {
 
   return (
     <div className="pdf-viewer" ref={viewerRef}>
-      <ScriptToolbar />
+      {!reading && <ScriptToolbar />}
       <FindBar />
       <CheckBar />
       {loadError && <p className="pdf-error">{loadError}</p>}
@@ -262,7 +266,7 @@ export function PdfViewer({ file }: Props) {
       {rulers && <Rulers stageRef={stageRef} page={shownPage} />}
       </div>
       )}
-      {pdf && toolHints && <ToolHint />}
+      {pdf && toolHints && !reading && <ToolHint />}
       <div className="script-bottombar">
         <Menu
           triggerClassName="script-view-picker"

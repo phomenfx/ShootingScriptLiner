@@ -23,6 +23,7 @@ import { settleWalls } from "./rooms";
 import { copyFrame, frameWantingPicture, setFramePicture } from "./frames";
 import { copyBlock } from "./schedule";
 import { copySetup } from "./setups";
+import { isOnSet } from "../stores/sessionStore";
 import { notify, project, session } from "./shared";
 
 /** Keeps a JPG or PNG file with the project's pictures, made smaller when it is large. Null, with a notice, when it can't be one. */
@@ -208,6 +209,7 @@ export function toggleLockSelection(): void {
 }
 
 export function duplicateSelection(): void {
+  if (isOnSet(session())) return;
   const selected = session().selection;
   if (selected?.kind === "setup") return copySetup(selected.ids[0]!);
   if (selected?.kind === "frame") return copyFrame(selected.ids[0]!);
@@ -272,6 +274,7 @@ export function linkMarksToShot(markIds: string[], shotId: string): void {
 
 /** Selects every mark showing on the current page. */
 export function selectAllOnPage(): void {
+  if (isOnSet(session())) return;
   const { viewerPage } = session();
   const page = !currentSheet() && usePrefsStore.getState().viewerLayoutMode === "single" ? viewerPage : pageInUse();
   session().setActiveTool("select");

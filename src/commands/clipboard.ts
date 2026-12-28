@@ -11,7 +11,7 @@ import {
   useProjectStore,
 } from "../stores/projectStore";
 import { usePrefsStore } from "../stores/prefsStore";
-import { onSchedule } from "../stores/sessionStore";
+import { isOnSet, onSchedule } from "../stores/sessionStore";
 import { addAndSelect, pageInUse, selectedMarks } from "./marks";
 import { findFrame } from "../model/frames";
 import { framesIn, pasteFrames, removeFrame } from "./frames";
@@ -25,6 +25,7 @@ export function hasAppClipboard(): boolean {
 }
 
 export function deleteSelection(): void {
+  if (isOnSet(session())) return; // the shot that is up stays
   const selected = session().selection;
   if (selected?.kind === "day") {
     void removeDay(selected.ids[0]!);
@@ -94,6 +95,7 @@ export function copy(): void {
  * while the shot still exists.
  */
 export function paste(page: number = pageInUse(), inPlace = false): void {
+  if (isOnSet(session())) return;
   const outlineClip = session().outlineClipboard;
   if (outlineClip?.kind === "frames") return pasteFrames(outlineClip.frames);
   if (outlineClip) {
@@ -143,6 +145,7 @@ export function pasteInPlace(): void {
 }
 
 export function cut(): void {
+  if (isOnSet(session())) return;
   const outline = selectedOutline();
   if (outline) {
     void removeOutline(outline, "Cut");

@@ -37,7 +37,7 @@ export function TopBar() {
   const sheet = useSheetRef();
   const hasGuides = useProjectStore((s) => !!sheetView(s.project, sheet).guides?.length);
   const onScript = sheet === null;
-  const stageTab = useSessionStore((s) => (onScript ? "script" : s.tab));
+  const stageTab = useSessionStore((s) => (onScript && s.tab !== "onset" ? "script" : s.tab));
   const setupsOn = useProjectStore((s) => fieldOn(s.project, "setup"));
   const hasFrames = useProjectStore((s) => s.project.scenes.some((scene) => !!scene.frames?.length));
   const openSettings = useSessionStore((s) => s.setSettingsOpen);

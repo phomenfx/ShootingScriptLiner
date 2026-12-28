@@ -10,6 +10,7 @@ import {
 } from "../../lib/textBox";
 
 type Props = {
+  className?: string;
   frame: TextFrame;
   runs: LaidOutRun[];
   fill: string;
@@ -27,6 +28,7 @@ type Props = {
 };
 
 export const ScriptTextBlock = memo(function ScriptTextBlock({
+  className,
   frame,
   runs,
   fill,
@@ -43,7 +45,7 @@ export const ScriptTextBlock = memo(function ScriptTextBlock({
   const stroke = Math.max(0.75, frame.fontSize * UNDERLINE_THICKNESS_EM);
 
   return (
-    <g className={selected ? "text-selected" : undefined} data-hit-id={hitId}>
+    <g className={[className, selected && "text-selected"].filter(Boolean).join(" ") || undefined} data-hit-id={hitId}>
       {halo &&
         runs.map((run, index) =>
           run.underline ? (
