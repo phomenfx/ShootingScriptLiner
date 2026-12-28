@@ -14,6 +14,7 @@ import * as edits from "../../model/edits";
 import { formatEighths, sceneLength } from "../../model/pageLength";
 import { isChecked } from "../../model/customFields";
 import { nextPriority, nextStatus } from "../../model/shotList";
+import { dayTitle } from "../../model/schedule";
 import { sceneMinutes, shotMinutes } from "../../model/setups";
 import {
   allColumns,
@@ -24,7 +25,7 @@ import {
   formatMinutes,
   parseCellBlock,
   pasteBlock,
-  groupByDate,
+  groupByDay,
   moveColumn,
   orderColumns,
   projectColumns,
@@ -88,27 +89,27 @@ export function ShotTable() {
   );
   const hiddenCount = hiddenRows.length + hidden.length;
   const groupBy = usePrefsStore((s) => s.tableGroupBy);
-  // Sorting stays inside each scene or date; ungrouped, it covers every shot.
+  // Sorting stays inside each scene or day; ungrouped, it covers every shot.
   const down = !!sort?.down;
   const rows = useMemo(
     () => (groupBy === "scene" && sortColumn ? inOrder.map((r) => ({ ...r, shots: sortShots(project, r.shots.map((shot) => ({ scene: r.scene, shot })), sortColumn, down).map((i) => i.shot) })) : inOrder),
     [groupBy, inOrder, project, sortColumn, down]
   );
-  const dateGroups = useMemo(
-    () => (groupBy === "date" ? groupByDate(inOrder).map((g) => ({ ...g, items: sortShots(project, g.items, sortColumn, down) })) : []),
+  const dayGroups = useMemo(
+    () => (groupBy === "date" ? groupByDay(project, inOrder).map((g) => ({ ...g, items: sortShots(project, g.items, sortColumn, down) })) : []),
     [groupBy, inOrder, project, sortColumn, down]
   );
   const flat = useMemo(
     () => (groupBy === "none" ? sortShots(project, inOrder.flatMap((r) => r.shots.map((shot) => ({ scene: r.scene, shot }))), sortColumn, down) : []),
     [groupBy, inOrder, project, sortColumn, down]
   );
-  const [foldedDates, setFoldedDates] = useState<Record<string, boolean>>({});
+  const [foldedDays, setFoldedDays] = useState<Record<string, boolean>>({});
 
   const searching = search.trim() !== "";
   // Shots in the order they show, for keyboard moves and pasting.
   const shownShots =
     groupBy === "date"
-      ? dateGroups.flatMap((g) => (searching || !foldedDates[g.date] ? g.items.map((i) => i.shot) : []))
+      ? dayGroups.flatMap((g) => (searching || !foldedDays[g.day?.id ?? ""] ? g.items.map((i) => i.shot) : []))
       : groupBy === "none"
         ? flat.map((i) => i.shot)
         : rows.flatMap((r) => (searching || !collapsed[r.scene.id] ? r.shots : []));
@@ -382,11 +383,11 @@ export function ShotTable() {
           </Dropdown.Portal>
         </Dropdown.Root>
         <span className="shot-table-spacer" />
-        <label className="table-group" title="Group rows by scene or scheduled date, or show one list of every shot">
+        <label className="table-group" title="Group rows by scene or shooting day, or show one list of every shot">
           <CalendarDays size={14} strokeWidth={1.75} aria-hidden="true" />
           <select aria-label="Group rows by" value={groupBy} onChange={(e) => usePrefsStore.getState().setTableGroupBy(e.target.value as "scene" | "date" | "none")}>
             <option value="scene">By scene</option>
-            <option value="date">By date</option>
+            <option value="date">By day</option>
             <option value="none">No groups</option>
           </select>
         </label>
@@ -463,17 +464,18 @@ export function ShotTable() {
           </thead>
           <tbody>
             {groupBy === "date" &&
-              dateGroups.map((g) => {
-                const folded = !searching && !!foldedDates[g.date];
+              dayGroups.map((g) => {
+                const key = g.day?.id ?? "";
+                const folded = !searching && !!foldedDays[key];
                 const ids = g.items.map((i) => i.shot.id);
                 const length = sceneLength(project, ids);
                 const minutes = shotMinutes(g.items);
                 const Fold = folded ? ChevronRight : ChevronDown;
-                const label = g.date ? formatExcelDate(g.date, project.settings.captions.dateFormat) || g.date : "No date";
+                const label = g.day ? dayTitle(project, g.day, (iso) => formatExcelDate(iso, project.settings.captions.dateFormat)) : "Not on a day";
                 return [
-                  <tr key={`date:${g.date}`} className="table-scene table-date">
+                  <tr key={`day:${key}`} className="table-scene table-date">
                     <th className="pin" scope="row">
-                      <button type="button" className="table-fold" aria-label={folded ? `Expand ${label}` : `Collapse ${label}`} onClick={() => setFoldedDates({ ...foldedDates, [g.date]: !folded })}>
+                      <button type="button" className="table-fold" aria-label={folded ? `Expand ${label}` : `Collapse ${label}`} onClick={() => setFoldedDays({ ...foldedDays, [key]: !folded })}>
                         <Fold size={13} strokeWidth={1.75} />
                       </button>
                     </th>

@@ -7,7 +7,8 @@ import { choiceLabel, keyForText } from "./registry";
 import { EXTRA_FIELDS, fieldOn } from "./shotFields";
 import { sceneNumber } from "./numbering";
 import { roomOf } from "./rooms";
-import { moveInShooting, setSetupValue, setupMinutes, setupNamed, setupsInShooting, setupStarts, shotsOf, updateSetup } from "./setups";
+import { dayText, daysOf, moveInShooting, sendToTyped, setupItems, setupsInShooting, setupStarts } from "./schedule";
+import { findSetup, setSetupValue, setupMinutes, setupNamed, shotsOf, updateSetup } from "./setups";
 import { shotIdLabel } from "./shotList";
 import { camerasFromLenses, camerasFromNames, formatClock, formatMinutes, joined, lensText, parseMinutes, splitList, type CellValue, type TableColumn } from "./shotTable";
 import type { CameraRow, Project, Scene, Setup, SetupDefaults } from "./types";
@@ -106,7 +107,17 @@ const COLUMNS: SetupColumn[] = [
   list("audio", "Audio", 6),
   valueColumn("fps", "fps", "FPS", 3.5, (v) => v ?? "", (t) => t.trim()),
   valueColumn("sync", "sync", "Sync", 4.5, (v, p) => choiceLabel("sync", v, p.settings.lists), (t, p) => keyForText("sync", t, p.settings.lists)),
-  valueColumn("date", "date", "Date", 6.5, (v) => v ?? "", (t) => t.trim()),
+  {
+    id: "date",
+    label: "Day",
+    width: 6.5,
+    read: (project, scene, setup) => ({ text: joined(daysOf(project, setupItems(scene, setup)).map((day) => dayText(project, day))) }),
+    // Two days in one cell say where its shots are, and don't send them anywhere.
+    write: (project, setup, text) => {
+      const found = findSetup(project, setup.id);
+      return found && splitList(text).length < 2 ? sendToTyped(setupItems(found.scene, found.setup), text) : (p) => p;
+    },
+  },
 ];
 
 /** What planning a setup usually needs. The rest can be shown from the Columns menu. */
@@ -130,7 +141,10 @@ const ORDER_COLUMNS: SetupColumn[] = [
     label: "Start",
     width: 5.5,
     readOnly: true,
-    read: (project, _s, setup) => ({ text: formatClock(setupStarts(project).get(setup.id) ?? 0) }),
+    read: (project, _s, setup) => {
+      const start = setupStarts(project).get(setup.id);
+      return { text: start === undefined ? "" : formatClock(start) };
+    },
   },
   {
     id: "scene",

@@ -5,7 +5,8 @@
 import { sceneNumber } from "./numbering";
 import { formatEighths, sceneLength } from "./pageLength";
 import { layoutTable, type Measure, type PaperId, type TableLayout } from "./printLayout";
-import { groupByDate, type TableColumn, type TableScene } from "./shotTable";
+import { dayTitle } from "./schedule";
+import { groupByDay, type TableColumn, type TableScene } from "./shotTable";
 import { formatMinutes } from "./shotTable";
 import { shotMinutes } from "./setups";
 import type { Project, Scene, Shot } from "./types";
@@ -62,7 +63,7 @@ export const DEFAULT_SHOT_LIST_PDF: ShotListPdfOptions = {
 /* ---------- what prints ---------- */
 
 export type PrintGroup = {
-  /** "Scene 1  INT. KITCHEN - DAY", or a date. */
+  /** "Scene 1  INT. KITCHEN - DAY", or "Day 3" with its date. */
   title: string;
   meta: string;
   shots: { scene: Scene; shot: Shot }[];
@@ -71,7 +72,7 @@ export type PrintGroup = {
 const slug = (scene: Scene) =>
   [[scene.heading.indicator, scene.heading.location].filter(Boolean).join(" "), scene.heading.time].filter(Boolean).join(" - ");
 
-/** Shots that print, grouped by scene or by shoot date. */
+/** Shots that print, grouped by scene or by shooting day. */
 export function printGroups(project: Project, options: ShotListPdfOptions, formatDate: (iso: string) => string = (d) => d): PrintGroup[] {
   const sceneIds = options.sceneIds?.some((id) => project.scenes.some((s) => s.id === id)) ? options.sceneIds : null;
   const rows: TableScene[] = project.scenes
@@ -101,8 +102,8 @@ export function printGroups(project: Project, options: ShotListPdfOptions, forma
   };
 
   if (options.groupBy === "date") {
-    return groupByDate(rows).map((g) => ({
-      title: g.date ? formatDate(g.date) || g.date : "No date",
+    return groupByDay(project, rows).map((g) => ({
+      title: g.day ? dayTitle(project, g.day, formatDate) : "Not on a day",
       meta: meta(g.items),
       shots: g.items.map((i) => ({ scene: i.scene, shot: i.shot })),
     }));

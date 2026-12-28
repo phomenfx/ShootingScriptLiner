@@ -193,7 +193,7 @@ export const CAPTION_FIELDS: { id: string; label: string; print: boolean }[] = [
   { id: "lens", label: "Lens", print: false },
   { id: "audio", label: "Audio", print: false },
   { id: "location", label: "Location", print: false },
-  { id: "date", label: "Scheduled date", print: false },
+  { id: "date", label: "Day", print: false },
   { id: "notes", label: "Notes", print: false },
   { id: "indicator", label: "INT/EXT", print: false },
   { id: "time", label: "Time of day", print: false },

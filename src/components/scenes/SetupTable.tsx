@@ -6,8 +6,10 @@ import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Columns3, Plus, Search } from "lucide-react";
 import { useMemo } from "react";
 import * as commands from "../../commands";
+import type { Edit } from "../../model/edits";
 import { sceneNumber } from "../../model/numbering";
-import { DAY_START, findSetup, linkShot, moveInScene, moveInShooting, sceneMinutes, setDayStart, setupMinutes, setupOf, setupsInScript, setupsInShooting, type FoundSetup } from "../../model/setups";
+import { moveInShooting, setupsInShooting } from "../../model/schedule";
+import { findSetup, linkShot, moveInScene, sceneMinutes, setupMinutes, setupOf, setupsInScript, type FoundSetup } from "../../model/setups";
 import { setupColumnFixed, setupColumns, setupColumnUsual, type SetupColumn } from "../../model/setupTable";
 import { shotIdLabel } from "../../model/shotList";
 import { formatMinutes, pasteRows } from "../../model/shotTable";
@@ -62,6 +64,9 @@ export function SetupTable() {
   const needle = search.trim().toLowerCase();
   const matches = ({ scene, setup }: FoundSetup) => !needle || columns.some((c) => c.read(project, scene, setup).text.toLowerCase().includes(needle));
 
+  /** Whether an edit would do anything: the last setup of the last day can't be shot later. */
+  const changes = (edit: Edit) => edit(project) !== project;
+
   const setups = (shooting ? setupsInShooting(project) : setupsInScript(project)).filter(matches);
   const selectedId = selection?.kind === "setup" ? selection.ids[0] : undefined;
   const selectedScene = selection?.kind === "scene" ? selection.ids[0] : undefined;
@@ -101,15 +106,13 @@ export function SetupTable() {
   const rowMenu = (e: React.MouseEvent, { scene, setup }: FoundSetup, column: SetupColumn) => {
     activate({ rowId: setup.id, columnId: column.id });
     const place = setupsInShooting(project).findIndex((f) => f.setup.id === setup.id);
-    const last = shooting ? setupsInScript(project).length - 1 : scene.setups!.length - 1;
-    const at = shooting ? place : scene.setups!.indexOf(setup);
-    const moveBy = (by: -1 | 1) => step(shooting ? moveInShooting(setup.id, place + by) : moveInScene(setup.id, by));
+    const moveBy = (by: -1 | 1) => (shooting ? moveInShooting(setup.id, place + by) : moveInScene(setup.id, by));
     openContextMenu(e, [
       { label: "Shots", sub: shotsMenu(project, scene, setup) },
       ...setupLinks(project, scene, setup.id),
       "separator",
-      { label: "Move up", disabled: at <= 0, onSelect: () => moveBy(-1) },
-      { label: "Move down", disabled: at >= last, onSelect: () => moveBy(1) },
+      { label: "Move up", disabled: !changes(moveBy(-1)), onSelect: () => step(moveBy(-1)) },
+      { label: "Move down", disabled: !changes(moveBy(1)), onSelect: () => step(moveBy(1)) },
       "separator",
       ...(setupColumnFixed(column.id) ? [] : [{ label: `Hide column "${column.label}"`, onSelect: () => setShown(column.id, false) }]),
       { label: "Duplicate setup", onSelect: () => commands.copySetup(setup.id) },
@@ -140,10 +143,10 @@ export function SetupTable() {
                 <span className="table-place">
                   {value.text}
                   <span className="table-place-moves">
-                    <button type="button" aria-label={`Shoot ${setup.name} earlier`} title="Shoot earlier" disabled={index === 0 || !!needle} onClick={() => step(moveInShooting(setup.id, index - 1))}>
+                    <button type="button" aria-label={`Shoot ${setup.name} earlier`} title="Shoot earlier" disabled={!!needle || !changes(moveInShooting(setup.id, index - 1))} onClick={() => step(moveInShooting(setup.id, index - 1))}>
                       <ArrowUp size={12} strokeWidth={2} />
                     </button>
-                    <button type="button" aria-label={`Shoot ${setup.name} later`} title="Shoot later" disabled={index === setups.length - 1 || !!needle} onClick={() => step(moveInShooting(setup.id, index + 1))}>
+                    <button type="button" aria-label={`Shoot ${setup.name} later`} title="Shoot later" disabled={!!needle || !changes(moveInShooting(setup.id, index + 1))} onClick={() => step(moveInShooting(setup.id, index + 1))}>
                       <ArrowDown size={12} strokeWidth={2} />
                     </button>
                   </span>
@@ -223,12 +226,6 @@ export function SetupTable() {
             <option value="shooting">Shooting order</option>
           </select>
         </label>
-        {columns.some((c) => c.id === "start") && (
-          <label className="table-group" title="When a shooting day starts. Setups with different dates each start their own day.">
-            Day starts
-            <input type="time" aria-label="Day starts" value={project.dayStart ?? DAY_START} onChange={(e) => useProjectStore.getState().apply(setDayStart(e.target.value))} />
-          </label>
-        )}
         <span className="shot-table-spacer" />
         <Dropdown.Root modal={false}>
           <Dropdown.Trigger className="tool-btn">

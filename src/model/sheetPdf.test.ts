@@ -21,16 +21,17 @@ function sample(): Project {
   const p = createProject();
   p.name = "Test";
   const [one, two] = [createScene(), createScene()];
-  const setup = { ...createSetup("Window"), description: "By the window", defaults: { cameras: [{ name: "A", lenses: ["35mm"] }], system: ["Sticks"], lights: ["2x Aputure 600"], date: "2026-03-02" } };
+  const setup = { ...createSetup("Window"), description: "By the window", defaults: { cameras: [{ name: "A", lenses: ["35mm"] }], system: ["Sticks"], lights: ["2x Aputure 600"] } };
   one.heading = { indicator: "INT.", location: "KITCHEN", time: "DAY" };
   one.setups = [setup];
   one.shots = [
     { ...createShot(p), setupId: setup.id, notes: "She looks up" },
     { ...createShot(p), setupId: setup.id, own: { cameras: [{ name: "A", lenses: ["85mm"] }] } },
-    { ...createShot(p), own: { lights: ["Aputure 600"], grip: ["C-stand x3"], date: "2026-03-02" } },
+    { ...createShot(p), own: { lights: ["Aputure 600"], grip: ["C-stand x3"] } },
   ];
   two.shots = [{ ...createShot(p), own: { cameras: [{ name: "B", lenses: ["35mm"] }] } }];
   p.scenes = [one, two];
+  p.days = [{ id: "one", date: "2026-03-02", items: one.shots.map((shot) => ({ shotId: shot.id })) }];
   return p;
 }
 
@@ -44,7 +45,7 @@ describe("gear list", () => {
 
   it("adds up each day, with the most needed at once and where", () => {
     const days = gearList(sample());
-    expect(days.map((day) => day.date)).toEqual(["2026-03-02", ""]);
+    expect(days.map((day) => day.day?.date)).toEqual(["2026-03-02", undefined]);
     const [day] = days;
     expect(day).toMatchObject({ setups: 1, shots: 3 });
     const item = (name: string) => day!.items.find((one) => one.name === name);
@@ -92,7 +93,7 @@ describe("gear list", () => {
 
   it("prints a day as a group", () => {
     const layout = gearLayout(sample(), options(), extra);
-    expect(texts(layout.pages[0]!)).toEqual(expect.arrayContaining(["2026-03-02", "No date", "Aputure 600"]));
+    expect(texts(layout.pages[0]!)).toEqual(expect.arrayContaining(["Day 1, Mar 2", "Not on a day", "Aputure 600"]));
   });
 });
 

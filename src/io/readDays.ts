@@ -5,8 +5,8 @@
  * What a day or an item has that this app doesn't know is kept as it is, so a
  * schedule made in a newer copy of the app comes through whole.
  */
-import { byDate, isBlock, itemId, placeOf, sceneItems, setupItems } from "../model/schedule";
-import { isClockTime, setupOf, shotsOf } from "../model/setups";
+import { byDate, isBlock, isClockTime, itemId, placeOf, sceneItems, setupItems } from "../model/schedule";
+import { setupOf, shotsOf } from "../model/setups";
 import type { DayItem, Project, Scene, ShootDay, Shot } from "../model/types";
 import { type Raw, Skip, isRecord, need, nonEmpty, num, optString } from "./readValues";
 
@@ -68,10 +68,10 @@ export function readDays(raw: unknown, scenes: Scene[], notices: string[]): Shoo
 /* ---------- older projects ---------- */
 
 /** Before days there was a date on scenes, setups and shots, an order for the setups, and one time a day starts. */
-type Dated = { date?: string };
-type OldProject = Project & { setupOrder?: string[]; dayStart?: string };
+export type Dated = { date?: string };
+export type OldProject = Project & { setupOrder?: string[]; dayStart?: string };
 
-const dateOf = (on: Dated): string | undefined => on.date?.trim() || undefined;
+const dateOf = (on: object): string | undefined => (on as Dated).date?.trim() || undefined;
 
 function withoutDate<T extends object>(on: T): T {
   const { date: _old, ...rest } = on as T & Dated;
@@ -100,8 +100,8 @@ function placedOf(scene: Scene): Placed[] {
   const sceneDate = dateOf(scene.defaults);
   const loose = scene.shots.map((shot, at) => ({ shot, at })).filter(({ shot }) => !setupOf(scene, shot));
   const shotItem = (shot: Shot, date: string | undefined, setupId?: string): Placed => {
-    const own: Dated = shot.own ?? {};
-    return { item: { shotId: shot.id }, date: dateOf(own) ?? (own.date !== undefined && date ? "" : date), setupId };
+    const own = shot.own ?? {};
+    return { item: { shotId: shot.id }, date: dateOf(own) ?? ("date" in own && date ? "" : date), setupId };
   };
   const out: Placed[] = [];
   for (const setup of scene.setups ?? []) {

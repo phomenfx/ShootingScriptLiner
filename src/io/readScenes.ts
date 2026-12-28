@@ -7,11 +7,13 @@ import type {
   ListEntry,
   ProjectSettings,
   Scene,
+  SceneDefaults,
   Setup,
   SetupDefaults,
   Shot,
   ShotOwn,
 } from "../model/types";
+import type { Dated } from "./readDays";
 import { Skip, bool, isRecord, need, nonEmpty, num, optString, stringList, tagList } from "./readValues";
 
 export function readCameras(value: unknown): CameraRow[] | undefined {
@@ -45,7 +47,7 @@ export function readListEntries(value: unknown): ListEntry[] {
 
 function readOwn(raw: unknown): ShotOwn | undefined {
   if (!isRecord(raw)) return undefined;
-  const own: ShotOwn = {};
+  const own: ShotOwn & Dated = {};
   for (const key of ["indicator", "location", "time", "fps", "sync", "date", ...SCENE_TEXTS] as const) {
     const value = optString(raw[key]);
     if (value !== undefined) own[key] = value;
@@ -170,9 +172,10 @@ export function readScene(raw: unknown, settings: ProjectSettings, notices: stri
   };
   const sceneNumber = nonEmpty(raw.number);
   if (sceneNumber !== undefined) scene.number = sceneNumber;
+  const values: SceneDefaults & Dated = scene.defaults;
   for (const key of ["fps", "sync", "date", ...SCENE_TEXTS] as const) {
     const value = nonEmpty(defaults[key]);
-    if (value !== undefined) scene.defaults[key] = value;
+    if (value !== undefined) values[key] = value;
   }
   for (const key of SCENE_LISTS) {
     const value = tagList(defaults[key]);

@@ -16,8 +16,6 @@ export function serializeProject(project: Project, now: Date = new Date(), compa
     ...(project.script ? { script: project.script } : {}),
     settings: project.settings,
     scenes: project.scenes,
-    ...(project.setupOrder?.length ? { setupOrder: project.setupOrder } : {}),
-    ...(project.dayStart ? { dayStart: project.dayStart } : {}),
     ...(project.days?.length ? { days: project.days } : {}),
     ...(project.rooms?.length ? { rooms: project.rooms } : {}),
     ...(project.boards?.length ? { boards: project.boards } : {}),

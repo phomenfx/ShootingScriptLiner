@@ -37,7 +37,6 @@ function sample(): Project {
     audio: ["Boom"],
     fps: "24",
     sync: "sync",
-    date: "2026-11-14",
   };
   kitchen.setups = [{ id: "s3", name: "3", defaults: {} }];
   kitchen.shots = [
@@ -64,6 +63,7 @@ function sample(): Project {
     }),
   ];
   project.scenes = [kitchen, createScene({ indicator: "EXT.", location: "STREET", time: "NIGHT" })];
+  project.days = [{ id: "one", date: "2026-11-14", items: [{ shotId: "a" }, { shotId: "b" }] }];
   project.script = {
     fileName: "s.pdf",
     pageCount: 3,
@@ -150,6 +150,9 @@ describe("shot captions", () => {
     );
     // Shot a has its scene's audio; shot b deliberately has none.
     expect(shotCaption(project, found(project, "a"))).toContain("Boom");
+    // A line's own date is printed in place of its day's.
+    expect(shotCaption(project, found(project, "a"), { date: "2026-11-15" })).toContain("Sunday, November 15");
+    expect(shotCaption(project, found(project, "a"), { date: "" })).not.toContain("November");
   });
 
   it("a line or note can replace the shot's own fields", () => {
@@ -220,7 +223,7 @@ describe("shot list CSV", () => {
       Lens: "85mm + 135mm; 50mm",
       Audio: "",
       Sync: "MOS",
-      "Scheduled date": "2026-11-14",
+      Day: "2026-11-14",
       Pages: "2–3",
       Eighths: "4/8",
       Lines: "2",

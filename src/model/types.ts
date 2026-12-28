@@ -58,8 +58,6 @@ export type SceneDefaults = {
   audio: string[];
   fps?: string;
   sync?: string;
-  /** YYYY-MM-DD */
-  date?: string;
 } & SceneExtras;
 
 /** The values a setup gives its shots. Only those it sets: a missing one follows the scene. */
@@ -124,7 +122,6 @@ export type ShotOwn = {
   audio?: string[];
   fps?: string;
   sync?: string;
-  date?: string;
 } & SceneExtras;
 
 /**
@@ -150,6 +147,7 @@ export type MarkOwn = {
   audio?: string[];
   fps?: string;
   sync?: string;
+  /** Printed in place of its day's date. YYYY-MM-DD */
   date?: string;
   /**
    * This line's or note's own caption checkboxes, where they differ from its
@@ -615,10 +613,6 @@ export type Project = {
   script?: ScriptInfo;
   settings: ProjectSettings;
   scenes: Scene[];
-  /** Setup ids in the order they will be shot. Setups it doesn't name come after. */
-  setupOrder?: string[];
-  /** When a shooting day starts, as "07:30". Missing: DAY_START. */
-  dayStart?: string;
   /** Shooting days, by date. Those with no date come last. */
   days?: ShootDay[];
   /** Rooms setups can share. */

@@ -14,17 +14,16 @@ import type {
   Asset,
   Mark,
   Sheet,
-  Project,
   Room, Scene,
   ScriptInfo,
   ScriptPage,
 } from "../model/types";
-import { isClockTime } from "../model/setups";
+import { isClockTime } from "../model/schedule";
 import { blankSheet } from "../model/rooms";
 import { framesFollowShots } from "../model/frameLinks";
 import { migrateV1 } from "./migrateV1";
 import { ProjectReadError, type ReadResult, Skip, isRecord, nonEmpty, num, optString } from "./readValues";
-import { readDays } from "./readDays";
+import { datesToDays, type OldProject, readDays } from "./readDays";
 import { readScene } from "./readScenes";
 import { type MarkContext, readMark } from "./readMarks";
 import { readSettings } from "./readSettings";
@@ -281,7 +280,7 @@ function readV2(input: unknown): ReadResult {
   checkRoomLinks(scenes, rooms);
   const boards = readBoards(raw.boards, ctx, notices);
 
-  const project: Project = {
+  const project: OldProject = {
     version: 2,
     dataRevision: DATA_REVISION,
     name: nonEmpty(raw.name) ?? "Untitled",
@@ -320,8 +319,8 @@ function readV2(input: unknown): ReadResult {
       scenesView: v.scenesView === "table" ? "table" : "list",
     };
   }
-  // A linked frame is kept with its shot.
-  return { project: framesFollowShots(project), notices };
+  // A linked frame is kept with its shot. The dates of an older project become days.
+  return { project: framesFollowShots(datesToDays(project)), notices };
 }
 
 /**
@@ -337,7 +336,10 @@ export function readProjectJson(json: string, script?: ScriptInfo): ReadResult {
     throw new ProjectReadError("This file is not a project: it could not be read as JSON.");
   }
   if (!isRecord(raw)) throw new ProjectReadError("This file is not a project.");
-  if (raw.version === 1) return migrateV1(raw, script);
+  if (raw.version === 1) {
+    const { project, notices } = migrateV1(raw, script);
+    return { project: datesToDays(project), notices };
+  }
   if (raw.version === 2 || raw.version === 3 || raw.version === 4) return readV2(raw);
   if (typeof raw.version === "number" && raw.version > 4) {
     throw new ProjectReadError(

@@ -19,7 +19,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 - **Find on script** (Ctrl+F), with every match highlighted.
 - **Update script**: load a new draft and your lines move to where their text is now, across pages too. Whatever isn't certain stays put and is listed for you to check. Scenes that are new in the draft can go into the scene list in their place, without renumbering your shots. It needs text in both PDFs, so a scan has to go through text recognition first.
 - **Coverage check** (View menu or Alt+C, off by default) tints text in scenes that no line runs past. It needs text in the PDF, and never prints.
-- **Project check** (View menu or Alt+P) lists what is still open: shots with no line, lines with no shot, scenes with no shots, and text no line covers. Setups, times, dates and storyboard frames are checked once you use them. Click an item to go to it.
+- **Project check** (View menu or Alt+P) lists what is still open: shots with no line, lines with no shot, scenes with no shots, and text no line covers. Setups, times, days and storyboard frames are checked once you use them. Click an item to go to it.
 - **Search everything** (Ctrl+Shift+F) finds scenes, shots, setups, storyboard frames and notes from any tab.
 - **Add coverage**: right-click a scene and pick a pattern, like a master, singles and an insert. It finds who is in the scene and adds the shots in one step. Keep a scene's own shots as a pattern, or edit the patterns in Settings.
 - **Detect scenes** from the script's headings, using its printed scene numbers if it has them.
@@ -27,10 +27,10 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 ### Scenes and shots
 
 - **Scene list** with drag-and-drop, collapse, search, and show or hide per shot or scene.
-- **Shot fields**: shot type, angle, subject, cast, tags, additional info, movement, system, cameras and lenses, audio, FPS, sync, scheduled date, status, priority, setup, estimated time and notes. Scene values flow down to setups and shots until one sets its own, and a gray value with a closed lock is one that is passed down.
+- **Shot fields**: shot type, angle, subject, cast, tags, additional info, movement, system, cameras and lenses, audio, FPS, sync, day, status, priority, setup, estimated time and notes. Scene values flow down to setups and shots until one sets its own, and a gray value with a closed lock is one that is passed down.
 - **Numbering**: `1A, 1B` or `1.1, 1.2`, counted by position, or type your own numbers (gaps like `1A, 1C` and inserts like `5A` are fine).
 - **Suggestion lists** for shot type, angle, cast, movement, system, lenses, audio and FPS, editable per project. Cast stays with its project.
-- **Shot list table**: group by scene or shoot date, reorder, resize and hide columns, filter, zoom, edit cells and paste blocks from a spreadsheet.
+- **Shot list table**: group by scene or shooting day, reorder, resize and hide columns, filter, zoom, edit cells and paste blocks from a spreadsheet.
 - **Choose your columns**: camera, lighting, wardrobe, props and more. Add your own, turn off the ones a project doesn't need, and sort or filter by any of them.
 - **Setups**: group shots that share a camera and lighting position, give them their values and time in one place, and put the setups in shooting order with start times.
 - **Script, Setups and Storyboards tabs**: each setup has a page to sketch its plan on, and storyboards have frames and pages of their own. They use the same drawing tools as the script plus an Eraser, and their marks never count toward a shot's pages or lines. They print on their own or with the script.

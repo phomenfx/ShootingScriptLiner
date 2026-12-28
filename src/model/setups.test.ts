@@ -8,6 +8,7 @@ import { createProject, createScene } from "./defaults";
 import { deleteScene, findShot, setShotOwn, type Edit } from "./edits";
 import { insertOutline, outlineClipOf } from "./outlineClipboard";
 import { guessMapping, planImport } from "./shotImport";
+import { moveInShooting, setDayValue, setupsInShooting } from "./schedule";
 import {
   addSetup,
   createSetup,
@@ -18,17 +19,14 @@ import {
   linkShotByName,
   linkShots,
   moveInScene,
-  moveInShooting,
   nextSetupName,
   pickCamera,
   sceneMinutes,
-  setDayStart,
   setCameraLenses,
   setFollowedCameras,
   setSetupValue,
   setupOf,
   setupsInScript,
-  setupsInShooting,
   shotMinutes,
 } from "./setups";
 import { renameSetup, setSetupInfo, setupColumns } from "./setupTable";
@@ -231,23 +229,25 @@ describe("the setups table", () => {
     expect(ids(setupsInScript(project))).toEqual(["s1", "s2", "s3"]);
     project = put(project, "s2", "place", "1");
     expect(ids(setupsInShooting(project))).toEqual(["s2", "s3", "s1"]);
-    // A new setup comes last, and deleted ones leave the order.
+    // A new setup is on no day, so it comes last. Deleted ones leave the order.
     project = run(project, addSetup("k", { ...createSetup("1-3"), id: "s4" }), deleteSetup("s3"));
     expect(ids(setupsInShooting(project))).toEqual(["s2", "s1", "s4"]);
-    expect(project.setupOrder).not.toContain("s3");
+    expect(run(project, moveInShooting("s4", 2))).toBe(project);
+    expect(ids(setupsInShooting(run(project, moveInShooting("s4", 1))))).toEqual(["s2", "s4", "s1"]);
     expect(ids(setupsInScript(run(project, moveInScene("s4", -1))))).toEqual(["s1", "s4", "s2"]);
   });
 
   it("starts each setup after the ones before it, day by day", () => {
-    let project = run(sample(), moveInShooting("s3", 0));
+    let project = sample();
     const starts = () => ["s3", "s1", "s2"].map((id) => read(project, id, "start").text);
+    expect(starts()).toEqual(["", "", ""]); // on no day
+    project = run(project, moveInShooting("s3", 0));
     expect(starts()).toEqual(["8:00 AM", "8:30 AM", "8:30 AM"]); // 1-1 has no time yet
-    project = run(project, setSetupInfo("s1", "minutes", 210), setDayStart("09:15"));
+    project = run(project, setSetupInfo("s1", "minutes", 210), setDayValue(project.days![0]!.id, "call", "09:15"));
     expect(starts()).toEqual(["9:15 AM", "9:45 AM", "1:15 PM"]);
-    expect(reopen(project).dayStart).toBe("09:15");
-    project = run(project, setSetupValue("s2", "date", "2027-01-09"), setDayStart(""));
-    expect(starts()).toEqual(["8:00 AM", "8:30 AM", "8:00 AM"]);
-    expect(project).not.toHaveProperty("dayStart");
+    // A date typed in the table makes the day it needs, which starts when the last one does.
+    project = put(project, "s2", "date", "2027-01-09");
+    expect(starts()).toEqual(["9:15 AM", "9:45 AM", "9:15 AM"]);
   });
 
   it("adds typed tags to the project's lists", () => {
@@ -258,14 +258,13 @@ describe("the setups table", () => {
 
 describe("saving", () => {
   it("writes version 3 only with setups, and reads back the same", () => {
-    const project = run(sample(), pickCamera("b", 1), moveInShooting("s3", 0));
+    const project = run(sample(), pickCamera("b", 1));
     expect(JSON.parse(serializeProject(project)).version).toBe(3);
     const back = reopen(project);
     expect(back.scenes).toEqual(project.scenes);
-    expect(back.setupOrder).toEqual(project.setupOrder);
     const plain = run(project, deleteSetup("s1"), deleteSetup("s2"), deleteSetup("s3"));
     expect(JSON.parse(serializeProject(plain)).version).toBe(2);
-    expect(serializeProject(plain)).not.toMatch(/setups|setupId|setupOrder|setupCamera/);
+    expect(serializeProject(plain)).not.toMatch(/setups|setupId|setupCamera/);
     expect(JSON.parse(serializeProject(run(project, deleteScene("k"), deleteScene("p")))).version).toBe(2);
   });
 
@@ -286,12 +285,12 @@ describe("saving", () => {
     raw.scenes[0].setups[1].defaults.cameras.pop();
     raw.scenes[0].setups.push("nonsense");
     raw.scenes[1].shots[0].setupId = "s1";
-    raw.setupOrder = ["gone", "s2", "s2"];
+    raw.setupOrder = ["gone", "s2", "s2"]; // from an older project
     const { project, notices } = readProjectJson(JSON.stringify(raw));
     expect(notices).toEqual(["Skipped setup 3 of scene 1: it is not a record."]);
     expect(findShot(project, "b")!.shot).not.toHaveProperty("setupCamera");
     expect(findShot(project, "d")!.shot).not.toHaveProperty("setupId");
-    expect(project.setupOrder).toEqual(["s2"]);
+    expect(project.days).toEqual([{ id: "day-no-date", items: [{ shotId: "b" }, { shotId: "c" }] }]);
   });
 });
 

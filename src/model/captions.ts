@@ -7,12 +7,13 @@ import type { FoundShot } from "./edits";
 import { CAPTION_FIELDS, choiceLabel } from "./registry";
 import { EXTRA_FIELDS, fieldOn, SCENE_LISTS, SCENE_TEXTS, type SceneExtras } from "./shotFields";
 import { joinShotNumber, sceneNumber, shotSuffixes } from "./numbering";
+import { placeOf } from "./schedule";
 import { setupCameras, setupOf } from "./setups";
 import { shotIdLabel } from "./shotList";
 import type { CameraRow, CaptionDivider, CaptionField, MarkOwn, Project, Scene, SetupDefaults, Shot, ShotOwn } from "./types";
 
 export type EffectiveShot = Required<Pick<ShotOwn, "indicator" | "location" | "time" | "movement" | "system" | "cameras" | "audio">> &
-  Pick<ShotOwn, "fps" | "sync" | "date" | keyof SceneExtras>;
+  Pick<ShotOwn, "fps" | "sync" | keyof SceneExtras>;
 
 /** Every inheritable value as the shot uses it: its override when unlocked, else its setup's, else the scene's. */
 export function effectiveShot(scene: Scene, shot: Shot): EffectiveShot {
@@ -49,7 +50,6 @@ function layered(scene: Scene, setup: SetupDefaults, own: ShotOwn): EffectiveSho
     audio: own.audio ?? d.audio ?? [],
     fps: own.fps ?? d.fps,
     sync: own.sync ?? d.sync,
-    date: own.date ?? d.date,
   };
 }
 
@@ -188,7 +188,7 @@ export function captionFieldText(project: Project, found: FoundShot, fieldId: st
     case "sync":
       return choiceLabel("sync", own?.sync !== undefined ? own.sync : e.sync, lists);
     case "date": {
-      const date = own?.date !== undefined ? own.date : e.date;
+      const date = own?.date !== undefined ? own.date : placeOf(project, shot.id)?.day.date;
       return date ? formatExcelDate(date, project.settings.captions.dateFormat) : "";
     }
     case "notes":

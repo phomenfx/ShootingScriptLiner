@@ -168,3 +168,24 @@ describe("shot and scene numbers from the file", () => {
     expect(guessMapping(["Gear", "Support"])).toEqual(["new", "system"]);
   });
 });
+
+describe("days", () => {
+  it("are made for the dates in the file, and nothing changes the second time", () => {
+    const rows = [
+      ["Scene", "Shot", "Scheduled date"],
+      ["1", "A", "2026-03-03"],
+      ["1", "B", "2026-03-02"],
+      ["1", "C", ""],
+      ["1", "D", "Day 3"],
+    ];
+    const mapping = guessMapping(rows[0]!);
+    const plan = planImport(createProject(), rows, mapping, "update");
+    const [a, b, , d] = plan.project.scenes[0]!.shots.map((shot) => shot.id);
+    expect(plan.project.days!.map((day) => [day.date, day.items])).toEqual([["2026-03-02", [{ shotId: b }]], ["2026-03-03", [{ shotId: a }]], [undefined, [{ shotId: d }]]]);
+    expect(planImport(plan.project, rows, mapping, "update")).toMatchObject({ updatedShots: 0, unchangedShots: 4, newShots: 0 });
+    // Only the day differs: that still counts as a change.
+    const moved = planImport(plan.project, [rows[0]!, ["1", "A", "2026-03-02"]], mapping, "update");
+    expect(moved).toMatchObject({ updatedShots: 1 });
+    expect(moved.project.days![0]!.items).toEqual([{ shotId: b }, { shotId: a }]);
+  });
+});

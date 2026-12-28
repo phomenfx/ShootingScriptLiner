@@ -11,8 +11,9 @@ import { formatEighths, formatPageRange, shotLength } from "./pageLength";
 import { choiceEntries, choiceLabel, keyForText, keyForTypedText } from "./registry";
 import { sceneNumber } from "./numbering";
 import { linkShotByName, pickCamera, setupOf } from "./setups";
+import { dayText, placeOf, sendToTyped } from "./schedule";
 import { shotIdLabel } from "./shotList";
-import type { CameraRow, CustomField, ListEntry, Project, Scene, Shot, ShotOwn } from "./types";
+import type { CameraRow, CustomField, ListEntry, Project, Scene, ShootDay, Shot, ShotOwn } from "./types";
 
 export type CellValue = {
   text: string;
@@ -323,7 +324,14 @@ const ALL_COLUMNS: TableColumn[] = [
     (v, p) => choiceLabel("sync", v, p.settings.lists),
     (t, p) => keyForText("sync", t, p.settings.lists)
   ),
-  inheritedColumn("date", "Date", 6.5, (v) => v ?? "", (t) => t.trim()),
+  {
+    id: "date",
+    label: "Day",
+    width: 6.5,
+    sortBy: (project, _s, shot) => placeOf(project, shot.id)?.dayIndex,
+    read: (project, _s, shot) => ({ text: dayText(project, placeOf(project, shot.id)?.day) }),
+    write: (_p, shot, text) => sendToTyped([shot.id], text),
+  },
   textColumn("notes", "Notes", 10),
   inheritedColumn("indicator", "INT/EXT", 5, (v) => v ?? "", (t) => t.trim()),
   inheritedColumn("location", "Location", 9, (v) => v ?? "", (t) => t.trim()),
@@ -408,26 +416,21 @@ export function moveColumn(order: string[], id: string, target: string, after: b
   return without;
 }
 
-/* ---------- grouping by date ---------- */
+/* ---------- grouping by day ---------- */
 
-export type DateGroup = {
-  /** YYYY-MM-DD, or "" for shots with no date. */
-  date: string;
+export type DayGroup = {
+  /** Missing for shots on no day. */
+  day?: ShootDay;
   items: { scene: Scene; sceneIndex: number; shot: Shot }[];
 };
 
-/** Shown shots grouped by their shoot date (their own, or their setup's or scene's), earliest first, undated last. */
-export function groupByDate(rows: TableScene[]): DateGroup[] {
-  const groups = new Map<string, DateGroup>();
-  for (const { scene, sceneIndex, shots } of rows) {
-    for (const shot of shots) {
-      const date = effectiveShot(scene, shot).date?.trim() ?? "";
-      let group = groups.get(date);
-      if (!group) groups.set(date, (group = { date, items: [] }));
-      group.items.push({ scene, sceneIndex, shot });
-    }
-  }
-  return [...groups.values()].sort((a, b) => (!a.date ? 1 : !b.date ? -1 : a.date.localeCompare(b.date)));
+/** Shown shots under the day they are on, in the order they are shot. Those on no day come last, in script order. */
+export function groupByDay(project: Project, rows: TableScene[]): DayGroup[] {
+  const items = rows.flatMap(({ scene, sceneIndex, shots }) => shots.map((shot) => ({ scene, sceneIndex, shot })));
+  const orderOf = ({ shot }: { shot: Shot }) => placeOf(project, shot.id)?.index ?? 0;
+  return [...(project.days ?? []), undefined]
+    .map((day): DayGroup => ({ day, items: items.filter(({ shot }) => placeOf(project, shot.id)?.day === day).sort((a, b) => orderOf(a) - orderOf(b)) }))
+    .filter((group) => group.items.length > 0);
 }
 
 /* ---------- filters ---------- */

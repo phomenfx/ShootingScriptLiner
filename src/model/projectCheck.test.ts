@@ -24,15 +24,16 @@ describe("project check", () => {
     expect(found(p)).toEqual({ lines: ["1B"], unlinked: ["Line on page 1", "Line on page 1"] });
   });
 
-  it("asks for setups, times, dates and frames only once they are used", () => {
+  it("asks for setups, times, days and frames only once they are used", () => {
     const p = make([{}, {}]);
     p.marks = [line("l1", "s0"), line("l2", "s1")];
     expect(found(p)).toEqual({});
     const setup = createSetup("1-1");
     p.scenes[0]!.setups = [setup, createSetup("1-2")];
-    p.scenes[0]!.shots[0] = { ...p.scenes[0]!.shots[0]!, setupId: setup.id, estimatedMinutes: 10, own: { date: "2026-01-02" } };
+    p.scenes[0]!.shots[0] = { ...p.scenes[0]!.shots[0]!, setupId: setup.id, estimatedMinutes: 10 };
+    p.days = [{ id: "one", items: [{ shotId: "s0" }] }];
     p.scenes[0]!.frames = [createFrame("s0"), createFrame()];
-    expect(found(p)).toEqual({ setups: ["1B"], emptySetups: ["Setup 1-2"], times: ["1B"], dates: ["1B"], frames: ["Frame 1A", "Frame not linked"], looseFrames: ["Frame not linked 1"] });
+    expect(found(p)).toEqual({ setups: ["1B"], emptySetups: ["Setup 1-2"], times: ["1B"], days: ["1B"], frames: ["Frame 1A", "Frame not linked"], looseFrames: ["Frame not linked 1"] });
   });
 
   it("counts a setup's time for its shots", () => {

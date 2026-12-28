@@ -1,14 +1,14 @@
 /*
  * Several shots selected in the Scenes list (Ctrl- or Shift-click): change
- * status, priority, scheduled date, shot type or visibility for all of them at once.
+ * status, priority, day, shot type or visibility for all of them at once.
  */
 import * as commands from "../../commands";
-import { effectiveShot } from "../../model/captions";
 import * as edits from "../../model/edits";
 import { choiceEntries } from "../../model/registry";
 import { fieldOn } from "../../model/shotFields";
 import type { Project, Shot } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
+import { DayPicker } from "./DayForms";
 import { SetupPicker } from "./ShotSceneForms";
 import { Field, Footer, FooterButton, Group, Select } from "./parts";
 
@@ -35,7 +35,6 @@ export function MultiShotInspector({ project, ids }: { project: Project; ids: st
 
   const status = shared((f) => f.shot.status);
   const priority = shared((f) => f.shot.priority);
-  const date = shared((f) => effectiveShot(f.scene, f.shot).date ?? "");
   const type = shared((f) => f.shot.type ?? "");
   // A setup belongs to one scene, so only shots of one scene can share it.
   const scene = found.every((f) => f.scene === found[0]?.scene) ? found[0]?.scene : undefined;
@@ -69,24 +68,8 @@ export function MultiShotInspector({ project, ids }: { project: Project; ids: st
             </Field>
           )}
           {on("date") && (
-            <Field label="Scheduled date" hint="Sets each shot's own date. Clear it to follow the scene again.">
-              <input
-                className="pf-input"
-                type="date"
-                aria-label="Scheduled date of all"
-                value={date === MIXED ? "" : date}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  updateAll(ids, (shot) => {
-                    const own = { ...shot.own };
-                    if (value) own.date = value;
-                    else delete own.date;
-                    const next: Shot = { ...shot, own };
-                    if (Object.keys(own).length === 0) delete next.own;
-                    return next;
-                  });
-                }}
-              />
+            <Field label="Day">
+              <DayPicker project={project} ids={ids} label="Day of all" />
             </Field>
           )}
           {on("type") && (

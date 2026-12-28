@@ -10,7 +10,8 @@ import { addCustomField, customFieldFor, customFields, fieldNamed, isCustomId } 
 import { allColumns, parseCellBlock } from "./shotTable";
 import { findSceneByNumber, findShotBySuffix, insertScene, insertShot, sceneNumber, sceneNumbers, shotNumber, toShotIdStyle } from "./numbering";
 import { EXTRA_FIELDS, SCENE_LISTS, SCENE_TEXTS, type ExtraField } from "./shotFields";
-import type { CustomField, Project, SceneHeading } from "./types";
+import { placeOf } from "./schedule";
+import type { CustomField, Project, SceneHeading, Shot } from "./types";
 
 export type ImportField =
   | "skip"
@@ -73,7 +74,7 @@ const IMPORT_FIELDS: { id: ImportField; label: string; names: string[] }[] = [
   { id: "audio", label: "Audio", names: ["audio", "sound", "mic", "mics"] },
   { id: "fps", label: "FPS", names: ["fps", "frame rate", "framerate"] },
   { id: "sync", label: "Sync", names: ["sync", "sync sound"] },
-  { id: "date", label: "Scheduled date", names: ["scheduled date", "day scheduled", "date", "shoot date", "scheduled", "schedule", "shoot day", "day"] },
+  { id: "date", label: "Day", names: ["scheduled date", "day scheduled", "date", "shoot date", "scheduled", "schedule", "shoot day", "day"] },
   { id: "notes", label: "Notes", names: ["notes", "note", "comments", "comment", "description"] },
   ...EXTRA_FIELDS.map((f) => ({ id: f.id, label: f.label, names: [...f.names] })),
   { id: "color", label: "Color", names: ["color", "colour"] },
@@ -404,9 +405,11 @@ export function planImport(project: Project, rows: string[][], chosen: ImportFie
     else newShots += 1;
   }
 
-  const was = new Map(project.scenes.flatMap((s) => s.shots.map((shot) => [shot.id, JSON.stringify(shot)])));
+  /** All of a shot, and the day it is on. */
+  const whole = (p: Project, shot: Shot) => JSON.stringify([shot, placeOf(p, shot.id)?.day.id]);
+  const was = new Map(project.scenes.flatMap((s) => s.shots.map((shot) => [shot.id, whole(project, shot)])));
   const matched = next.scenes.flatMap((s) => s.shots).filter((s) => existing.has(s.id) && touched.has(s.id));
-  const updatedShots = matched.filter((s) => JSON.stringify(s) !== was.get(s.id)).length;
+  const updatedShots = matched.filter((s) => whole(next, s) !== was.get(s.id)).length;
   return {
     project: next,
     newScenes: next.scenes.length - project.scenes.length,

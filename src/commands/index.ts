@@ -18,4 +18,5 @@ export * from "./setups";
 export * from "./sheets";
 export * from "./frames";
 export * from "./rooms";
+export * from "./schedule";
 export * from "./view";

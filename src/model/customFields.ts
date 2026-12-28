@@ -22,7 +22,7 @@ const norm = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
 const RESERVED = new Set(
   [
     "Scene", "Shot", "Revision", "Status", "Priority", "Type", "Size", "Shot type", "Angle", "Subject", "Cast", "Additional info", "Tags",
-    "Setup", "Est. time", "Est. minutes", "Movement", "System", "Camera", "Lens", "Audio", "FPS", "Sync", "Date", "Scheduled date", "Notes",
+    "Setup", "Est. time", "Est. minutes", "Movement", "System", "Camera", "Lens", "Audio", "FPS", "Sync", "Day", "Date", "Scheduled date", "Notes",
     "Indicator", "INT/EXT", "Location", "Time", "Time of day", "Pages", "Eighths", "Lines", "Color", ...EXTRA_FIELDS.map((f) => f.label),
   ].map(norm)
 );

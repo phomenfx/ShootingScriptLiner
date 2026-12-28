@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { CAPTION_FIELDS } from "../model/registry";
 import type { LineMark, Project, ScriptInfo, TextMark } from "../model/types";
 import { migrateV1, placeUnplacedV1Marks } from "./migrateV1";
+import { datesToDays } from "./readDays";
 import { ProjectReadError, readProjectJson } from "./readProject";
 import { compareScript, describeScript } from "./scriptIdentity";
 import { serializeProject } from "./writeProject";
@@ -371,14 +372,15 @@ describe("version 1 migration: a save opened without its script PDF", () => {
   });
 });
 
-describe("version 2 reader and writer", () => {
-  const { project } = migrate();
+describe("reader and writer", () => {
+  // Opening it turns its dates into days.
+  const project = datesToDays(migrate().project);
   const saved = () => JSON.parse(serializeProject(project, new Date("2026-11-12T10:00:00Z")));
   const read = (raw: unknown) => readProjectJson(JSON.stringify(raw));
 
-  it("writes version 2 with file details, and reads back the same project", () => {
+  it("writes version 4 with file details, and reads back the same project", () => {
     const raw = saved();
-    expect(raw).toMatchObject({ version: 2, savedAt: "2026-11-12T10:00:00.000Z", appVersion: "test" });
+    expect(raw).toMatchObject({ version: 4, savedAt: "2026-11-12T10:00:00.000Z", appVersion: "test" });
     const { project: back, notices } = read(raw);
     expect(notices).toEqual([]);
     expect(back).toEqual({ ...project, savedAt: raw.savedAt, appVersion: "test" });
@@ -422,7 +424,8 @@ describe("version 2 reader and writer", () => {
     expect(line(back, "line-linked")).toMatchObject({ color: "#FF0000" });
     expect(line(back, "line-linked").shotId).toBeUndefined();
     expect(note(back, "note-follows-shot")).toMatchObject({ text: "", color: "#111111" });
-    expect(notices).toHaveLength(3);
+    // Three marks, and its two shots on the day.
+    expect(notices).toHaveLength(5);
     expect(notices[0]).toBe("Line 1 on page 1 was linked to a shot that no longer exists, so it was unlinked.");
   });
 

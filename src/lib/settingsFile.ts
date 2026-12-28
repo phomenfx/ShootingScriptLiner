@@ -170,7 +170,7 @@ const ENTRIES: Entry[] = [
   plain("performance.pagesKeptLoaded", "maxMountedPdfPages", `Pages kept loaded in Continuous scroll, ${MIN_MAX_MOUNTED_PDF_PAGES} to ${MAX_MAX_MOUNTED_PDF_PAGES}. Fewer uses less memory`, range(MIN_MAX_MOUNTED_PDF_PAGES, MAX_MAX_MOUNTED_PDF_PAGES)),
 
   { section: "Shot list table" },
-  plain("table.groupBy", "tableGroupBy", 'Group the table\'s rows by "scene", by shoot "date", or "none" for one list', oneOf(["scene", "date", "none"])),
+  plain("table.groupBy", "tableGroupBy", 'Group the table\'s rows by "scene", by shooting day ("date"), or "none" for one list', oneOf(["scene", "date", "none"])),
   plain("table.zoom", "tableZoom", "Table zoom, 0.5 to 2 (1 is 100%)", (v) => {
     const n = range(0.5, 2, false)(v);
     return n === undefined ? undefined : Math.round((n as number) * 10) / 10;
@@ -230,7 +230,7 @@ const ENTRIES: Entry[] = [
   inside("shotListPdf", "scalePercent", ["scalePct"], "Size when not fitting, in percent, 25 to 200", range(25, 200)),
   inside("shotListPdf", "fontSize", ["fontSizePt"], "Text size in points, 5 to 24", range(5, 24, false)),
   inside("shotListPdf", "font", ["font"], "Font name", text),
-  inside("shotListPdf", "groupBy", ["groupBy"], 'Group shots by "scene" or by shoot "date"', oneOf(["scene", "date"])),
+  inside("shotListPdf", "groupBy", ["groupBy"], 'Group shots by "scene" or by shooting day ("date")', oneOf(["scene", "date"])),
   inside("shotListPdf", "newPagePerGroup", ["newPagePerGroup"], "Start each group on a new page: true or false", bool),
   inside("shotListPdf", "checkbox", ["checkbox"], "A box per shot to tick off on set: true or false", bool),
   inside("shotListPdf", "colorDot", ["colorDot"], "A dot in each shot's color: true or false", bool),

@@ -75,7 +75,7 @@ export type PrefsValues = {
   hiddenTableColumns: string[];
   /** Shot list table column order, by column id (empty: the built-in order). */
   tableColumnOrder: string[];
-  /** Shot list table rows grouped by scene or by shoot date. */
+  /** Shot list table rows grouped by scene or by shooting day. */
   tableGroupBy: "scene" | "date" | "none";
   /** Shot list table column widths the user dragged, in rem, by column id. */
   tableColumnWidths: Record<string, number>;

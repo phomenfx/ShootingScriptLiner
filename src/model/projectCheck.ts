@@ -1,12 +1,12 @@
 /*
- * Project check: what is still open, in groups. Setups, times, dates and
+ * Project check: what is still open, in groups. Setups, times, days and
  * frames only count once the project uses them, so a plain lined script isn't
  * told off for having no storyboard. Cut shots never count.
  */
-import { effectiveShot } from "./captions";
 import { findShot } from "./edits";
 import { frameLabels } from "./frames";
 import { fieldOn } from "./shotFields";
+import { placeOf } from "./schedule";
 import { lineCountsByShot, listScenes } from "./shotList";
 import { setupMinutes, setupOf } from "./setups";
 import type { Project, Scene, Shot } from "./types";
@@ -36,8 +36,7 @@ export function checkProject(project: Project): CheckGroup[] {
     return shot.estimatedMinutes ?? setup?.minutes;
   };
   const timed = fieldOn(project, "estimatedMinutes") && (shots.some(({ scene, shot }) => time(scene, shot) !== undefined) || setups.some(({ scene, setup }) => setupMinutes(scene, setup) !== undefined));
-  const date = (scene: Scene, shot: Shot) => effectiveShot(scene, shot).date;
-  const dated = fieldOn(project, "date") && shots.some(({ scene, shot }) => !!date(scene, shot));
+  const scheduled = fieldOn(project, "date") && shots.some(({ shot }) => placeOf(project, shot.id));
   const inSetups = fieldOn(project, "setup") && setups.length > 0;
 
   const groups: CheckGroup[] = [
@@ -53,7 +52,7 @@ export function checkProject(project: Project): CheckGroup[] {
     { id: "setups", label: "Shots with no setup", items: inSetups ? shotsWhere((shot, scene) => !setupOf(scene, shot)) : [] },
     { id: "emptySetups", label: "Setups with no shots", items: inSetups ? setups.filter(({ scene, setup }) => !scene.shots.some((shot) => shot.setupId === setup.id)).map(({ setup }) => ({ label: `Setup ${setup.name}`, detail: setup.description, to: { kind: "setup", id: setup.id } })) : [] },
     { id: "times", label: "Shots with no time", items: timed ? shotsWhere((shot, scene) => time(scene, shot) === undefined) : [] },
-    { id: "dates", label: "Shots with no scheduled date", items: dated ? shotsWhere((shot, scene) => !date(scene, shot)) : [] },
+    { id: "days", label: "Shots not on a day", items: scheduled ? shotsWhere((shot) => !placeOf(project, shot.id)) : [] },
     { id: "frames", label: "Empty storyboard frames", items: frames.filter((frame) => frame.marks.length === 0).map((frame) => frameItem(frame.id)) },
     { id: "looseFrames", label: "Frames not linked to a shot", items: frames.filter((frame) => !findShot(project, frame.shotId)).map((frame, i) => ({ ...frameItem(frame.id), label: `Frame not linked ${i + 1}`, detail: frame.caption })) },
   ];

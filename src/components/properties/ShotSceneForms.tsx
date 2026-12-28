@@ -13,6 +13,8 @@ import { cameraLabel as cameraName, findSetup, sceneMinutes, setFollowedCameras,
 import { renameSetup, setSetupInfo } from "../../model/setupTable";
 import * as edits from "../../model/edits";
 import { framesOf } from "../../model/frames";
+import { placeOf, sceneItems, setupItems } from "../../model/schedule";
+import { DayPicker } from "./DayForms";
 import { FrameChips } from "./FrameForm";
 import { describeLength, formatEighths, formatPageRange, sceneLength, shotLength } from "../../model/pageLength";
 import { shotIdLabel } from "../../model/shotList";
@@ -135,7 +137,7 @@ const FORM_FIELDS = [
   { id: "fps", label: "FPS", inherits: true, list: false },
   { id: "audio", label: "Audio", inherits: true, list: true, wide: true },
   { id: "sync", label: "Sync", inherits: true, list: false },
-  { id: "date", label: "Scheduled date", inherits: true, list: false, wide: true, type: "date" },
+  { id: "date", label: "Day", inherits: false, list: false, type: "date" },
   ...EXTRA_FIELDS,
 ] as const;
 
@@ -287,7 +289,8 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
   };
   const setup = setupOf(scene, shot);
   /** The shot's own value of a Shot field. */
-  const valueOf = <K extends MarkField>(key: K): MarkOwn[K] => (key === "setup" ? setup?.name : shot[key as Exclude<K, "setup">]) as MarkOwn[K];
+  const valueOf = <K extends MarkField>(key: K): MarkOwn[K] =>
+    (key === "setup" ? setup?.name : key === "date" ? placeOf(project, shot.id)?.day.date : shot[key as Exclude<K, "setup" | "date">]) as MarkOwn[K];
   /** The value a Shot field shows: the mark's own when unlocked, else the shot's. */
   const shown = <K extends MarkField>(key: K): MarkOwn[K] => (isOwn(key) ? markOwn[key] : valueOf(key));
   /** Writes a Shot field to the mark when unlocked, else to the shot. */
@@ -408,7 +411,15 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
       );
     } else {
       const key = f.id as MarkField;
-      control = withMarkLock(key, <FieldInput project={project} field={f} value={shown(key)} onChange={(value) => write(key, value as never)} onBlur={relockMarkIfEmpty(key)} />);
+      const isDay = key === "date" && !isOwn(key);
+      control = withMarkLock(
+        key,
+        isDay ? (
+          <DayPicker project={project} ids={[shot.id]} />
+        ) : (
+          <FieldInput project={project} field={f} value={shown(key)} onChange={(value) => write(key, value as never)} onBlur={relockMarkIfEmpty(key)} />
+        )
+      );
     }
     return (
       <Field key={f.id} label={f.label} wide={f.wide} {...print(f.id)}>
@@ -679,7 +690,7 @@ function DefaultFields({ project, values, note, follows, onChange }: DefaultFiel
       </Field>
     );
   };
-  return ["Camera", "Sound", "Departments", "Schedule"].map((label) => {
+  return ["Camera", "Sound", "Departments"].map((label) => {
     const fields = groupIds(label).map(defaultField);
     return (
       fields.some(Boolean) && (
@@ -773,6 +784,11 @@ export function SetupInspector({ project, scene, setup }: { project: Project; sc
           {fieldOn(project, "estimatedMinutes") && (
             <Field label="Est. time" hint="Counts once for the whole setup, in place of its shots' estimates.">
               <NumberInput label="Setup time in minutes" value={setup.minutes} min={0} max={9999} unit="min" allowEmpty onChange={(value) => apply(setSetupInfo(setup.id, "minutes", value))} />
+            </Field>
+          )}
+          {fieldOn(project, "date") && (
+            <Field label="Day">
+              <DayPicker project={project} ids={setupItems(scene, setup)} />
             </Field>
           )}
           <Field label="Description" wide>
@@ -895,6 +911,13 @@ export function SceneInspector({ project, scene }: { project: Project; scene: Sc
           </div>
         </Group>
         <DefaultFields project={project} values={scene.defaults} note="shot defaults" onChange={setDefault} />
+        {fieldOn(project, "date") && (
+          <Group name="scene-schedule" title="Schedule">
+            <Field label="Day" hint="Puts all of the scene's shots on a day.">
+              <DayPicker project={project} ids={sceneItems(scene)} />
+            </Field>
+          </Group>
+        )}
         <p className="pf-summary">{summary.join(" · ")}</p>
       </div>
       <Footer>

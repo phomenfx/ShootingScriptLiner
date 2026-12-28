@@ -3,33 +3,33 @@ import { createProject, createScene, createShot } from "./defaults";
 import { markAsDefaults } from "./markDefaults";
 import { scenePage, type FoundHeading } from "./sceneDetect";
 import { guessMapping, rememberMapping } from "./shotImport";
-import { groupByDate, tableRows } from "./shotTable";
+import { groupByDay, tableRows } from "./shotTable";
 import type { LineMark, Project, SceneHeading, ShapeMark } from "./types";
 
 const heading = (indicator: string, location: string, time = ""): SceneHeading => ({ indicator, location, time });
 
 function project(): Project {
   const p = createProject();
-  const a = { ...createScene(), heading: heading("INT.", "KITCHEN", "DAY"), defaults: { ...createScene().defaults, date: "2026-03-02" } };
+  const a = { ...createScene(), heading: heading("INT.", "KITCHEN", "DAY") };
   const b = { ...createScene(), heading: heading("EXT.", "PARK", "NIGHT") };
   const s1 = createShot(p);
-  const s2 = { ...createShot(p), own: { date: "2026-03-01" } };
+  const s2 = createShot(p);
   const s3 = createShot(p);
   a.shots = [s1, s2];
   b.shots = [s3];
-  return { ...p, scenes: [a, b] };
+  const days = [{ id: "one", date: "2026-03-01", items: [{ shotId: s2.id }, { shotId: s1.id }] }, { id: "two", items: [] }];
+  return { ...p, scenes: [a, b], days };
 }
 
-describe("group by date", () => {
-  it("groups by the shot's own date or its scene's, earliest first, undated last", () => {
+describe("group by day", () => {
+  it("lists shots in the order of their day, and those on no day last", () => {
     const p = project();
-    const groups = groupByDate(tableRows(p, "", [], []));
-    expect(groups.map((g) => [g.date, g.items.length])).toEqual([
-      ["2026-03-01", 1],
-      ["2026-03-02", 1],
-      ["", 1],
+    const [first, second] = p.scenes[0]!.shots;
+    const groups = groupByDay(p, tableRows(p, "", [], []));
+    expect(groups.map((g) => [g.day?.id, g.items.map((i) => i.shot.id)])).toEqual([
+      ["one", [second!.id, first!.id]],
+      [undefined, [p.scenes[1]!.shots[0]!.id]],
     ]);
-    expect(groups[2]!.items[0]!.scene.id).toBe(p.scenes[1]!.id);
   });
 });
 

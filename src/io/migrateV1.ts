@@ -12,6 +12,7 @@
  * - Saved order numbers, slugline strings and copied captions are dropped.
  */
 import { DATA_REVISION } from "../model/defaults";
+import type { Dated } from "./readDays";
 import { newId } from "../lib/ids";
 import { splitSlugline } from "../lib/slugline";
 import {
@@ -405,7 +406,7 @@ function shotFromV1(raw: Raw, scene: Pick<Scene, "defaults">): Shot {
   }
   setIf(own, "fps", trimmed(raw.fps) || undefined);
   setIf(own, "sync", syncKeyFromV1(raw.sync) || undefined);
-  setIf(own, "date", trimmed(raw.scheduledDate) || undefined);
+  setIf(own as Dated, "date", trimmed(raw.scheduledDate) || undefined);
   if (Object.keys(own).length > 0) shot.own = own;
 
   if (isRecord(raw.lineLabelInclude)) {
@@ -451,7 +452,7 @@ function sceneFromV1(raw: Raw): Scene {
   };
   setIf(scene.defaults, "fps", trimmed(raw.fps) || undefined);
   setIf(scene.defaults, "sync", syncKeyFromV1(raw.sync) || undefined);
-  setIf(scene.defaults, "date", trimmed(raw.scheduledDate) || undefined);
+  setIf(scene.defaults as Dated, "date", trimmed(raw.scheduledDate) || undefined);
   scene.shots = byOrder(Array.isArray(raw.shots) ? raw.shots : []).map((shot) =>
     shotFromV1(shot, scene)
   );

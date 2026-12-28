@@ -7,10 +7,11 @@ import { gearList } from "./gearList";
 import { sceneNumber } from "./numbering";
 import { clipText, layoutTable, MARGIN, paperSize, wrapText, type DrawOp, type Measure, type PaperId, type PrintPage, type TableLayout, type TableLook } from "./printLayout";
 import { roomOf } from "./rooms";
-import { setupMinutes, setupsInScript, setupsInShooting, shotsOf, type FoundSetup } from "./setups";
+import { dayTitle, setupsInShooting } from "./schedule";
+import { setupMinutes, setupsInScript, shotsOf, type FoundSetup } from "./setups";
 import { setupColumns, type SetupColumn } from "./setupTable";
 import { boardSheet, findSheet, frameSheet, setupSheet } from "./sheets";
-import { formatMinutes, projectColumns } from "./shotTable";
+import { formatMinutes, joined, projectColumns, splitList } from "./shotTable";
 import type { Frame, Project, Scene } from "./types";
 
 export type SheetKind = "storyboard" | "setups" | "setupTable" | "gear";
@@ -217,7 +218,7 @@ export function setupFacts(project: Project, { scene, setup }: FoundSetup, forma
     .filter((column) => !["setup", "description", "shots"].includes(column.id))
     .map((column) => {
       const text = column.read(project, scene, setup).text.trim();
-      return { label: column.label, text: column.id === "date" && text ? formatDate(text) || text : text };
+      return { label: column.label, text: column.id === "date" ? joined(splitList(text).map((day) => formatDate(day) || day)) : text };
     })
     .filter(({ text }) => text);
 }
@@ -399,7 +400,7 @@ const GEAR_COLUMNS = [
 
 export function gearLayout(project: Project, options: SheetPdfOptions, extra: PrintExtra): TableLayout {
   const groups = gearList(project, pickedScenes(project, options)).map((day) => ({
-    title: day.date ? extra.formatDate?.(day.date) || day.date : "No date",
+    title: day.day ? dayTitle(project, day.day, extra.formatDate) : "Not on a day",
     meta: [day.setups ? count(day.setups, "setup") : "", count(day.shots, "shot")].filter(Boolean).join(" · "),
     rows: day.items.map(({ kind, name, amount, usedIn }) => ({ cells: [kind, name, String(amount), usedIn.join("; ")] })),
   }));

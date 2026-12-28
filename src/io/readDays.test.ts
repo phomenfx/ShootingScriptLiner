@@ -154,3 +154,34 @@ describe("the test project", () => {
     expect(back.scenes).toEqual(converted.scenes);
   });
 });
+
+describe("opening an older project", () => {
+  /** A file as version 3 wrote it: dates on the scene, a setup and shots, an order, and when days start. */
+  const file = () => {
+    const old = project(
+      [scene("s1", "2026-03-02", [shot("a"), shot("b", undefined, "x"), shot("c", undefined, "y")], [setup("x"), setup("y")]), scene("s2", undefined, [shot("d", "2026-03-03"), shot("e")])],
+      { setupOrder: ["y", "x"], dayStart: "07:00" }
+    );
+    const { setupOrder, dayStart } = old;
+    return JSON.stringify({ ...JSON.parse(serializeProject(old)), version: 3, setupOrder, dayStart });
+  };
+
+  it("turns its dates into days, the same each time", () => {
+    const json = file();
+    const { project: first, notices } = readProjectJson(json);
+    expect(notices).toEqual([]);
+    expect(shown(first)).toEqual([["2026-03-02", "c b a"], ["2026-03-03", "d"]]);
+    expect(readProjectJson(json).project).toEqual(first);
+    // Saved and opened again it is the same, and nothing of the old way is left.
+    const again = reopen(first).project;
+    expect(again.days).toEqual(first.days);
+    expect(again.scenes).toEqual(first.scenes);
+    expect(serializeProject(first)).not.toMatch(/setupOrder|dayStart/);
+  });
+
+  it("keeps the date a line has of its own", () => {
+    const raw = JSON.parse(file());
+    raw.marks = [{ id: "n", kind: "text", page: 1, x: 1, y: 1, show: true, shotId: "a", own: { date: "2026-04-01" } }];
+    expect(readProjectJson(JSON.stringify(raw)).project.marks[0]).toMatchObject({ own: { date: "2026-04-01" } });
+  });
+});

@@ -180,12 +180,11 @@ export const deleteSetup =
     const found = findSetup(project, setupId);
     if (!found) return project;
     const unlinked = linkShots(shotsOf(found.scene, setupId).map((s) => s.id), undefined)(project);
-    const next = updateScene(found.scene.id, (scene) => {
+    return updateScene(found.scene.id, (scene) => {
       const { setups, ...rest } = scene;
       const kept = setups!.filter((s) => s.id !== setupId);
       return kept.length > 0 ? { ...rest, setups: kept } : rest;
     })(unlinked);
-    return withSetupOrder(next, next.setupOrder);
   };
 
 /** A copy in the same room, whose own marks are copies. */
@@ -210,34 +209,6 @@ export const duplicateSetup =
 /** Every setup in script order: by scene, as listed. */
 export const setupsInScript = (project: Project): FoundSetup[] =>
   project.scenes.flatMap((scene, sceneIndex) => (scene.setups ?? []).map((setup) => ({ scene, sceneIndex, setup })));
-
-/** Every setup in shooting order. Those not placed yet come last, in script order. */
-export function setupsInShooting(project: Project): FoundSetup[] {
-  const all = setupsInScript(project);
-  const placed = (project.setupOrder ?? []).flatMap((id) => all.find((f) => f.setup.id === id) ?? []);
-  return [...placed, ...all.filter((f) => !placed.includes(f))];
-}
-
-/** Keeps the order only while it names setups that are there. */
-function withSetupOrder(project: Project, order: string[] | undefined): Project {
-  if (!order) return project;
-  const kept = order.filter((id) => findSetup(project, id));
-  const { setupOrder: _before, ...rest } = project;
-  return kept.length > 0 ? { ...rest, setupOrder: kept } : rest;
-}
-
-/** Moves a setup to a place in the shooting order, counting from 0. */
-export const moveInShooting =
-  (setupId: string, to: number): Edit =>
-  (project) => {
-    const order = setupsInShooting(project).map((f) => f.setup.id);
-    const from = order.indexOf(setupId);
-    const at = Math.max(0, Math.min(order.length - 1, to));
-    if (from < 0 || from === at) return project;
-    order.splice(from, 1);
-    order.splice(at, 0, setupId);
-    return { ...project, setupOrder: order };
-  };
 
 /** Moves a setup up or down among its scene's setups. */
 export const moveInScene =
@@ -273,35 +244,3 @@ export const sceneMinutes = (scene: Scene): number =>
 /** A setup's time: its own, or else its shots' estimates added up. */
 export const setupMinutes = (scene: Scene, setup: Setup): number | undefined =>
   setup.minutes ?? (shotsOf(scene, setup.id).reduce((sum, shot) => sum + (shot.estimatedMinutes ?? 0), 0) || undefined);
-
-/** When a shooting day starts until the project says otherwise. */
-export const DAY_START = "08:00";
-
-/** Whether text is a time of day, as "07:30". */
-export const isClockTime = (text: string): boolean => /^([01]\d|2[0-3]):[0-5]\d$/.test(text);
-
-/** Sets when a shooting day starts. Blank goes back to the usual time. */
-export const setDayStart =
-  (time: string): Edit =>
-  (project) => {
-    const { dayStart: _before, ...rest } = project;
-    return isClockTime(time) && time !== DAY_START ? { ...rest, dayStart: time } : rest;
-  };
-
-/**
- * When each setup starts, in minutes after midnight: the day's start plus the
- * setups before it. Setups with different dates are on different days, and each
- * day starts over. A setup without a time takes none.
- */
-export function setupStarts(project: Project): Map<string, number> {
-  const [hours, minutes] = (project.dayStart ?? DAY_START).split(":").map(Number) as [number, number];
-  const clocks = new Map<string, number>();
-  const starts = new Map<string, number>();
-  for (const { scene, setup } of setupsInShooting(project)) {
-    const day = setup.defaults.date || scene.defaults.date || "";
-    const at = clocks.get(day) ?? hours * 60 + minutes;
-    starts.set(setup.id, at);
-    clocks.set(day, at + (setupMinutes(scene, setup) ?? 0));
-  }
-  return starts;
-}
