@@ -7,6 +7,8 @@ export { confirm, pickFile, PICTURES } from "./shared";
 export * from "./find";
 export * from "./checking";
 export * from "./coverage";
+export * from "./coveragePatterns";
+export * from "./goTo";
 export * from "./exporting";
 export * from "./files";
 export * from "./marks";

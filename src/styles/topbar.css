@@ -620,3 +620,145 @@
   border-color: var(--color-accent);
   background: var(--color-row-hover);
 }
+
+/* Search everything */
+.search-dialog {
+  top: 12vh;
+  display: flex;
+  flex-direction: column;
+  width: 36rem;
+  max-height: 70vh;
+  overflow: hidden;
+  transform: translateX(-50%);
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex: none;
+  padding: 0 0.875rem;
+  color: var(--color-text-dim);
+}
+
+.search-box input {
+  flex: 1;
+  min-width: 0;
+  height: 2.75rem;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.9375rem;
+}
+
+.search-hits {
+  overflow: auto;
+}
+
+.search-hits:not(:empty) {
+  padding: 0.25rem 0.375rem 0.5rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.search-hits h3 {
+  margin: 0;
+  padding: 0.5rem 0.625rem 0.25rem;
+  color: var(--color-text-dim);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.search-hits h3 small {
+  font-weight: 400;
+}
+
+.search-hit {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.3125rem 0.625rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.search-hit[aria-selected="true"] {
+  background: var(--color-btn-hover);
+}
+
+.search-hit span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-hit small {
+  color: var(--color-text-dim);
+}
+
+.search-none {
+  margin: 0;
+  padding: 0.625rem;
+  color: var(--color-text-muted);
+}
+
+/* Add coverage */
+.coverage-dialog {
+  width: 38rem;
+}
+
+.coverage-dialog .pf-suggest {
+  max-width: none;
+}
+
+.coverage-patterns {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  max-height: 13rem;
+  overflow: auto;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-md);
+}
+
+.coverage-pattern {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.3125rem 0.625rem;
+  cursor: pointer;
+}
+
+.coverage-pattern.on {
+  background: var(--color-btn-hover);
+}
+
+.coverage-pattern span {
+  flex: 1;
+}
+
+.coverage-pattern small {
+  color: var(--color-text-muted);
+}
+
+.coverage-label {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.coverage-shots {
+  columns: 2;
+  margin: 0;
+  padding-left: 1.5rem;
+  line-height: 1.5;
+}

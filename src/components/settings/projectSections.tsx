@@ -7,12 +7,14 @@ import { defaultsFromProject, PROJECT_ONLY, projectOnlyLists, remembersTyped, SU
 import { clearRevisionTags, REVISION_COLORS, revisionColor } from "../../model/revisions";
 import {
   BookOpen,
+  Clapperboard,
   Columns3,
   FileText,
   Film,
   ListPlus,
 } from "lucide-react";
 import { CustomColumns } from "./CustomColumns";
+import { PatternsField } from "./PatternsField";
 import { formatExcelDate } from "../../lib/dateFormat";
 import { setName, } from "../../model/edits";
 import { setShotIdStyle } from "../../model/numbering";
@@ -285,6 +287,21 @@ export const suggestionsSection = ({ project, prefs, set }: SettingsParts): Sect
           </button>
         </span>
       ),
+    },
+  ],
+});
+
+export const coverageSection = ({ project, prefs }: SettingsParts): Section => ({
+  id: "coverage",
+  group: "Preferences",
+  title: "Coverage patterns",
+  icon: <Clapperboard {...icon} />,
+  rows: [
+    {
+      label: "Patterns",
+      hint: "The sets of shots Add coverage offers when you right-click a scene. Each shot shows everyone in the scene, each person in turn, or no one.",
+      stacked: true,
+      control: <PatternsField types={suggestionsFor(project, "type", prefs.suggestionDefaults)} />,
     },
   ],
 });

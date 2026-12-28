@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, } from "react";
 import { loadBundledFonts } from "../../lib/fonts";
 import { useSessionStore } from "../../stores/sessionStore";
 import type { Section } from "./fields";
-import { columnsSection, generalSection, shotsSection, suggestionsSection, scriptDrawingSection } from "./projectSections";
+import { columnsSection, generalSection, shotsSection, suggestionsSection, coverageSection, scriptDrawingSection } from "./projectSections";
 import { captionsSection, markDefaultsSection } from "./markSections";
 import { appearanceSection, autosaveSection, interactionSection, performanceSection, shortcutsSection, settingsFileSection, aboutSection } from "./preferenceSections";
 import { useSettingsParts } from "./useSettingsParts";
@@ -37,6 +37,7 @@ export function SettingsDialog() {
     appearanceSection(parts),
     autosaveSection(parts),
     interactionSection(parts),
+    coverageSection(parts),
     performanceSection(parts),
     shortcutsSection(),
     settingsFileSection(),

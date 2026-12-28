@@ -877,6 +877,11 @@ export function SceneInspector({ project, scene }: { project: Project; scene: Sc
               </button>
             </Field>
           )}
+          <Field label="Coverage" hint="Adds the usual shots of a scene, such as a master and singles.">
+            <button type="button" className="pf-btn pf-btn-fill" onClick={() => commands.openCoverage(scene.id)}>
+              Add coverage…
+            </button>
+          </Field>
           <div className="pf-three pf-wide">
             <Field label="INT/EXT">
               <TextInput label="INT/EXT" value={scene.heading.indicator} placeholder="INT." suggestions={INDICATORS} onChange={(indicator) => heading({ indicator })} />

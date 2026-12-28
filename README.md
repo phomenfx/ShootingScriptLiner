@@ -19,6 +19,9 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 - **Find on script** (Ctrl+F), with every match highlighted.
 - **Update script**: load a new draft and your lines move to where their text is now, across pages too. Whatever isn't certain stays put and is listed for you to check. Scenes that are new in the draft can go into the scene list in their place, without renumbering your shots. It needs text in both PDFs, so a scan has to go through text recognition first.
 - **Coverage check** (View menu or Alt+C, off by default) tints text in scenes that no line runs past. It needs text in the PDF, and never prints.
+- **Project check** (View menu or Alt+P) lists what is still open: shots with no line, lines with no shot, scenes with no shots, and text no line covers. Setups, times, dates and storyboard frames are checked once you use them. Click an item to go to it.
+- **Search everything** (Ctrl+Shift+F) finds scenes, shots, setups, storyboard frames and notes from any tab.
+- **Add coverage**: right-click a scene and pick a pattern, like a master, singles and an insert. It finds who is in the scene and adds the shots in one step. Keep a scene's own shots as a pattern, or edit the patterns in Settings.
 - **Detect scenes** from the script's headings, using its printed scene numbers if it has them.
 
 ### Scenes and shots
@@ -90,8 +93,10 @@ Press **?** in the app for the full list.
 | Bring to front / Send to back | ] / [ |
 | Select all on page | Ctrl+A |
 | Alignment guides / Rulers / Coverage check | Alt+G / Alt+R / Alt+C |
+| Project check | Alt+P |
 | Switch the scene list and the table | Alt+T |
 | Find on script | Ctrl+F |
+| Search everything | Ctrl+Shift+F |
 | Hide shot / scene, show everything | Ctrl+H / Ctrl+Shift+H, Alt+H |
 | Zoom in / out / fit | Ctrl+= / Ctrl+- / Ctrl+0 |
 | Settings | Ctrl+, |

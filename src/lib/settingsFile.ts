@@ -5,6 +5,7 @@
  * checking each value. A missing setting keeps what this browser has; a wrong
  * one is skipped and listed.
  */
+import { BUILT_IN_PATTERNS, patternText, readPattern } from "../model/coveragePatterns";
 import { DEFAULT_PDF_OPTIONS } from "../model/pdfOptions";
 import { PAPERS } from "../model/printLayout";
 import { SHEET_KINDS } from "../model/sheetPdf";
@@ -36,7 +37,7 @@ export type FileSettings = Pick<
   | "colorTheme" | "uiScale" | "lengthUnit" | "viewerLayoutMode" | "viewerZoomPercent" | "showActionBar" | "actionBarSwatches"
   | "alignmentGuides" | "rulers" | "rulerUnit" | "toolHints"
   | "confirmDeletes" | "lineHitTolerancePx" | "touchFingers" | "autosave" | "autosaveSeconds" | "restorePoints"
-  | "maxMountedPdfPages" | "tableGroupBy" | "tableZoom" | "toolKeybinds" | "shortcuts" | "suggestionDefaults" | "fieldsOffDefaults" | "linedPdf" | "shotListPdf"
+  | "maxMountedPdfPages" | "tableGroupBy" | "tableZoom" | "toolKeybinds" | "shortcuts" | "suggestionDefaults" | "coveragePatterns" | "fieldsOffDefaults" | "linedPdf" | "shotListPdf"
 >;
 
 /** A setting's check: the value to store, or undefined when it can't be used. */
@@ -200,6 +201,15 @@ const ENTRIES: Entry[] = [
   },
   ...SUGGESTION_FIELDS.filter((f) => !PROJECT_ONLY.includes(f.id)).map((f) => suggestionSetting(f.id)),
 
+  { section: "Coverage patterns" },
+  {
+    key: "coverage.patterns",
+    note: 'Sets of shots for Add coverage. Each is "Name: shot type (who), …", where who is everyone, each person or no one',
+    read: (s) => (s.coveragePatterns ?? BUILT_IN_PATTERNS).map(patternText),
+    write: (s, v) => void (s.coveragePatterns = (v as string[]).flatMap((one) => readPattern(one) ?? [])),
+    check: (v) => (Array.isArray(v) && v.every((one) => typeof one === "string" && readPattern(one)) ? v : undefined),
+  },
+
   { section: "Lined script PDF (my defaults)" },
   inside("linedPdf", "lines", ["include", "lines"], "Print lines: true or false", bool),
   inside("linedPdf", "captions", ["include", "captions"], "Print captions: true or false", bool),
@@ -354,6 +364,7 @@ export function readSettingsFile(textIn: string, current: FileSettings): Setting
     if (suggestions[f.id]?.join("\u0000") === BUILT_IN_SUGGESTIONS[f.id].join("\u0000")) delete suggestions[f.id];
   }
   s.suggestionDefaults = suggestions;
+  if (s.coveragePatterns?.map(patternText).join("\n") === BUILT_IN_PATTERNS.map(patternText).join("\n")) s.coveragePatterns = null;
   s.linedPdf = { ...DEFAULT_PDF_OPTIONS, ...s.linedPdf };
   s.shotListPdf = { ...DEFAULT_SHOT_LIST_PDF, ...s.shotListPdf };
   return { settings: s, applied, skipped };
@@ -368,6 +379,6 @@ export function fileSettingsOf(p: PrefsValues): FileSettings {
     confirmDeletes: p.confirmDeletes, lineHitTolerancePx: p.lineHitTolerancePx, touchFingers: p.touchFingers,
     autosave: p.autosave, autosaveSeconds: p.autosaveSeconds, restorePoints: p.restorePoints, maxMountedPdfPages: p.maxMountedPdfPages,
     tableGroupBy: p.tableGroupBy, tableZoom: p.tableZoom, toolKeybinds: p.toolKeybinds, shortcuts: p.shortcuts,
-    suggestionDefaults: p.suggestionDefaults, fieldsOffDefaults: p.fieldsOffDefaults, linedPdf: p.linedPdf, shotListPdf: p.shotListPdf,
+    suggestionDefaults: p.suggestionDefaults, coveragePatterns: p.coveragePatterns, fieldsOffDefaults: p.fieldsOffDefaults, linedPdf: p.linedPdf, shotListPdf: p.shotListPdf,
   };
 }

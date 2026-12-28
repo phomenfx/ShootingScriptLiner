@@ -46,6 +46,7 @@ export function TopBar() {
 
   const hasScript = useProjectStore((s) => !!s.project.script);
   const coverageOn = useSessionStore((s) => s.coverage.on);
+  const checkOpen = useSessionStore((s) => s.projectCheckOpen);
   const hasPictures = useProjectStore((s) => s.project.assets.length > 0);
   const hasBoards = useProjectStore((s) => hasSheets(s.project, "storyboard"));
   const hasSetups = useProjectStore((s) => hasSheets(s.project, "setups"));
@@ -105,6 +106,7 @@ export function TopBar() {
     { label: "Deselect", shortcut: "Esc", disabled: !hasSelection, onSelect: commands.deselect },
     SEPARATOR,
     findEntry,
+    { label: "Search everything…", shortcut: keysFor("search"), hint: "Scenes, shots, setups, storyboards and notes", onSelect: commands.openSearch },
   ];
 
   const viewEntries: MenuEntry[] = [
@@ -174,6 +176,14 @@ export function TopBar() {
       checked: coverageOn,
       disabled: !hasScript,
       onChange: commands.setCoverageCheck,
+    },
+    {
+      kind: "check",
+      label: "Project check",
+      shortcut: keysFor("projectCheck"),
+      hint: "Lists what is still open, such as shots with no line or no setup",
+      checked: checkOpen,
+      onChange: commands.setProjectCheck,
     },
     { kind: "check", label: "Swap side panels", checked: prefs.panels.swapSides, onChange: prefs.setSwapSides },
     SEPARATOR,

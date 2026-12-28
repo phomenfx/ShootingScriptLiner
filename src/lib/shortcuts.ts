@@ -10,9 +10,9 @@ import type { ScriptTool } from "../types/annotations";
 import { TOOL_KEYBIND_LABELS, TOOL_KEYBIND_ORDER, type ToolKeybinds } from "../types/toolKeybinds";
 
 export type CommandId =
-  | "save" | "open" | "exportPdf" | "settings" | "find" | "shortcuts"
+  | "save" | "open" | "exportPdf" | "settings" | "find" | "search" | "shortcuts"
   | "undo" | "redo" | "cut" | "copy" | "paste" | "pasteInPlace" | "duplicate" | "lock" | "selectAll" | "bringToFront" | "sendToBack"
-  | "hideShot" | "hideScene" | "showAll" | "scenesView" | "zoomIn" | "zoomOut" | "zoomFit" | "snap" | "guides" | "rulers" | "coverage";
+  | "hideShot" | "hideScene" | "showAll" | "scenesView" | "zoomIn" | "zoomOut" | "zoomFit" | "snap" | "guides" | "rulers" | "coverage" | "projectCheck";
 
 export type ShortcutId = CommandId | `tool.${ScriptTool}`;
 
@@ -43,6 +43,7 @@ export const COMMANDS: CommandInfo[] = [
   { id: "bringToFront", label: "Bring to front", group: "Edit", keys: ["]"] },
   { id: "sendToBack", label: "Send to back", group: "Edit", keys: ["["] },
   { id: "find", label: "Find on script", group: "Edit", keys: ["Ctrl+F"], typing: true },
+  { id: "search", label: "Search everything", group: "Edit", keys: ["Ctrl+Shift+F"], typing: true },
   { id: "hideShot", label: "Hide shot", group: "View", keys: ["Ctrl+H"] },
   { id: "hideScene", label: "Hide scene", group: "View", keys: ["Ctrl+Shift+H"] },
   { id: "showAll", label: "Show everything hidden", group: "View", keys: ["Alt+H"] },
@@ -54,6 +55,7 @@ export const COMMANDS: CommandInfo[] = [
   { id: "guides", label: "Alignment guides on / off", group: "View", keys: ["Alt+G"] },
   { id: "rulers", label: "Show or hide rulers and guide lines", group: "View", keys: ["Alt+R"] },
   { id: "coverage", label: "Coverage check on / off", group: "View", keys: ["Alt+C"] },
+  { id: "projectCheck", label: "Project check on / off", group: "View", keys: ["Alt+P"] },
 ];
 
 export const COMMAND_BY_ID = Object.fromEntries(COMMANDS.map((c) => [c.id, c])) as Record<CommandId, CommandInfo>;

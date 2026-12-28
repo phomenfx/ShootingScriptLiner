@@ -21,6 +21,7 @@ const ACTIONS: Record<CommandId, () => void> = {
   settings: () => useSessionStore.getState().setSettingsOpen(true),
   shortcuts: () => useSessionStore.getState().setSettingsOpen(true, "shortcuts"),
   find: () => commands.openFind(),
+  search: () => commands.openSearch(),
   undo: () => commands.undo(),
   redo: () => commands.redo(),
   cut: () => commands.cut(),
@@ -43,6 +44,7 @@ const ACTIONS: Record<CommandId, () => void> = {
   guides: () => usePrefsStore.getState().setAlignmentGuides(!usePrefsStore.getState().alignmentGuides),
   rulers: () => usePrefsStore.getState().setRulers(!usePrefsStore.getState().rulers),
   coverage: () => void commands.setCoverageCheck(!useSessionStore.getState().coverage.on),
+  projectCheck: () => commands.setProjectCheck(!useSessionStore.getState().projectCheckOpen),
 };
 
 /** Arrow keys move the selected marks, unless something else on screen wants them. */

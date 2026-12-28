@@ -9,6 +9,7 @@ import { fieldOn } from "../../model/shotFields";
 import { shownTab, SheetContext } from "../../stores/drawing";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore, type StageTab } from "../../stores/sessionStore";
+import { ProjectCheck } from "../ProjectCheck";
 import { ScriptPane } from "./ScriptPane";
 import { SheetViewer } from "./SheetViewer";
 
@@ -54,6 +55,7 @@ export function Stage() {
           </div>
         )}
       </div>
+      <ProjectCheck />
     </div>
   );
 }

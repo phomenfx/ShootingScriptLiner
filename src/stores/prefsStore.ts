@@ -5,6 +5,7 @@
 import { isRulerUnit, type RulerUnit } from "../lib/ruler";
 import { cleanFieldsOff } from "../model/shotFields";
 import type { SuggestionLists } from "../model/suggestions";
+import { cleanPatterns, type CoveragePattern } from "../model/coveragePatterns";
 import { isLengthUnit, type LengthUnit } from "../lib/units";
 import { DEFAULT_PDF_OPTIONS, type PdfExportOptions } from "../model/pdfOptions";
 import { DEFAULT_SHOT_LIST_PDF, type ShotListPdfOptions } from "../model/shotListPdf";
@@ -100,6 +101,8 @@ export type PrefsValues = {
   lengthUnit: LengthUnit;
   /** My default suggestion lists (never Cast): projects without their own use these. */
   suggestionDefaults: SuggestionLists;
+  /** Coverage patterns, or null for the ones the app comes with. */
+  coveragePatterns: CoveragePattern[] | null;
   /** Columns new projects start with turned off. */
   fieldsOffDefaults: string[];
   /** Command keys changed from their defaults (Settings > Shortcuts). */
@@ -150,6 +153,7 @@ type PrefsState = PrefsValues & {
   setTouchFingers: (mode: "auto" | "draw" | "pan") => void;
   setLengthUnit: (unit: LengthUnit) => void;
   setSuggestionDefaults: (lists: SuggestionLists) => void;
+  setCoveragePatterns: (patterns: CoveragePattern[] | null) => void;
   setFieldsOffDefaults: (ids: string[]) => void;
   /** Puts in settings read from a settings file. */
   importSettings: (values: Partial<PrefsValues>) => void;
@@ -259,6 +263,7 @@ export const usePrefsStore = create<PrefsState>()(
       actionBarSwatches: typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent) ? "below" : "above",
       lengthUnit: "pt",
       suggestionDefaults: {},
+      coveragePatterns: null,
       fieldsOffDefaults: [],
       shortcuts: {},
       ...readOldKeys(),
@@ -355,6 +360,7 @@ export const usePrefsStore = create<PrefsState>()(
       setTouchFingers: (touchFingers) => set({ touchFingers }),
       setLengthUnit: (lengthUnit) => set({ lengthUnit }),
       setSuggestionDefaults: (suggestionDefaults) => set({ suggestionDefaults }),
+      setCoveragePatterns: (coveragePatterns) => set({ coveragePatterns }),
       setFieldsOffDefaults: (fieldsOffDefaults) => set({ fieldsOffDefaults }),
       importSettings: (values) => {
         set(values);
@@ -409,6 +415,7 @@ export const usePrefsStore = create<PrefsState>()(
           touchFingers: s.touchFingers === "draw" || s.touchFingers === "pan" ? s.touchFingers : "auto",
           lengthUnit: isLengthUnit(s.lengthUnit) ? s.lengthUnit : "pt",
           suggestionDefaults: s.suggestionDefaults && typeof s.suggestionDefaults === "object" ? (s.suggestionDefaults as SuggestionLists) : {},
+          coveragePatterns: cleanPatterns(s.coveragePatterns) ?? null,
           fieldsOffDefaults: cleanFieldsOff(s.fieldsOffDefaults),
           toolKeybinds: sanitizeToolKeybinds({ ...DEFAULT_TOOL_KEYBINDS, ...s.toolKeybinds }),
           shortcuts: sanitizeOverrides(sanitizeToolKeybinds({ ...DEFAULT_TOOL_KEYBINDS, ...s.toolKeybinds }), s.shortcuts),
@@ -452,6 +459,7 @@ export const usePrefsStore = create<PrefsState>()(
         touchFingers,
         lengthUnit,
         suggestionDefaults,
+        coveragePatterns,
         fieldsOffDefaults,
         shortcuts,
       }): PrefsValues => ({
@@ -485,6 +493,7 @@ export const usePrefsStore = create<PrefsState>()(
         touchFingers,
         lengthUnit,
         suggestionDefaults,
+        coveragePatterns,
         fieldsOffDefaults,
         shortcuts,
       }),

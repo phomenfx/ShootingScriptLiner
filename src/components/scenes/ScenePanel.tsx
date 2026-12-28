@@ -288,6 +288,7 @@ export function ScenePanel() {
       shotId
         ? { label: "Show on script", onSelect: () => void commands.jumpToShot(shotId) }
         : { label: "Go to scene on script", onSelect: () => void commands.jumpToScene(sceneId!) },
+      ...(sceneId ? [{ label: "Add coverage…", onSelect: () => commands.openCoverage(sceneId) }] : []),
       ...(shotId ? boardLinks(project, shotId) : []),
       {
         label: visible ? `Hide ${what} on the script` : `Show ${what} on the script`,

@@ -14,7 +14,7 @@ export type OpenPassage = { x0: number; x1: number; top: number; bottom: number 
 
 /** "(CONTINUED)", "(MORE)", "CONTINUED: (2)", and transitions such as "CUT TO:". */
 const NOT_ACTION = /^\(?(continued|cont[’']?d|more)\)?:?(\s*\(\d+\))?$|^[A-Z .]+:$|^fade (in|out)[.:]?$/i;
-const isTransition = (text: string) => NOT_ACTION.test(text) && (text === text.toUpperCase() || text.startsWith("("));
+export const isTransition = (text: string) => NOT_ACTION.test(text) && (text === text.toUpperCase() || text.startsWith("("));
 
 /** The lines of each page that should be covered: those of scenes, without what isn't filmed. */
 export function sceneText(pages: PageText[]): TextLine[][] {

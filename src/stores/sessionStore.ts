@@ -179,6 +179,15 @@ type SessionState = {
   /** A pen has been used here: fingers scroll instead of drawing (Auto setting). */
   stylusSeen: boolean;
   setStylusSeen: (seen: boolean) => void;
+  /** The project check under the page (View menu). */
+  projectCheckOpen: boolean;
+  setProjectCheckOpen: (open: boolean) => void;
+  /** Search everything. */
+  searchOpen: boolean;
+  setSearchOpen: (open: boolean) => void;
+  /** The scene the Add coverage dialog is open for. */
+  coverageFor: string | null;
+  setCoverageFor: (sceneId: string | null) => void;
   restorePointsOpen: boolean;
   setRestorePointsOpen: (open: boolean) => void;
   settingsOpen: boolean;
@@ -334,6 +343,12 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setCompactPanel: (compactPanel) => set({ compactPanel }),
   stylusSeen: false,
   setStylusSeen: (stylusSeen) => set({ stylusSeen }),
+  projectCheckOpen: false,
+  setProjectCheckOpen: (projectCheckOpen) => set({ projectCheckOpen }),
+  searchOpen: false,
+  setSearchOpen: (searchOpen) => set({ searchOpen }),
+  coverageFor: null,
+  setCoverageFor: (coverageFor) => set({ coverageFor }),
   restorePointsOpen: false,
   setRestorePointsOpen: (restorePointsOpen) => set({ restorePointsOpen }),
   settingsOpen: false,
@@ -450,6 +465,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       showSizes: false,
       foldedFrames: [],
       scaleQuestion: null,
+      coverageFor: null,
       sketches: [],
       snapEnabled: true,
       actionBarOffset: { x: 0, y: 0 },
