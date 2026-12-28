@@ -6,6 +6,7 @@
  * typing in a field) make one step. `breakUndoGroup` ends a group early.
  */
 import { stampRevisions, tagShots } from "../model/revisions";
+import { keepDays } from "../model/schedule";
 import { create } from "zustand";
 import { temporal } from "zundo";
 import { createProject } from "../model/defaults";
@@ -64,8 +65,9 @@ export const useProjectStore = create<ProjectState>()(
         savedProject: project,
         apply: (edit, revised) =>
           set((state) => {
-            // While revisions are tracked, changed shots get the current revision's tag.
-            const edited = edit(state.project);
+            // The schedule follows shots that come, go or change setup. While
+            // revisions are tracked, changed shots get the current revision's tag.
+            const edited = keepDays(state.project, edit(state.project));
             const next = revised ? tagShots(edited, new Set(revised)) : stampRevisions(state.project, edited);
             return next === state.project ? state : { project: next };
           }),

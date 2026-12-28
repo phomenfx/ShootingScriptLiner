@@ -43,6 +43,14 @@ function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
 
+/** The day after a date, as YYYY-MM-DD, or "" when it isn't one. */
+export function dayAfter(iso: string): string {
+  const date = parseIsoDate(iso);
+  if (!date) return "";
+  const next = new Date(date.year, date.month - 1, date.day + 1);
+  return `${next.getFullYear()}-${pad2(next.getMonth() + 1)}-${pad2(next.getDate())}`;
+}
+
 function renderCode(code: string, date: CalendarDate): string {
   switch (code) {
     case "yyyy":

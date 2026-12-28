@@ -5,8 +5,9 @@ import type { ShotListPdfOptions } from "./shotListPdf";
 
 /**
  * Project data, version 2. This is both the save format and what the stores hold.
- * A project with setups is saved as version 3, so an app that doesn't know them
- * refuses the file instead of dropping them.
+ * A project with setups is saved as version 3, and one with shooting days as
+ * version 4, so an app that doesn't know them refuses the file instead of
+ * dropping them.
  *
  * Rules:
  * - Every position and size is in PDF points from the top-left corner of the
@@ -200,6 +201,26 @@ export type Scene = {
   /** Its storyboard frames, in their own order. */
   frames?: Frame[];
   shots: Shot[];
+};
+
+/* ---------- Schedule ---------- */
+
+/** Time on a day that isn't a shot: lunch, a company move, a rehearsal. */
+export type TimeBlock = { id: string; reason: string; minutes: number };
+
+/** What is on a day: a shot, a setup or scene that has no shots yet, or a time block. */
+export type DayItem = { shotId: string } | { setupId: string } | { sceneId: string } | TimeBlock;
+
+/** One shooting day. */
+export type ShootDay = {
+  id: string;
+  /** YYYY-MM-DD, or other text an older project had. Missing: not decided yet. */
+  date?: string;
+  /** When it starts, as "07:30". Missing: DAY_START. */
+  call?: string;
+  notes?: string;
+  /** In the order they are shot. A shot is on one day at most. */
+  items: DayItem[];
 };
 
 /* ---------- Marks ---------- */
@@ -598,6 +619,8 @@ export type Project = {
   setupOrder?: string[];
   /** When a shooting day starts, as "07:30". Missing: DAY_START. */
   dayStart?: string;
+  /** Shooting days, by date. Those with no date come last. */
+  days?: ShootDay[];
   /** Rooms setups can share. */
   rooms?: Room[];
   /** Storyboard pages, in order. */

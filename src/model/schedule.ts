@@ -1,0 +1,372 @@
+/*
+ * The schedule: shooting days, each with what is shot on it in order. The order
+ * is kept shot by shot, and setups are neighbors taken together, so anything
+ * that shows an order reads it here. Start times are worked out, never saved.
+ */
+import { dayAfter } from "../lib/dateFormat";
+import { newId } from "../lib/ids";
+import type { Edit } from "./edits";
+import { DAY_START, setupOf, shotsOf } from "./setups";
+import type { DayItem, Project, Scene, Setup, ShootDay, Shot, TimeBlock } from "./types";
+
+/** How long a new time block is. */
+const BLOCK_MINUTES = 30;
+
+/* ---------- lookups ---------- */
+
+/** What an item stands for: the id of its shot, setup or scene, or its own. */
+export const itemId = (item: DayItem): string => ("shotId" in item ? item.shotId : "setupId" in item ? item.setupId : "sceneId" in item ? item.sceneId : item.id);
+
+export const isBlock = (item: DayItem): item is TimeBlock => !("shotId" in item || "setupId" in item || "sceneId" in item);
+
+export type DayPlace = { day: ShootDay; dayIndex: number; index: number };
+
+const placesOf = new WeakMap<ShootDay[], Map<string, DayPlace>>();
+
+/** Where everything on the schedule is, by the id of what it is. */
+function dayPlaces(project: Project): Map<string, DayPlace> {
+  const days = project.days ?? [];
+  let places = placesOf.get(days);
+  if (!places) {
+    places = new Map(days.flatMap((day, dayIndex) => day.items.map((item, index) => [itemId(item), { day, dayIndex, index }] as const)));
+    placesOf.set(days, places);
+  }
+  return places;
+}
+
+/** Where a shot, a time block, or a setup or scene with no shots is on the schedule. */
+export const placeOf = (project: Project, id: string): DayPlace | undefined => dayPlaces(project).get(id);
+
+/** What stands for a setup on the schedule: its shots, or itself while it has none. */
+export function setupItems(scene: Scene, setup: Setup): string[] {
+  const shots = shotsOf(scene, setup.id);
+  return shots.length > 0 ? shots.map((shot) => shot.id) : [setup.id];
+}
+
+/** What stands for a scene: its shots and its setups that have none, or itself while it has neither. */
+export function sceneItems(scene: Scene): string[] {
+  const empty = (scene.setups ?? []).filter((setup) => shotsOf(scene, setup.id).length === 0);
+  const ids = [...scene.shots, ...empty].map((one) => one.id);
+  return ids.length > 0 ? ids : [scene.id];
+}
+
+/** The days some items are on, in order. */
+export function daysOf(project: Project, ids: string[]): ShootDay[] {
+  const at = new Set(ids.flatMap((id) => placeOf(project, id)?.dayIndex ?? []));
+  return (project.days ?? []).filter((_, i) => at.has(i));
+}
+
+/** Days run by date, and those with no date come last. */
+export const byDate = (a: string | undefined, b: string | undefined): number => (!a ? (b ? 1 : 0) : !b ? -1 : a.localeCompare(b));
+
+/* ---------- rows ---------- */
+
+/** What is shot together on a day: neighbors of one setup, one shot without a setup, or a time block. */
+export type DayRow = {
+  /** The id of its first item. */
+  id: string;
+  items: DayItem[];
+  scene?: Scene;
+  sceneIndex: number;
+  setup?: Setup;
+  shots: Shot[];
+  block?: TimeBlock;
+  /** Its setup has other shots somewhere else, or on no day. */
+  part: boolean;
+  minutes?: number;
+  /** Minutes after midnight. */
+  start: number;
+};
+
+export type DayPlan = {
+  day: ShootDay;
+  rows: DayRow[];
+  /** When the last of it is done, in minutes after midnight. */
+  end: number;
+  /** Minutes without the time blocks. */
+  shooting: number;
+};
+
+/**
+ * Each shot's time in its setup. The setup's own time is shared out by the
+ * shots' estimates, or evenly when they have none, in whole minutes.
+ */
+export function shotTimes(scene: Scene, setup: Setup): Map<string, number | undefined> {
+  const shots = shotsOf(scene, setup.id);
+  const { minutes } = setup;
+  if (minutes === undefined) return new Map(shots.map((shot) => [shot.id, shot.estimatedMinutes]));
+  const estimated = shots.some((shot) => shot.estimatedMinutes);
+  const weights = shots.map((shot) => (estimated ? (shot.estimatedMinutes ?? 0) : 1));
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  let before = 0;
+  return new Map(
+    shots.map((shot, i) => {
+      const from = Math.round((minutes * before) / total);
+      before += weights[i]!;
+      return [shot.id, Math.round((minutes * before) / total) - from];
+    })
+  );
+}
+
+const added = (times: (number | undefined)[]): number | undefined => (times.some((time) => time !== undefined) ? times.reduce<number>((sum, time) => sum + (time ?? 0), 0) : undefined);
+
+export function clockMinutes(time: string): number {
+  const [hours, minutes] = time.split(":").map(Number) as [number, number];
+  return hours * 60 + minutes;
+}
+
+const plansOf = new WeakMap<Project, DayPlan[]>();
+
+/** Every day as it is shot: what is taken together, how long it takes and when it starts. */
+export function dayPlans(project: Project): DayPlan[] {
+  const known = plansOf.get(project);
+  if (known) return known;
+  const homes = new Map<string, { scene: Scene; sceneIndex: number; setup?: Setup; shot?: Shot }>();
+  project.scenes.forEach((scene, sceneIndex) => {
+    homes.set(scene.id, { scene, sceneIndex });
+    for (const setup of scene.setups ?? []) homes.set(setup.id, { scene, sceneIndex, setup });
+    for (const shot of scene.shots) homes.set(shot.id, { scene, sceneIndex, shot, setup: setupOf(scene, shot) });
+  });
+  const times = new Map<string, Map<string, number | undefined>>();
+  const timeOf = (scene: Scene, setup: Setup | undefined, shot: Shot) => {
+    if (!setup) return shot.estimatedMinutes;
+    if (!times.has(setup.id)) times.set(setup.id, shotTimes(scene, setup));
+    return times.get(setup.id)!.get(shot.id);
+  };
+
+  const plans = (project.days ?? []).map((day): DayPlan => {
+    const rows: DayRow[] = [];
+    let end = clockMinutes(day.call ?? DAY_START);
+    let shooting = 0;
+    for (const item of day.items) {
+      const home = homes.get(itemId(item));
+      const last = rows.at(-1);
+      if (home?.shot && home.setup && last?.setup === home.setup && last.shots.length > 0) {
+        last.items.push(item);
+        last.shots.push(home.shot);
+      } else {
+        rows.push({ id: itemId(item), items: [item], scene: home?.scene, sceneIndex: home?.sceneIndex ?? -1, setup: home?.setup, shots: home?.shot ? [home.shot] : [], block: isBlock(item) ? item : undefined, part: false, start: 0 });
+      }
+    }
+    for (const row of rows) {
+      const { scene, setup, block } = row;
+      row.minutes = block ? block.minutes : row.shots.length > 0 ? added(row.shots.map((shot) => timeOf(scene!, setup, shot))) : setup?.minutes;
+      row.part = !!setup && row.shots.length > 0 && row.shots.length < shotsOf(scene!, setup.id).length;
+      row.start = end;
+      end += row.minutes ?? 0;
+      if (!block) shooting += row.minutes ?? 0;
+    }
+    return { day, rows, end, shooting };
+  });
+  plansOf.set(project, plans);
+  return plans;
+}
+
+/** The row an item is in. */
+export function rowOf(project: Project, id: string): DayRow | undefined {
+  const place = placeOf(project, id);
+  return place && dayPlans(project)[place.dayIndex]!.rows.find((row) => row.items.some((item) => itemId(item) === id));
+}
+
+/* ---------- days ---------- */
+
+/** The project with these days, in date order. With none it has no list at all. */
+function withDays(project: Project, days: ShootDay[]): Project {
+  if (days.length > 0) return { ...project, days: [...days].sort((a, b) => byDate(a.date, b.date)) };
+  const { days: _none, ...rest } = project;
+  return rest;
+}
+
+/** The next day to add: the day after the last one, starting when it does. */
+export function nextDay(project: Project): ShootDay {
+  const dated = (project.days ?? []).filter((day) => day.date);
+  const date = dayAfter(dated.at(-1)?.date ?? "");
+  const call = project.days?.at(-1)?.call;
+  return { id: newId(), ...(date ? { date } : {}), ...(call ? { call } : {}), items: [] };
+}
+
+export const addDay =
+  (day: ShootDay): Edit =>
+  (project) =>
+    withDays(project, [...(project.days ?? []), day]);
+
+/** Changes one day. A new date takes it to its place among the others. */
+export const updateDay =
+  (dayId: string, recipe: (day: ShootDay) => ShootDay): Edit =>
+  (project) => {
+    const days = (project.days ?? []).map((day) => (day.id === dayId ? recipe(day) : day));
+    return days.some((day, i) => day !== project.days![i]) ? withDays(project, days) : project;
+  };
+
+/** Sets one value of a day. An empty one is left out. */
+export const setDayValue = (dayId: string, field: "date" | "call" | "notes", value: string): Edit =>
+  updateDay(dayId, (day) => {
+    if ((day[field] ?? "") === value) return day;
+    const { [field]: _before, ...rest } = day;
+    return value ? { ...rest, [field]: value } : rest;
+  });
+
+/** Moves a day among the others. The dates stay in order, so the days between trade theirs. */
+export const moveDay =
+  (dayId: string, to: number): Edit =>
+  (project) => {
+    const before = project.days ?? [];
+    const from = before.findIndex((day) => day.id === dayId);
+    const at = Math.max(0, Math.min(before.length - 1, to));
+    if (from < 0 || from === at) return project;
+    const days = [...before];
+    days.splice(at, 0, ...days.splice(from, 1));
+    return withDays(project, days.map(({ date: _own, ...day }, i) => (before[i]!.date ? { ...day, date: before[i]!.date } : day)));
+  };
+
+/** Removes a day and its time blocks. Its shots stay in the project, on no day. */
+export const deleteDay =
+  (dayId: string): Edit =>
+  (project) =>
+    project.days?.some((day) => day.id === dayId) ? withDays(project, project.days.filter((day) => day.id !== dayId)) : project;
+
+/* ---------- items ---------- */
+
+/** The item for a shot, setup or scene. One already on a day is kept as it is. */
+function itemFor(project: Project, id: string): DayItem | undefined {
+  const place = placeOf(project, id);
+  if (place) return place.day.items[place.index];
+  for (const scene of project.scenes) {
+    if (scene.id === id) return { sceneId: id };
+    if (scene.setups?.some((setup) => setup.id === id)) return { setupId: id };
+    if (scene.shots.some((shot) => shot.id === id)) return { shotId: id };
+  }
+  return undefined;
+}
+
+/** Puts items on a day, before another item or at the end. They leave the day they were on. */
+export const putOnDay =
+  (ids: string[], dayId: string, before?: string): Edit =>
+  (project) => {
+    const day = project.days?.find((one) => one.id === dayId);
+    const items = ids.flatMap((id) => itemFor(project, id) ?? []);
+    if (!day || items.length === 0) return project;
+    const moving = new Set(ids);
+    const order = day.items.map(itemId);
+    const next = before === undefined ? undefined : order.slice(order.indexOf(before)).find((id) => !moving.has(id));
+    const days = project.days!.map((one) => {
+      const kept = one.items.filter((item) => !moving.has(itemId(item)));
+      if (one.id === dayId) kept.splice(next === undefined ? kept.length : kept.findIndex((item) => itemId(item) === next), 0, ...items);
+      return kept.length === one.items.length && kept.every((item, i) => item === one.items[i]) ? one : { ...one, items: kept };
+    });
+    return days.some((one, i) => one !== project.days![i]) ? { ...project, days } : project;
+  };
+
+/** Takes items off their days. Shots, setups and scenes stay in the project; a time block is gone. */
+export const takeOffDays =
+  (ids: string[]): Edit =>
+  (project) => {
+    if (!ids.some((id) => placeOf(project, id))) return project;
+    const leaving = new Set(ids);
+    return { ...project, days: project.days!.map((day) => (day.items.some((item) => leaving.has(itemId(item))) ? { ...day, items: day.items.filter((item) => !leaving.has(itemId(item))) } : day)) };
+  };
+
+/** Sends items to a day, or to none. Shots join the rest of their setup there, and others go last. */
+export const sendToDay =
+  (ids: string[], dayId: string | undefined): Edit =>
+  (project) => {
+    if (dayId === undefined) return takeOffDays(ids)(project);
+    return ids.reduce((p, id) => {
+      if (placeOf(p, id)?.day.id === dayId) return p;
+      return putOnDay([id], dayId, afterItsSetup(p, id, dayId))(p);
+    }, project);
+  };
+
+/** What comes after the last shot of the same setup on a day. Undefined: it goes at the end. */
+function afterItsSetup(project: Project, id: string, dayId: string): string | undefined {
+  const day = project.days?.find((one) => one.id === dayId);
+  const scene = project.scenes.find((one) => one.shots.some((shot) => shot.id === id));
+  const setup = scene && setupOf(scene, scene.shots.find((shot) => shot.id === id)!);
+  if (!day || !setup) return undefined;
+  const mates = new Set(setupItems(scene, setup));
+  const order = day.items.map(itemId);
+  const last = order.filter((one) => mates.has(one)).at(-1);
+  return last && order[order.indexOf(last) + 1];
+}
+
+/** Moves a row one step up or down in its day. */
+export const moveRow =
+  (id: string, by: -1 | 1): Edit =>
+  (project) => {
+    const place = placeOf(project, id);
+    const rows = place ? dayPlans(project)[place.dayIndex]!.rows : [];
+    const at = rows.findIndex((row) => row.items.some((item) => itemId(item) === id));
+    if (!place || !rows[at + by]) return project;
+    return putOnDay(rows[at]!.items.map(itemId), place.day.id, rows[by < 0 ? at - 1 : at + 2]?.id)(project);
+  };
+
+/* ---------- time blocks ---------- */
+
+export const createBlock = (reason = "", minutes = BLOCK_MINUTES): TimeBlock => ({ id: newId(), reason, minutes });
+
+/** Adds a time block to a day, before an item or at the end. */
+export const addBlock = (dayId: string, block: TimeBlock, before?: string): Edit =>
+  updateDay(dayId, (day) => {
+    const at = before === undefined ? -1 : day.items.findIndex((item) => itemId(item) === before);
+    return { ...day, items: at < 0 ? [...day.items, block] : [...day.items.slice(0, at), block, ...day.items.slice(at)] };
+  });
+
+export const updateBlock =
+  (id: string, recipe: (block: TimeBlock) => TimeBlock): Edit =>
+  (project) => {
+    const place = placeOf(project, id);
+    if (!place) return project;
+    return updateDay(place.day.id, (day) => ({ ...day, items: day.items.map((item) => (isBlock(item) && item.id === id ? recipe(item) : item)) }))(project);
+  };
+
+/* ---------- when shots come and go ---------- */
+
+/** Shots and the setup each is in. */
+const linksOf = (scenes: Scene[]): Map<string, string | undefined> => new Map(scenes.flatMap((scene) => scene.shots.map((shot) => [shot.id, setupOf(scene, shot)?.id] as const)));
+
+/**
+ * Keeps the days right after an edit to the scenes. What was deleted leaves its
+ * day. Shots put in a setup go where the setup is, and its place is kept when its
+ * last shot leaves. The first shots or setups of a scene take the scene's place.
+ */
+export function keepDays(before: Project, after: Project): Project {
+  if (!after.days || after.scenes === before.scenes) return after;
+  const [same, still] = [new Set(before.scenes), new Set(after.scenes)];
+  const changed = after.scenes.filter((scene) => !same.has(scene));
+  const old = linksOf(before.scenes.filter((scene) => !still.has(scene)));
+  const now = linksOf(changed);
+  const holds = (setupId: string) => changed.some((scene) => scene.setups?.some((setup) => setup.id === setupId));
+  let project = after;
+
+  // A setup whose last shot leaves stays where that shot was.
+  const filled = new Set(now.values());
+  for (const [shotId, setupId] of old) {
+    const place = placeOf(project, shotId);
+    if (!setupId || !place || now.get(shotId) === setupId || filled.has(setupId) || !holds(setupId) || placeOf(project, setupId)) continue;
+    project = putOnDay([setupId], place.day.id, shotId)(project);
+  }
+
+  // Shots put in a setup go after its others, or take the place of the setup itself.
+  const joining = new Map<string, string[]>();
+  for (const [shotId, setupId] of now) if (setupId && old.get(shotId) !== setupId) joining.set(setupId, [...(joining.get(setupId) ?? []), shotId]);
+  for (const [setupId, shotIds] of joining) {
+    const mates = [...now].filter(([id, link]) => link === setupId && !shotIds.includes(id)).map(([id]) => id);
+    const last = [setupId, ...mates].flatMap((id) => placeOf(project, id) ?? []).sort((a, b) => b.dayIndex - a.dayIndex || b.index - a.index)[0];
+    if (!last) continue;
+    const next = last.day.items.slice(last.index + 1).find((item) => !shotIds.includes(itemId(item)));
+    project = takeOffDays([setupId])(putOnDay(shotIds, last.day.id, next && itemId(next))(project));
+  }
+
+  for (const scene of changed) {
+    const place = placeOf(project, scene.id);
+    const ids = sceneItems(scene);
+    if (place && ids[0] !== scene.id) project = takeOffDays([scene.id])(putOnDay(ids.filter((id) => !placeOf(project, id)), place.day.id, scene.id)(project));
+  }
+
+  const scenes = new Set(after.scenes.map((scene) => scene.id));
+  const gone = [
+    ...[...old.keys()].filter((id) => !now.has(id)),
+    ...before.scenes.filter((scene) => !still.has(scene)).flatMap((scene) => [...(scenes.has(scene.id) ? [] : [scene.id]), ...(scene.setups ?? []).filter((setup) => !holds(setup.id)).map((setup) => setup.id)]),
+  ];
+  return takeOffDays(gone)(project);
+}

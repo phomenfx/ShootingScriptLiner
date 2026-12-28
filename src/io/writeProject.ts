@@ -2,13 +2,13 @@ import { DATA_REVISION } from "../model/defaults";
 import type { Project } from "../model/types";
 
 /**
- * Serializes a project as version 2 JSON, or 3 when it has setups, rooms, storyboard frames or pages. The key
- * order is fixed so that two saves of the same project differ only where the project does.
+ * Serializes a project as version 2 JSON, or 3 when it has setups, rooms, storyboard frames or pages, or 4 when
+ * it has shooting days. The key order is fixed so that two saves of the same project differ only where the project does.
  * `compact` leaves out the line breaks that make it easy to read.
  */
 export function serializeProject(project: Project, now: Date = new Date(), compact = false): string {
-  const out: Omit<Project, "version"> & { version: 2 | 3 } = {
-    version: project.boards?.length || project.rooms?.length || project.scenes.some((scene) => scene.setups?.length || scene.frames?.length) ? 3 : 2,
+  const out: Omit<Project, "version"> & { version: 2 | 3 | 4 } = {
+    version: project.days?.length ? 4 : project.boards?.length || project.rooms?.length || project.scenes.some((scene) => scene.setups?.length || scene.frames?.length) ? 3 : 2,
     dataRevision: DATA_REVISION,
     savedAt: now.toISOString(),
     appVersion: __APP_VERSION__,
@@ -18,6 +18,7 @@ export function serializeProject(project: Project, now: Date = new Date(), compa
     scenes: project.scenes,
     ...(project.setupOrder?.length ? { setupOrder: project.setupOrder } : {}),
     ...(project.dayStart ? { dayStart: project.dayStart } : {}),
+    ...(project.days?.length ? { days: project.days } : {}),
     ...(project.rooms?.length ? { rooms: project.rooms } : {}),
     ...(project.boards?.length ? { boards: project.boards } : {}),
     marks: project.marks,

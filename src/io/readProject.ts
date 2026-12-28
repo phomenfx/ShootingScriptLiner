@@ -1,7 +1,7 @@
 /**
  * Reads a project file of any supported version.
  *
- * Versions 2 and 3 (2 with setups) are read record by record. A broken or unknown scene, shot or mark
+ * Versions 2, 3 (2 with setups) and 4 (with shooting days) are read record by record. A broken or unknown scene, shot or mark
  * is skipped with a notice that names it, instead of failing the whole file.
  * Unknown fields are ignored. Unknown choice keys are kept as they are.
  * Version 1 files go through `migrateV1` first.
@@ -24,6 +24,7 @@ import { blankSheet } from "../model/rooms";
 import { framesFollowShots } from "../model/frameLinks";
 import { migrateV1 } from "./migrateV1";
 import { ProjectReadError, type ReadResult, Skip, isRecord, nonEmpty, num, optString } from "./readValues";
+import { readDays } from "./readDays";
 import { readScene } from "./readScenes";
 import { type MarkContext, readMark } from "./readMarks";
 import { readSettings } from "./readSettings";
@@ -243,7 +244,7 @@ function readBoards(raw: unknown, ctx: MarkContext, notices: string[]): Board[] 
 }
 
 function readV2(input: unknown): ReadResult {
-  if (!isRecord(input) || (input.version !== 2 && input.version !== 3)) throw new ProjectReadError("Not a version 2 or 3 project");
+  if (!isRecord(input) || (input.version !== 2 && input.version !== 3 && input.version !== 4)) throw new ProjectReadError("Not a version 2, 3 or 4 project");
   const raw = typeof input.dataRevision === "number" && input.dataRevision >= 1 ? input : splitSystemFromMovement(input);
   const notices: string[] = [];
   const settings = readSettings(raw.settings);
@@ -296,6 +297,8 @@ function readV2(input: unknown): ReadResult {
   if (setupOrder.length > 0) project.setupOrder = setupOrder;
   const dayStart = nonEmpty(raw.dayStart);
   if (dayStart && isClockTime(dayStart)) project.dayStart = dayStart;
+  const days = readDays(raw.days, scenes, notices);
+  if (days.length > 0) project.days = days;
   const savedAt = nonEmpty(raw.savedAt);
   const appVersion = nonEmpty(raw.appVersion);
   const script = readScript(raw.script);
@@ -335,8 +338,8 @@ export function readProjectJson(json: string, script?: ScriptInfo): ReadResult {
   }
   if (!isRecord(raw)) throw new ProjectReadError("This file is not a project.");
   if (raw.version === 1) return migrateV1(raw, script);
-  if (raw.version === 2 || raw.version === 3) return readV2(raw);
-  if (typeof raw.version === "number" && raw.version > 3) {
+  if (raw.version === 2 || raw.version === 3 || raw.version === 4) return readV2(raw);
+  if (typeof raw.version === "number" && raw.version > 4) {
     throw new ProjectReadError(
       "This project was saved by a newer version of the app. Reload the page to update, then open it again."
     );

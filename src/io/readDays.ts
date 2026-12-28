@@ -1,0 +1,146 @@
+/**
+ * Reads the shooting days of a project file, and turns the dates of older
+ * projects into days.
+ *
+ * What a day or an item has that this app doesn't know is kept as it is, so a
+ * schedule made in a newer copy of the app comes through whole.
+ */
+import { byDate, isBlock, itemId, placeOf, sceneItems, setupItems } from "../model/schedule";
+import { isClockTime, setupOf, shotsOf } from "../model/setups";
+import type { DayItem, Project, Scene, ShootDay, Shot } from "../model/types";
+import { type Raw, Skip, isRecord, need, nonEmpty, num, optString } from "./readValues";
+
+function readItem(raw: unknown): DayItem {
+  if (!isRecord(raw)) throw new Skip("it is not a record");
+  if (nonEmpty(raw.shotId) || nonEmpty(raw.setupId) || nonEmpty(raw.sceneId)) return raw as DayItem;
+  return { ...raw, id: need(nonEmpty(raw.id), "it has no id"), reason: optString(raw.reason) ?? "", minutes: Math.max(0, num(raw.minutes) ?? 0) };
+}
+
+/** The day's values. A date, call time or note that isn't text is dropped, as anywhere else. */
+function readDay(raw: Raw, id: string): ShootDay {
+  const { date, call, notes, ...rest } = raw;
+  const day: ShootDay = { ...rest, id, items: [] };
+  if (nonEmpty(date)) day.date = date as string;
+  if (nonEmpty(call) && isClockTime(call as string)) day.call = call as string;
+  if (nonEmpty(notes)) day.notes = notes as string;
+  return day;
+}
+
+/** The days of a file. Each shot is on one day at most, and is one of the project's. */
+export function readDays(raw: unknown, scenes: Scene[], notices: string[]): ShootDay[] {
+  const shotIds = new Set(scenes.flatMap((scene) => scene.shots.map((shot) => shot.id)));
+  const standFor = new Map<string, string[]>();
+  for (const scene of scenes) {
+    standFor.set(scene.id, sceneItems(scene));
+    for (const setup of scene.setups ?? []) standFor.set(setup.id, setupItems(scene, setup));
+    for (const shot of scene.shots) standFor.set(shot.id, [shot.id]);
+  }
+  const seen = new Set<string>();
+  const days: ShootDay[] = [];
+  (Array.isArray(raw) ? raw : []).forEach((rawDay, index) => {
+    const id = isRecord(rawDay) ? nonEmpty(rawDay.id) : undefined;
+    if (!isRecord(rawDay) || !id || days.some((day) => day.id === id)) {
+      notices.push(`Skipped shooting day ${index + 1}: it has no id of its own.`);
+      return;
+    }
+    const day = readDay(rawDay, id);
+    (Array.isArray(rawDay.items) ? rawDay.items : []).forEach((rawItem, at) => {
+      try {
+        const item = readItem(rawItem);
+        // A setup or scene that has shots is on the day as those shots.
+        const ids = isBlock(item) ? [item.id] : need(standFor.get(itemId(item)), "what it stands for is not in the project");
+        const free = ids.filter((one) => !seen.has(one));
+        if (free.length === 0) throw new Skip("it is on a day already");
+        for (const one of free) {
+          seen.add(one);
+          day.items.push(one === itemId(item) ? item : shotIds.has(one) ? { shotId: one } : { setupId: one });
+        }
+      } catch (error) {
+        if (!(error instanceof Skip)) throw error;
+        notices.push(`Skipped item ${at + 1} of shooting day ${index + 1}: ${error.message}.`);
+      }
+    });
+    days.push(day);
+  });
+  return days.sort((a, b) => byDate(a.date, b.date));
+}
+
+/* ---------- older projects ---------- */
+
+/** Before days there was a date on scenes, setups and shots, an order for the setups, and one time a day starts. */
+type Dated = { date?: string };
+type OldProject = Project & { setupOrder?: string[]; dayStart?: string };
+
+const dateOf = (on: Dated): string | undefined => on.date?.trim() || undefined;
+
+function withoutDate<T extends object>(on: T): T {
+  const { date: _old, ...rest } = on as T & Dated;
+  return "date" in on ? (rest as T) : on;
+}
+
+function undatedShot(shot: Shot): Shot {
+  if (!shot.own || !("date" in shot.own)) return shot;
+  const { own, ...rest } = shot;
+  const kept = withoutDate(own);
+  return Object.keys(kept).length > 0 ? { ...rest, own: kept } : rest;
+}
+
+const undatedScene = (scene: Scene): Scene => ({
+  ...scene,
+  defaults: withoutDate(scene.defaults),
+  ...(scene.setups ? { setups: scene.setups.map((setup) => ({ ...setup, defaults: withoutDate(setup.defaults) })) } : {}),
+  shots: scene.shots.map(undatedShot),
+});
+
+/** Something to put on a day: its date ("" was cleared by hand), and its setup when it has one. */
+type Placed = { item: DayItem; date?: string; setupId?: string };
+
+/** A scene's shots in script order, with those of a setup together, in the order the setups are listed. */
+function placedOf(scene: Scene): Placed[] {
+  const sceneDate = dateOf(scene.defaults);
+  const loose = scene.shots.map((shot, at) => ({ shot, at })).filter(({ shot }) => !setupOf(scene, shot));
+  const shotItem = (shot: Shot, date: string | undefined, setupId?: string): Placed => {
+    const own: Dated = shot.own ?? {};
+    return { item: { shotId: shot.id }, date: dateOf(own) ?? (own.date !== undefined && date ? "" : date), setupId };
+  };
+  const out: Placed[] = [];
+  for (const setup of scene.setups ?? []) {
+    const date = dateOf(setup.defaults) ?? sceneDate;
+    const shots = shotsOf(scene, setup.id);
+    const first = scene.shots.indexOf(shots[0]!);
+    while (loose.length > 0 && loose[0]!.at < first) out.push(shotItem(loose.shift()!.shot, sceneDate));
+    out.push(...(shots.length > 0 ? shots.map((shot) => shotItem(shot, date, setup.id)) : [{ item: { setupId: setup.id }, date, setupId: setup.id }]));
+  }
+  out.push(...loose.map(({ shot }) => shotItem(shot, sceneDate)));
+  return out.length > 0 ? out : [{ item: { sceneId: scene.id }, date: sceneDate }];
+}
+
+/**
+ * Turns the dates of an older project into days. Each date becomes one, with its
+ * shots in the shooting order and then in script order. Setups that were put in
+ * an order but have no date go on a day without one. Opening the same file twice
+ * gives the same days.
+ */
+export function datesToDays(old: OldProject): Project {
+  const { setupOrder = [], dayStart, ...project } = old;
+  const rank = new Map(setupOrder.map((id, i) => [id, i]));
+  const placeIn = ({ setupId }: Placed) => rank.get(setupId ?? "") ?? setupOrder.length;
+  const placed = project.scenes.flatMap(placedOf).filter(({ item }) => !placeOf(project, itemId(item))).sort((a, b) => placeIn(a) - placeIn(b));
+
+  const days = (project.days ?? []).map((day) => ({ ...day, items: [...day.items] }));
+  const dayOn = (date: string): ShootDay => {
+    let day = days.find((one) => (one.date ?? "") === date);
+    if (!day) days.push((day = { id: date ? `day-${date}` : "day-no-date", ...(date ? { date } : {}), ...(dayStart ? { call: dayStart } : {}), items: [] }));
+    return day;
+  };
+  for (const { item, date } of placed) if (date) dayOn(date).items.push(item);
+  // A date that every shot under it replaced is still a day.
+  for (const on of project.scenes.flatMap((scene) => [scene.defaults, ...(scene.setups ?? []).map((setup) => setup.defaults)])) if (dateOf(on)) dayOn(dateOf(on)!);
+  // With a start time and nothing else, all setups were on one day.
+  const all = days.length === 0 && !!dayStart;
+  for (const one of placed) if (one.date === undefined && one.setupId && (all || rank.has(one.setupId))) dayOn("").items.push(one.item);
+  if (all) dayOn("");
+
+  if (days.length === 0) return project;
+  return { ...project, scenes: project.scenes.map(undatedScene), days: days.sort((a, b) => byDate(a.date, b.date)) };
+}
