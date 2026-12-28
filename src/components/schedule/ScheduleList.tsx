@@ -67,7 +67,18 @@ function SceneGroup({ project, listed: { scene, number, units, items }, folded: 
   const folded = isFolded(scene.id);
   return (
     <div className="scene-block schedule-scene" style={{ "--unit": sceneColor(project, scene) } as CSSProperties}>
-      <SceneHead scene={scene} number={number} folded={folded} count={0} handle={<Handle id={scene.id} items={items} label={`Scene ${number}`} />}>
+      <SceneHead
+        scene={scene}
+        number={number}
+        folded={folded}
+        count={0}
+        handle={
+          <>
+            <Handle id={scene.id} items={items} label={`Scene ${number}`} />
+            <UnitTag kind="scene" color={sceneColor(project, scene)} />
+          </>
+        }
+      >
         {(folded || units.length === 0) && <Days project={project} items={items} />}
       </SceneHead>
       {!folded && units.length > 0 && (

@@ -56,10 +56,13 @@ export function ScheduleTable() {
   const timed = fieldOn(project, "estimatedMinutes");
   const columns = dayColumns(project);
   const plans = dayPlans(project);
-  const isOpen = (row: DayRow) => holdsRows(row) && (row.rows ? !foldedScenes.includes(row.scene!.id) : openSetups.includes(row.setup!.id));
+  /** A scene or setup shot in parts has a row for each, open while anything in that row is. */
+  const isOpen = (row: DayRow) => holdsRows(row) && row.items.some((item) => (row.rows ? !foldedScenes.includes(itemId(item)) : openSetups.includes(itemId(item))));
   const setOpen = (row: DayRow, open: boolean) => {
-    const [id, listed, set] = row.rows ? ([row.scene!.id, foldedScenes, setFoldedScenes] as const) : ([row.setup!.id, openSetups, setOpenSetups] as const);
-    set(open === !row.rows ? [...listed, id] : listed.filter((one) => one !== id));
+    const [listed, set] = row.rows ? ([foldedScenes, setFoldedScenes] as const) : ([openSetups, setOpenSetups] as const);
+    const ids = row.items.map(itemId);
+    const others = listed.filter((id) => !ids.includes(id));
+    set(open === !row.rows ? [...others, ...ids] : others);
   };
   /** A row, and what is under it while it is open. */
   const withRows = (row: DayRow): DayRow[] => (isOpen(row) ? [row, ...(row.rows?.flatMap(withRows) ?? shotRows(row))] : [row]);

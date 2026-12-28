@@ -510,6 +510,10 @@ div.scene-list-empty p {
   margin-left: 1px;
 }
 
+.schedule-scene .scene-row:not(.selected) {
+  background: color-mix(in srgb, var(--unit) 20%, transparent);
+}
+
 .setup-folder .is-setup:not(.selected) {
   background: color-mix(in srgb, var(--unit) 12%, transparent);
 }

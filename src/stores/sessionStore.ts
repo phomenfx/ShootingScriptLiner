@@ -133,12 +133,12 @@ type SessionState = {
   /** Days folded on the schedule. */
   foldedDays: string[];
   setFoldedDays: (dayIds: string[]) => void;
-  /** Setups open on the schedule, showing their shots. */
+  /** What is in setups open on the schedule, by item, so each part of a split setup opens by itself. */
   openSetups: string[];
-  setOpenSetups: (setupIds: string[]) => void;
-  /** Scenes folded on the schedule. Its list folds its own. */
+  setOpenSetups: (itemIds: string[]) => void;
+  /** What is in scenes folded on the schedule, by item. Its list folds its own. */
   foldedScenes: string[];
-  setFoldedScenes: (sceneIds: string[]) => void;
+  setFoldedScenes: (itemIds: string[]) => void;
   /** The schedule's row that was clicked: a setup can have several. Cleared with the selection. */
   dayRow: string | null;
   /** Selects what a row of the schedule is of. */
