@@ -144,6 +144,8 @@ type SessionState = {
   setFoldedScenes: (itemIds: string[]) => void;
   /** The day the On set tab is on when no shot says so: "" is what is on no day, and null not chosen yet. */
   onSetDay: string | null;
+  /** The shot that was up last. It is up again when nothing is selected, or when undo takes a new one away. */
+  shotBefore: string | null;
   /** On set shows the sound recorded with no shot. */
   soundOnly: boolean;
   /** The take that was picked. Null: the last one. */
@@ -152,7 +154,7 @@ type SessionState = {
   takeTimer: { id: string; from: number } | null;
   /** A line on the script to bring into view beside the takes, once. */
   lookAt: string | null;
-  setOnSet: (patch: Partial<Pick<SessionState, "onSetDay" | "soundOnly" | "takeId" | "takeTimer" | "lookAt">>) => void;
+  setOnSet: (patch: Partial<Pick<SessionState, "onSetDay" | "shotBefore" | "soundOnly" | "takeId" | "takeTimer" | "lookAt">>) => void;
   /** The schedule's row that was clicked: a setup can have several. Cleared with the selection. */
   dayRow: string | null;
   /** Selects what a row of the schedule is of. */
@@ -350,6 +352,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   foldedScenes: [],
   setFoldedScenes: (foldedScenes) => set({ foldedScenes }),
   onSetDay: null,
+  shotBefore: null,
   soundOnly: false,
   takeId: null,
   takeTimer: null,
@@ -519,6 +522,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       openSetups: [],
       foldedScenes: [],
       onSetDay: null,
+      shotBefore: null,
       soundOnly: false,
       takeId: null,
       takeTimer: null,

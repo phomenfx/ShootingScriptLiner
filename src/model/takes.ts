@@ -219,10 +219,11 @@ export function openDay(project: Project): string | undefined {
 
 export const firstOn = (project: Project, dayId: string | undefined): Shot | undefined => firstToFilm(shotsIn(setRows(project, dayId)));
 
-/** The next shot still to film after one, that day. */
+/** The next shot still to film after one that day, or else one that was passed over. */
 export function nextToFilm(project: Project, shotId: string): Shot | undefined {
   const shots = shotsIn(setRows(project, placeOf(project, shotId)?.day.id));
-  return shots.slice(shots.findIndex((shot) => shot.id === shotId) + 1).find((shot) => !isDone(shot));
+  const at = shots.findIndex((shot) => shot.id === shotId);
+  return [...shots.slice(at + 1), ...shots.slice(0, at)].find((shot) => !isDone(shot));
 }
 
 /** Adds a shot nobody planned to the scene and setup of another, right after it that day. */

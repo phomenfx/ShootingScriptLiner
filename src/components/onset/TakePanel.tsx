@@ -11,7 +11,7 @@ import { shotText } from "../../model/scheduleTable";
 import { shotIdLabel } from "../../model/shotList";
 import { formatLength, parseLength, RATINGS, setTake } from "../../model/takes";
 import type { Take } from "../../model/types";
-import { onSetNow, takesNow } from "../../stores/onSet";
+import { takesNow, useOnSet } from "../../stores/onSet";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { TagPicker } from "../properties/ListFields";
@@ -24,11 +24,8 @@ const apply = useProjectStore.getState().apply;
 
 export function TakePanel() {
   const project = useProjectStore((s) => s.project);
-  const selection = useSessionStore((s) => s.selection);
-  const onSetDay = useSessionStore((s) => s.onSetDay);
-  const soundOnly = useSessionStore((s) => s.soundOnly);
   const takeId = useSessionStore((s) => s.takeId);
-  const now = onSetNow(project, { selection, onSetDay, soundOnly });
+  const now = useOnSet();
   const { found, sound } = now;
   const { takes, take } = takesNow(project, now, takeId);
   const shotId = found?.shot.id;

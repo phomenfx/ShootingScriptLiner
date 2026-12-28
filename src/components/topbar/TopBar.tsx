@@ -11,7 +11,7 @@ import { fieldOn } from "../../model/shotFields";
 import { STAGE_TABS } from "../pdf/Stage";
 import { useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
-import { useSessionStore } from "../../stores/sessionStore";
+import { isOnSet, useSessionStore } from "../../stores/sessionStore";
 import { UI_SCALES, type ColorTheme } from "../../types/appPreferences";
 import { Menu, type MenuEntry } from "./Menu";
 import { ProjectName } from "./ProjectName";
@@ -39,6 +39,7 @@ export function TopBar() {
   const hasGuides = useProjectStore((s) => !!sheetView(s.project, sheet).guides?.length);
   const onScript = sheet === null;
   const stageTab = useSessionStore((s) => (onScript && s.tab !== "onset" ? "script" : s.tab));
+  const onSet = useSessionStore(isOnSet);
   const setupsOn = useProjectStore((s) => fieldOn(s.project, "setup"));
   const hasFrames = useProjectStore((s) => s.project.scenes.some((scene) => !!scene.frames?.length));
   const openSettings = useSessionStore((s) => s.setSettingsOpen);
@@ -152,14 +153,15 @@ export function TopBar() {
     SEPARATOR,
     {
       kind: "check",
-      label: "Properties panel",
+      label: onSet ? "Shots panel" : "Properties panel",
       checked: !prefs.panels.collapsed.properties,
       onChange: (shown) => prefs.setPanelCollapsed("properties", !shown),
     },
     {
       kind: "check",
       label: "Scenes panel",
-      checked: !prefs.panels.collapsed.scenes,
+      checked: !prefs.panels.collapsed.scenes && !onSet,
+      disabled: onSet,
       onChange: (shown) => prefs.setPanelCollapsed("scenes", !shown),
     },
     {

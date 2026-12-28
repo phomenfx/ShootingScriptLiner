@@ -17,7 +17,7 @@ function today(): string {
 }
 
 export function pickSetShot(shotId: string): void {
-  session().setOnSet({ onSetDay: placeOf(project(), shotId)?.day.id ?? "", soundOnly: false, takeId: null });
+  session().setOnSet({ onSetDay: placeOf(project(), shotId)?.day.id ?? "", shotBefore: shotId, soundOnly: false, takeId: null });
   session().select("shot", shotId);
 }
 
@@ -36,7 +36,7 @@ export function openOnSet(shotId: string): void {
 /** Goes to the first shot left on a day, or on none. */
 export function pickSetDay(dayId: string | undefined): void {
   const first = firstOn(project(), dayId);
-  session().setOnSet({ onSetDay: dayId ?? "", soundOnly: false, takeId: null });
+  session().setOnSet({ onSetDay: dayId ?? "", shotBefore: null, soundOnly: false, takeId: null });
   if (first) session().select("shot", first.id);
   else session().clearSelection();
 }
@@ -109,4 +109,5 @@ export function addShotOnSet(): void {
   const shot = createShot(project());
   applySchedule(addUnplanned(shot, found));
   pickSetShot(shot.id);
+  session().setOnSet({ shotBefore: found.shot.id });
 }

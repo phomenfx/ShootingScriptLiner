@@ -65,15 +65,15 @@ describe("the shot that is up", () => {
   });
 
   it("can be one nobody planned, which one undo takes away", () => {
-    commands.pickSetShot("a");
+    commands.pickSetShot("b");
     const before = project();
     commands.addShotOnSet();
     const id = up()!;
-    expect(project().days![0]!.items.map((item) => ("shotId" in item ? item.shotId : ""))).toEqual(["a", id, "b", "c"]);
+    expect(project().days![0]!.items.map((item) => ("shotId" in item ? item.shotId : ""))).toEqual(["a", "b", id, "c"]);
     expect(findShot(project(), id)!.shot.setupId).toBe("x");
     commands.undo();
     expect(project().scenes).toEqual(before.scenes);
-    expect(now().dayId).toBe("one");
+    expect([now().dayId, up()]).toEqual(["one", "b"]);
   });
 });
 

@@ -6,9 +6,8 @@ import { choiceLabel } from "../../model/registry";
 import { dayTitle } from "../../model/schedule";
 import { formatClock } from "../../model/shotTable";
 import { firstToFilm, looseTakes, setRows, takeCounts, type SetRow } from "../../model/takes";
-import { onSetNow } from "../../stores/onSet";
+import { useOnSet } from "../../stores/onSet";
 import { useProjectStore } from "../../stores/projectStore";
-import { useSessionStore } from "../../stores/sessionStore";
 import { Select } from "../properties/parts";
 import { ChoiceMark } from "../scenes/GridParts";
 import { UnitTag } from "../schedule/UnitTag";
@@ -17,17 +16,16 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 
 export function SetList() {
   const project = useProjectStore((s) => s.project);
-  const selection = useSessionStore((s) => s.selection);
-  const onSetDay = useSessionStore((s) => s.onSetDay);
-  const soundOnly = useSessionStore((s) => s.soundOnly);
-  const { dayId, found, sound } = useMemo(() => onSetNow(project, { selection, onSetDay, soundOnly }), [project, selection, onSetDay, soundOnly]);
+  const { dayId, found, sound } = useOnSet();
   const rows = useMemo(() => setRows(project, dayId), [project, dayId]);
   const counts = useMemo(() => takeCounts(project), [project]);
   const recordings = looseTakes(project, dayId).length;
   const shotId = found?.shot.id;
 
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => list.current?.querySelector(".shot-row.selected")?.scrollIntoView({ block: "nearest" }), [shotId, dayId]);
+  useEffect(() => {
+    list.current?.querySelector(".shot-row.selected")?.scrollIntoView({ block: "nearest" });
+  }, [shotId, dayId]);
 
   /** What is at a row's end: its time, or its takes and how it stands. */
   const end = (row: SetRow): ReactNode => {

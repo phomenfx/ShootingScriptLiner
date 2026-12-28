@@ -142,7 +142,8 @@ describe("a day on set", () => {
     expect(openDay(sample())).toBe("one");
     expect(firstOn(run(sample(), done("a")), "one")!.id).toBe("b");
     expect(nextToFilm(run(sample(), done("b")), "a")!.id).toBe("c");
-    expect(nextToFilm(sample(), "c")).toBeUndefined();
+    expect(nextToFilm(sample(), "c")!.id).toBe("a");
+    expect(nextToFilm(run(sample(), done("a"), done("b")), "c")).toBeUndefined();
     const later = run(sample(), putOnDay(["d"], "two"), done("a"), done("b"), done("c"));
     expect(openDay(later)).toBe("two");
     expect(openDay({ ...sample(), days: undefined })).toBeUndefined();
