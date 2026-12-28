@@ -13,8 +13,8 @@ import { cameraLabel as cameraName, findSetup, sceneMinutes, setFollowedCameras,
 import { renameSetup, setSetupInfo } from "../../model/setupTable";
 import * as edits from "../../model/edits";
 import { framesOf } from "../../model/frames";
-import { placeOf, sceneItems, setupItems } from "../../model/schedule";
-import { DayPicker } from "./DayForms";
+import { itemId, placeOf, rowOf, sceneItems, setupItems } from "../../model/schedule";
+import { DayPicker, RemoveButton } from "./DayForms";
 import { FrameChips } from "./FrameForm";
 import { describeLength, formatEighths, formatPageRange, sceneLength, shotLength } from "../../model/pageLength";
 import { shotIdLabel } from "../../model/shotList";
@@ -22,7 +22,7 @@ import { choiceEntries, choiceLabel, keyForText, keyForTypedText } from "../../m
 import type { CameraRow, CustomField, LineMark, MarkOwn, Project, Scene, Setup, SetupDefaults, Shot, ShotOwn, TextMark } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
-import { useSessionStore, type SetupTab } from "../../stores/sessionStore";
+import { onSchedule, useSessionStore, type SetupTab } from "../../stores/sessionStore";
 import { ColorField, CommitInput, Field, Footer, FooterButton, Group, Lockable, LockButton, NumberInput, Select, TextInput } from "./parts";
 import { RoomFields } from "./RoomFields";
 
@@ -258,6 +258,7 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
   const own = shot.own ?? {};
   const id = captionFieldText(project, found, "shotNumber");
   const length = shotLength(project, shot.id);
+  const schedule = useSessionStore(onSchedule);
 
   const patch = (p: Partial<Shot>) =>
     apply(
@@ -504,6 +505,41 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
       </Group>
     );
 
+  /** First on the Schedule tab, and after what the shot is elsewhere. */
+  const scheduleGroup = (
+    <Group name="shot-schedule" title="Schedule & Notes">
+      {field("date")}
+      {on("estimatedMinutes") && (
+        <Field label="Est. time" hint={setup?.minutes !== undefined ? `Setup ${setup.name} has its own time, which counts instead.` : undefined}>
+          <NumberInput label="Estimated time in minutes" value={shot.estimatedMinutes} min={0} max={9999} unit="min" allowEmpty onChange={(estimatedMinutes) => patch({ estimatedMinutes })} />
+        </Field>
+      )}
+      {on("status") && (
+        <Field label="Status">
+          <Select label="Status" value={shot.status} options={choiceEntries("status", lists).map((e) => ({ value: e.key, label: e.label }))} onChange={(status) => patch({ status })} />
+        </Field>
+      )}
+      {on("priority") && (
+        <Field label="Priority">
+          <Select label="Priority" value={shot.priority} options={choiceEntries("priority", lists).map((e) => ({ value: e.key, label: e.label }))} onChange={(priority) => patch({ priority })} />
+        </Field>
+      )}
+      {on("setup") && (
+        <Field label="Setup" wide {...print("setup")}>
+          {withMarkLock(
+            "setup",
+            isOwn("setup") ? (
+              <TextInput label="Setup" value={markOwn.setup ?? ""} onChange={(value) => write("setup", value)} onBlur={relockMarkIfEmpty("setup")} />
+            ) : (
+              <SetupPicker scene={scene} shots={[shot]} />
+            )
+          )}
+        </Field>
+      )}
+      {field("notes")}
+    </Group>
+  );
+
   return (
     <>
       <div className="pf-scroll pf-fill">
@@ -517,6 +553,7 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
           </div>
         </div>
 
+        {schedule && scheduleGroup}
         <Group name="shot" title="Shot" note={mark ? `ticked fields print on this ${mark.kind === "text" ? "note" : "line"}` : "ticked fields print in captions"}>
           <Field
             label="Scene #"
@@ -566,37 +603,7 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
         {section("shot-sound", "Sound")}
         {section("shot-departments", "Departments")}
 
-        <Group name="shot-schedule" title="Schedule & Notes">
-          {on("status") && (
-            <Field label="Status">
-              <Select label="Status" value={shot.status} options={choiceEntries("status", lists).map((e) => ({ value: e.key, label: e.label }))} onChange={(status) => patch({ status })} />
-            </Field>
-          )}
-          {on("priority") && (
-            <Field label="Priority">
-              <Select label="Priority" value={shot.priority} options={choiceEntries("priority", lists).map((e) => ({ value: e.key, label: e.label }))} onChange={(priority) => patch({ priority })} />
-            </Field>
-          )}
-          {on("setup") && (
-            <Field label="Setup" wide {...print("setup")}>
-              {withMarkLock(
-                "setup",
-                isOwn("setup") ? (
-                  <TextInput label="Setup" value={markOwn.setup ?? ""} onChange={(value) => write("setup", value)} onBlur={relockMarkIfEmpty("setup")} />
-                ) : (
-                  <SetupPicker scene={scene} shots={[shot]} />
-                )
-              )}
-            </Field>
-          )}
-          {on("estimatedMinutes") && (
-            <Field label="Est. time" hint={setup?.minutes !== undefined ? `Setup ${setup.name} has its own time, which counts instead.` : undefined}>
-              <NumberInput label="Estimated time in minutes" value={shot.estimatedMinutes} min={0} max={9999} unit="min" allowEmpty onChange={(estimatedMinutes) => patch({ estimatedMinutes })} />
-            </Field>
-          )}
-          {field("date")}
-          {field("notes")}
-        </Group>
+        {!schedule && scheduleGroup}
 
         {customFields(project).some((f) => on(f.id)) && (
           <Group name="shot-custom" title="Custom columns" note={mark ? `for all of shot ${id}` : undefined}>
@@ -622,10 +629,16 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
             {length.lineCount === 0 ? "Not on script" : "Show on script"}
           </FooterButton>
         )}
-        {!asTab && <FooterButton onClick={() => commands.duplicateSelection()}>Duplicate</FooterButton>}
-        <FooterButton danger onClick={() => void deleteShot()}>
-          Delete shot
-        </FooterButton>
+        {schedule ? (
+          <RemoveButton project={project} ids={[shot.id]} />
+        ) : (
+          <>
+            {!asTab && <FooterButton onClick={() => commands.duplicateSelection()}>Duplicate</FooterButton>}
+            <FooterButton danger onClick={() => void deleteShot()}>
+              Delete shot
+            </FooterButton>
+          </>
+        )}
       </Footer>
     </>
   );
@@ -759,6 +772,22 @@ export function SetupInspector({ project, scene, setup }: { project: Project; sc
   const idOf = (shot: Shot) => shotIdLabel(project, sceneIndex, scene.shots.indexOf(shot));
   const minutes = setupMinutes(scene, setup);
   const tab = useSessionStore((s) => s.setupTab);
+  const schedule = useSessionStore(onSchedule);
+  const lined = shots.find((shot) => shotLength(project, shot.id).lineCount > 0);
+  // Part of a setup picked on the schedule is moved and removed on its own.
+  const picked = rowOf(project, useSessionStore((s) => s.dayRow));
+  const part = schedule && picked?.part && picked.setup === setup ? picked : undefined;
+  const items = part ? part.items.map(itemId) : setupItems(scene, setup);
+  const time = fieldOn(project, "estimatedMinutes") && (
+    <Field label="Est. time" hint="Counts once for the whole setup, in place of its shots' estimates.">
+      <NumberInput label="Setup time in minutes" value={setup.minutes} min={0} max={9999} unit="min" allowEmpty onChange={(value) => apply(setSetupInfo(setup.id, "minutes", value))} />
+    </Field>
+  );
+  const day = fieldOn(project, "date") && (
+    <Field label="Day">
+      <DayPicker project={project} ids={items} />
+    </Field>
+  );
   return (
     <>
       <div className="pf-tabs" role="tablist" aria-label={`Setup ${setup.name}`}>
@@ -769,6 +798,12 @@ export function SetupInspector({ project, scene, setup }: { project: Project; sc
         ))}
       </div>
       <div className="pf-scroll pf-fill" key={tab}>
+        {tab === "setup" && schedule && (time || day) && (
+          <Group name="setup-schedule" title="Schedule" note={part && `${part.shots.length} of its ${shots.length} shots`}>
+            {day}
+            {time}
+          </Group>
+        )}
         {tab === "setup" && <Group name="setup" title={`Setup ${setup.name}`} note={`scene ${number}`}>
           <Field label="Name" hint="Each setup of a scene has its own name.">
             <CommitInput
@@ -781,16 +816,8 @@ export function SetupInspector({ project, scene, setup }: { project: Project; sc
               }}
             />
           </Field>
-          {fieldOn(project, "estimatedMinutes") && (
-            <Field label="Est. time" hint="Counts once for the whole setup, in place of its shots' estimates.">
-              <NumberInput label="Setup time in minutes" value={setup.minutes} min={0} max={9999} unit="min" allowEmpty onChange={(value) => apply(setSetupInfo(setup.id, "minutes", value))} />
-            </Field>
-          )}
-          {fieldOn(project, "date") && (
-            <Field label="Day">
-              <DayPicker project={project} ids={setupItems(scene, setup)} />
-            </Field>
-          )}
+          {!schedule && time}
+          {!schedule && day}
           <Field label="Description" wide>
             <TextInput label="Description" multiline value={setup.description ?? ""} placeholder="Master from the hall side…" onChange={(text) => apply(setSetupInfo(setup.id, "description", text))} />
           </Field>
@@ -828,13 +855,24 @@ export function SetupInspector({ project, scene, setup }: { project: Project; sc
         <p className="pf-summary">{[plural(shots.length, "shot"), minutes ? `${minutes} min` : ""].filter(Boolean).join(" · ")}</p>
       </div>
       <Footer>
-        <FooterButton onClick={() => commands.newShotInSetup(setup.id)}>
-          <Plus size={12} strokeWidth={2} /> Shot
-        </FooterButton>
-        <FooterButton onClick={() => commands.copySetup(setup.id)}>Duplicate</FooterButton>
-        <FooterButton danger onClick={() => void commands.removeSetup(setup.id)}>
-          Delete setup
-        </FooterButton>
+        {schedule ? (
+          <>
+            <FooterButton disabled={!lined} title={lined ? undefined : "Not on script"} onClick={() => lined && commands.jumpToShot(lined.id)}>
+              Show on script
+            </FooterButton>
+            <RemoveButton project={project} ids={items} />
+          </>
+        ) : (
+          <>
+            <FooterButton onClick={() => commands.newShotInSetup(setup.id)}>
+              <Plus size={12} strokeWidth={2} /> Shot
+            </FooterButton>
+            <FooterButton onClick={() => commands.copySetup(setup.id)}>Duplicate</FooterButton>
+            <FooterButton danger onClick={() => void commands.removeSetup(setup.id)}>
+              Delete setup
+            </FooterButton>
+          </>
+        )}
       </Footer>
     </>
   );
@@ -847,6 +885,7 @@ export function SceneInspector({ project, scene }: { project: Project; scene: Sc
   const number = sceneNumber(project, sceneIndex);
   const length = sceneLength(project, scene.shots.map((shot) => shot.id));
   const minutes = sceneMinutes(scene);
+  const schedule = useSessionStore(onSchedule);
 
   const heading = (patch: Partial<Scene["heading"]>) =>
     apply(edits.updateScene(scene.id, (s) => ({ ...s, heading: { ...s.heading, ...patch } })));
@@ -879,9 +918,18 @@ export function SceneInspector({ project, scene }: { project: Project; scene: Sc
     minutes > 0 ? `${minutes} min` : "",
   ].filter(Boolean);
 
+  const scheduleGroup = fieldOn(project, "date") && (
+    <Group name="scene-schedule" title="Schedule">
+      <Field label="Day" hint="Puts all of the scene's shots on a day.">
+        <DayPicker project={project} ids={sceneItems(scene)} />
+      </Field>
+    </Group>
+  );
+
   return (
     <>
       <div className="pf-scroll pf-fill">
+        {schedule && scheduleGroup}
         <Group name="scene" title={`Scene ${number}`}>
           <Field label="Scene #" hint="A free number moves the scene there in order (5A, 12…). Another scene's number swaps the two. Leave empty to count on from the scene before.">
             <CommitInput label="Scene number" value={number} auto={scene.number === undefined} onCommit={(text) => commands.renumberScene(scene.id, text)} />
@@ -911,23 +959,23 @@ export function SceneInspector({ project, scene }: { project: Project; scene: Sc
           </div>
         </Group>
         <DefaultFields project={project} values={scene.defaults} note="shot defaults" onChange={setDefault} />
-        {fieldOn(project, "date") && (
-          <Group name="scene-schedule" title="Schedule">
-            <Field label="Day" hint="Puts all of the scene's shots on a day.">
-              <DayPicker project={project} ids={sceneItems(scene)} />
-            </Field>
-          </Group>
-        )}
+        {!schedule && scheduleGroup}
         <p className="pf-summary">{summary.join(" · ")}</p>
       </div>
       <Footer>
-        <FooterButton onClick={() => commands.newShot(scene.id)}>
-          <Plus size={12} strokeWidth={2} /> Shot
-        </FooterButton>
-        <FooterButton onClick={() => commands.duplicateSelection()}>Duplicate</FooterButton>
-        <FooterButton danger onClick={() => void deleteScene()}>
-          Delete scene
-        </FooterButton>
+        {schedule ? (
+          <RemoveButton project={project} ids={sceneItems(scene)} />
+        ) : (
+          <>
+            <FooterButton onClick={() => commands.newShot(scene.id)}>
+              <Plus size={12} strokeWidth={2} /> Shot
+            </FooterButton>
+            <FooterButton onClick={() => commands.duplicateSelection()}>Duplicate</FooterButton>
+            <FooterButton danger onClick={() => void deleteScene()}>
+              Delete scene
+            </FooterButton>
+          </>
+        )}
       </Footer>
     </>
   );

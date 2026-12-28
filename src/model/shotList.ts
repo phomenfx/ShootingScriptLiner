@@ -10,6 +10,11 @@ import type { Project, Scene, Setup, Shot } from "./types";
 /** A shot's number: typed, or counted on from the one before (1A, 1B… or 1.1, 1.2…). */
 export const shotIdLabel = (project: Project, sceneIndex: number, shotIndex: number): string => shotNumber(project, sceneIndex, shotIndex);
 
+/** A scene's heading: INT. KITCHEN - DAY. */
+export function sceneHeading({ heading: { indicator, location, time } }: Scene): string {
+  return [[indicator, location].filter(Boolean).join(" "), time].filter(Boolean).join(" - ") || "Untitled scene";
+}
+
 /** The next entry of a choice list after `key`, wrapping around. Unknown keys start over. */
 function nextChoice(field: "status" | "priority", key: string, lists: Project["settings"]["lists"]): string {
   const keys = choiceEntries(field, lists).map((entry) => entry.key);

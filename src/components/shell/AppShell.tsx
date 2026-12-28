@@ -40,7 +40,7 @@ export function AppShell({ topBar, notices, properties, script, scenes, scenesAc
   const table = useSessionStore((s) => s.scenesView === "table");
   const tableOf = useSessionStore((s) => s.tableOf);
   const stageTab = useSessionStore((s) => s.tab);
-  const setups = useProjectStore((s) => shownTab(s.project, stageTab) === "setups");
+  const setups = useProjectStore((s) => ["setups", "schedule"].includes(shownTab(s.project, stageTab)));
   const setPanelWidth = usePrefsStore((s) => s.setPanelWidth);
   const resetPanelWidth = usePrefsStore((s) => s.resetPanelWidth);
   const setPanelCollapsed = usePrefsStore((s) => s.setPanelCollapsed);

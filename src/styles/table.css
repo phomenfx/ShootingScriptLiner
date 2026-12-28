@@ -334,3 +334,55 @@
 .table-check.is-on {
   color: var(--color-accent);
 }
+
+/* The schedule */
+.schedule-table table {
+  min-width: 100%;
+}
+
+.schedule-table tr {
+  scroll-margin-top: 2rem;
+}
+
+.schedule-table .table-scene.selected th,
+.schedule-table .table-scene.selected td {
+  background: linear-gradient(var(--color-accent-tint), var(--color-accent-tint)), var(--color-header);
+}
+
+.schedule-table tr.is-dragging {
+  opacity: 0.4;
+}
+
+/* Where a dragged row will land: beside a row, or at the end of a day. */
+.schedule-table .drop-above td {
+  box-shadow: inset 0 2px 0 var(--color-accent);
+}
+
+.schedule-table .drop-below td,
+.schedule-table tbody.is-over tr:last-child > * {
+  box-shadow: inset 0 -2px 0 var(--color-accent);
+}
+
+.scene-list.is-over {
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
+.schedule-table .is-block td,
+.schedule-table .day-wrap td {
+  background: var(--color-card);
+}
+
+.day-wrap .day-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: 0.75rem;
+}
+
+.day-shot {
+  margin-right: 0.5rem;
+}
+
+.day-shot .table-choice {
+  margin-left: 0.1875rem;
+}

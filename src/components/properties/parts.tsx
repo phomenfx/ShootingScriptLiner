@@ -105,7 +105,7 @@ type TextInputProps = {
   multiline?: boolean;
   /** Starts one line tall and grows with what is typed. */
   grows?: boolean;
-  type?: "text" | "date";
+  type?: "text" | "date" | "time";
   onChange: (value: string) => void;
   onBlur?: (value: string) => void;
 };
@@ -140,9 +140,10 @@ export function TextInput({ value, label, placeholder, suggestions, multiline, g
 
 /**
  * A text box that changes nothing until Enter or leaving it, for values whose
- * change moves things around (scene and shot numbers). Escape puts it back.
+ * change moves things around (scene and shot numbers). Escape puts it back. A
+ * date applies as soon as its year is typed or it is picked from the calendar.
  */
-export function CommitInput({ value, label, placeholder, auto, onCommit }: { value: string; label: string; placeholder?: string; auto?: boolean; onCommit: (value: string) => void }) {
+export function CommitInput({ value, label, placeholder, auto, type = "text", onCommit }: { value: string; label: string; placeholder?: string; auto?: boolean; type?: "text" | "date"; onCommit: (value: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     // A counted number typed as it is still commits, so it can be fixed in place.
@@ -152,11 +153,16 @@ export function CommitInput({ value, label, placeholder, auto, onCommit }: { val
   return (
     <input
       className={`pf-input${auto && draft === null ? " pf-input-auto" : ""}`}
+      type={type}
       aria-label={label}
       title={auto ? "Counted from its place in the list. Type a number to set one." : undefined}
       value={draft ?? value}
       placeholder={placeholder}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => {
+        const whole = type === "date" && /^[1-9]\d{3}-/.test(e.target.value);
+        setDraft(whole ? null : e.target.value);
+        if (whole) onCommit(e.target.value);
+      }}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === "Enter") e.currentTarget.blur();

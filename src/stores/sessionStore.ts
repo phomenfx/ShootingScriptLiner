@@ -18,11 +18,12 @@ import { clampViewerZoomPercent } from "../lib/appPreferences";
 import { usePrefsStore } from "./prefsStore";
 
 /** One or more things of one kind. A single ID until multi-select exists. */
-type Selection = { kind: "scene" | "shot" | "setup" | "frame" | "mark"; ids: string[] } | null;
+type SelectionKind = "scene" | "shot" | "setup" | "frame" | "mark" | "day" | "block";
+type Selection = { kind: SelectionKind; ids: string[] } | null;
 
 /** The tabs above the page. */
 export type SetupTab = "setup" | "plan" | "values";
-export type StageTab = "script" | "setups" | "storyboards";
+export type StageTab = "script" | "setups" | "storyboards" | "schedule";
 
 /** What frames are drawn with: a shade is wide, light, and lies behind the lines. */
 export type Ink = { color: string; widthPt: number; shade?: boolean };
@@ -36,6 +37,9 @@ export type Notice =
       /** Shown over the drawing, one at a time, so the page under the pointer stays where it is. */
       over?: boolean;
     };
+
+/** Whether the schedule is what is seen: the shot list table covers it. */
+export const onSchedule = (s: { tab: StageTab; scenesView: "list" | "table" }): boolean => s.tab === "schedule" && s.scenesView === "list";
 
 const isOver = (notice: Notice): boolean => typeof notice !== "string" && !!notice.over;
 
@@ -126,6 +130,13 @@ type SessionState = {
   /** Scenes whose frames are folded away on the storyboard. */
   foldedFrames: string[];
   setFoldedFrames: (sceneIds: string[]) => void;
+  /** Days folded on the schedule. */
+  foldedDays: string[];
+  setFoldedDays: (dayIds: string[]) => void;
+  /** The schedule's row that was clicked: a setup can have several. Cleared with the selection. */
+  dayRow: string | null;
+  /** Selects what a row of the schedule is of. */
+  selectDayRow: (rowId: string, kind: SelectionKind, id: string) => void;
   /** Which shape the Room tool puts down. */
   roomShape: RoomShape;
   setRoomShape: (shape: RoomShape) => void;
@@ -205,7 +216,7 @@ type SessionState = {
   scriptPageHeightPt: number;
   scriptPdfFile: File | null;
 
-  select: (kind: "scene" | "shot" | "setup" | "frame" | "mark", id: string) => void;
+  select: (kind: SelectionKind, id: string) => void;
   /** Several marks at once (a drag box or Shift/Ctrl-click). An empty list clears. */
   selectMarks: (ids: string[]) => void;
   /** Several shots or scenes (Ctrl- or Shift-click in the Scenes list). */
@@ -265,12 +276,15 @@ const DEFAULT_INK: Ink = { color: "#212121", widthPt: 2.5 };
 const MAX_COLUMNS = 6;
 
 /** Marks picked on one page are let go when another comes up. A setup is too, by leaving its tab. */
+/** Whether what is selected is still at hand on another tab. */
+const keepsWith = (selection: Selection, tab: StageTab) => !selection || (selection.kind === "setup" ? tab === "schedule" : !["frame", "day", "block"].includes(selection.kind));
+
 const withoutMarks = (s: SessionState): Partial<SessionState> => (s.selection?.kind === "mark" ? { selection: null, lineSegment: null, pathPoint: null } : {});
 
 export const useSessionStore = create<SessionState>((set, get) => ({
   selection: null,
   tab: "script",
-  setTab: (tab) => set((s) => (s.tab === tab ? s : { tab, ...withoutMarks(s), ...(s.selection?.kind === "setup" || s.selection?.kind === "frame" ? { selection: null } : {}), ...((tab === "script" && s.activeTool === "eraser") || isTabTool(s.activeTool) ? { activeTool: "select" as const } : {}) })),
+  setTab: (tab) => set((s) => (s.tab === tab ? s : { tab, ...withoutMarks(s), ...(keepsWith(s.selection, tab) ? {} : { selection: null }), ...((tab === "script" && s.activeTool === "eraser") || isTabTool(s.activeTool) ? { activeTool: "select" as const } : {}) })),
   planId: null,
   setPlanId: (planId) => set((s) => (s.planId === planId ? s : { planId, ...withoutMarks(s) })),
   boardId: null,
@@ -309,6 +323,13 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   nextActor: null,
   foldedFrames: [],
   setFoldedFrames: (foldedFrames) => set({ foldedFrames }),
+  foldedDays: [],
+  setFoldedDays: (foldedDays) => set({ foldedDays }),
+  dayRow: null,
+  selectDayRow: (dayRow, kind, id) => {
+    get().select(kind, id);
+    set({ dayRow });
+  },
   setPlanKind: (planKind, { several = false, actor = null } = {}) => set({ planKind, activeTool: "plan", placeSeveral: several, nextActor: actor }),
   roomShape: "square",
   setRoomShape: (roomShape) => set({ roomShape }),
@@ -366,16 +387,16 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   select: (kind, id) =>
     set({
       selection: { kind, ids: [id] },
-      lineSegment: null, pathPoint: null,
+      lineSegment: null, pathPoint: null, dayRow: null,
       // A setup also becomes the one whose plan is open.
       ...(kind === "setup" ? { planId: id } : {}),
       // A line or note opens its own form. A shot opens the shot, with no mark tabs.
       ...(kind === "mark" ? { markTab: "own" as const } : {}),
     }),
-  selectMany: (kind, ids) => set({ selection: ids.length > 0 ? { kind, ids: [...new Set(ids)] } : null, lineSegment: null, pathPoint: null }),
+  selectMany: (kind, ids) => set({ selection: ids.length > 0 ? { kind, ids: [...new Set(ids)] } : null, lineSegment: null, pathPoint: null, dayRow: null }),
   selectMarks: (ids) =>
-    set({ selection: ids.length > 0 ? { kind: "mark", ids: [...new Set(ids)] } : null, lineSegment: null, pathPoint: null, markTab: "own" }),
-  clearSelection: () => set({ selection: null, lineSegment: null, pathPoint: null }),
+    set({ selection: ids.length > 0 ? { kind: "mark", ids: [...new Set(ids)] } : null, lineSegment: null, pathPoint: null, dayRow: null, markTab: "own" }),
+  clearSelection: () => set({ selection: null, lineSegment: null, pathPoint: null, dayRow: null }),
   setPathPoint: (pathPoint) => set({ pathPoint }),
   wallSpot: null,
   setWallSpot: (wallSpot) => set({ wallSpot }),
@@ -464,6 +485,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       showOthers: false,
       showSizes: false,
       foldedFrames: [],
+      foldedDays: [],
       scaleQuestion: null,
       coverageFor: null,
       sketches: [],

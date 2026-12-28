@@ -9,6 +9,7 @@ import {
   dayPlans,
   daysOf,
   deleteDay,
+  isBefore,
   itemId,
   moveDay,
   moveRow,
@@ -19,9 +20,12 @@ import {
   sendToDay,
   setDayValue,
   setupItems,
+  shareOut,
   shotTimes,
   takeOffDays,
+  takePlaceOf,
   updateBlock,
+  whichDays,
 } from "./schedule";
 import { addSetup, createSetup, deleteSetup, linkShot, linkShots, linkToNewSetup } from "./setups";
 import type { Project, Shot } from "./types";
@@ -103,6 +107,29 @@ describe("items", () => {
     expect(shown(run(project, sendToDay(["b"], undefined)))[0]).toEqual(["2026-03-02", "a c d"]);
   });
 
+  it("take the place of a row, after it when they come from earlier that day", () => {
+    expect(shown(run(sample(), takePlaceOf(["a", "b"], "c")))[0]).toEqual(["2026-03-02", "c a b"]);
+    expect(shown(run(sample(), takePlaceOf(["c"], "a")))[0]).toEqual(["2026-03-02", "c a b"]);
+    expect(shown(run(sample(), takePlaceOf(["d"], "c")))[0]).toEqual(["2026-03-02", "a b d c"]);
+    expect(shown(run(sample(), takePlaceOf(["y"], "a")))).toEqual([["2026-03-02", "y a b c"], ["2026-03-04", ""]]);
+    const project = sample();
+    expect(run(project, takePlaceOf(["a", "b"], "a"))).toBe(project);
+    expect([isBefore(project, "a", "c"), isBefore(project, "c", "a"), isBefore(project, "a", "y"), isBefore(project, "d", "a")]).toEqual([true, false, false, false]);
+  });
+
+  it("stand for a scene with its setups whole", () => {
+    const [scene] = sample().scenes;
+    expect(sceneItems({ ...scene!, shots: [shot("a", "x"), shot("c"), shot("b", "x")] })).toEqual(["a", "b", "c", "y"]);
+  });
+
+  it("say which days they are on", () => {
+    const project = run(sample(), putOnDay(["b"], "two"));
+    expect(whichDays(project, ["a"])).toBe("Day 1");
+    expect(whichDays(project, ["a", "b"])).toBe("Days 1, 2");
+    expect(whichDays(project, ["a", "d"])).toBe("Day 1, 1 left");
+    expect(whichDays(project, ["d"])).toBe("No day");
+  });
+
   it("move a step at a time, setups as a whole", () => {
     const project = run(sample(), moveRow("c", -1));
     expect(shown(project)[0]).toEqual(["2026-03-02", "c a b"]);
@@ -182,5 +209,17 @@ describe("the schedule after an edit", () => {
   it("stays as it is for anything else", () => {
     const { days } = useProjectStore.getState().project;
     expect(apply(setName("Other"), updateShot("a", (one) => ({ ...one, notes: "Quiet" }))).days).toBe(days);
+  });
+});
+
+describe("rows of a day", () => {
+  it("name their scene once while it stays the same, over time blocks", () => {
+    const project = run(sample(), addBlock("one", createBlock("Lunch"), "c"), putOnDay(["d"], "one"));
+    expect(dayPlans(project)[0]!.rows.map((row) => row.run?.map((one) => one.id).join(" "))).toEqual(["a b c", undefined, undefined, "d"]);
+  });
+
+  it("share minutes out whole, evenly when nothing has a time", () => {
+    expect(shareOut(50, [30, 10, 10])).toEqual([30, 10, 10]);
+    expect(shareOut(10, [0, 0, 0])).toEqual([3, 4, 3]);
   });
 });

@@ -54,6 +54,11 @@ function planGear(project: Project, setup: Setup): { kind: string; name: string;
   return [...found.values()];
 }
 
+/** What shots are held and lit with, as written: support, lights and grip. */
+export const riggingOf = (project: Project, values: EffectiveShot[]): string[] => [
+  ...new Set(KINDS.filter(({ kind, field }) => kind !== "Camera" && kind !== "Lens" && fieldOn(project, field)).flatMap(({ read }) => values.flatMap(read)).map((one) => one.trim()).filter(Boolean)),
+];
+
 /** One place gear is used: a setup with its shots on one day, or a shot with no setup. */
 type Place = { day?: ShootDay; label: string; values: EffectiveShot[]; plan?: ReturnType<typeof planGear>; isSetup: boolean; shots: number };
 

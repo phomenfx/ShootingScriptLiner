@@ -1,6 +1,7 @@
 /** Moving around: jumping, zoom, layouts, Scenes views and undo. */
 import { findShot, updateSettings } from "../model/edits";
 import { findFrame } from "../model/frames";
+import { placeOf } from "../model/schedule";
 import { findSetup } from "../model/setups";
 import { findHeadings, scenePage, type FoundHeading } from "../model/sceneDetect";
 import {
@@ -157,6 +158,10 @@ function dropStaleSelection(): void {
           ? !!findSetup(p, id)
           : selection.kind === "frame"
             ? !!findFrame(p, id)
+          : selection.kind === "day"
+            ? !!p.days?.some((day) => day.id === id)
+          : selection.kind === "block"
+            ? !!placeOf(p, id)
           : p.scenes.some((s) => s.id === id);
   if (!selection.ids.every(exists)) session().clearSelection();
 }

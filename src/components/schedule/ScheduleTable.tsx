@@ -1,0 +1,396 @@
+/*
+ * The Schedule tab: every day with what is shot on it, in order. Rows are
+ * neighbors of one setup, shots without a setup, and time blocks.
+ */
+import { useDraggable, useDroppable } from "@dnd-kit/core";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Plus } from "lucide-react";
+import { useCallback, useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import * as commands from "../../commands";
+import { formatExcelDate } from "../../lib/dateFormat";
+import type { Edit } from "../../model/edits";
+import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, isBefore, itemId, moveDay, moveRow, rowOf, type DayPlan, type DayRow } from "../../model/schedule";
+import { dayColumns, looseText, rowName, type DayColumn } from "../../model/scheduleTable";
+import { choiceLabel } from "../../model/registry";
+import { shotIdLabel } from "../../model/shotList";
+import { formatClock, formatMinutes, pasteRows } from "../../model/shotTable";
+import { fieldOn } from "../../model/shotFields";
+import type { Project, ShootDay, Shot } from "../../model/types";
+import { usePrefsStore } from "../../stores/prefsStore";
+import { useProjectStore } from "../../stores/projectStore";
+import { useSessionStore } from "../../stores/sessionStore";
+import { boardLinks, setupLinks } from "../boardMenus";
+import { openContextMenu, type ContextMenuItem } from "../ContextMenu";
+import { ChoiceMark, GridCell, TableZoom, useColumnWidths } from "../scenes/GridParts";
+import { useGridCells } from "../scenes/useGridCells";
+import type { Dragged, DropPlace } from "./ScheduleDrag";
+
+const session = () => useSessionStore.getState();
+const step = commands.applySchedule;
+/** Columns the reason of a time block takes the place of. */
+const isSpanned = (columnId: string) => columnId !== "start" && columnId !== "minutes";
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** Setups and loose shots of some rows: "9 setups · 2 shots". */
+function countText(rows: DayRow[]): string {
+  const setups = new Set(rows.flatMap((row) => row.setup?.id ?? [])).size;
+  const loose = rows.filter((row) => !row.setup && row.shots.length > 0).length;
+  return [setups > 0 && plural(setups, "setup"), loose > 0 && plural(loose, "shot")].filter(Boolean).join(" · ");
+}
+
+export function ScheduleTable() {
+  const project = useProjectStore((s) => s.project);
+  const selection = useSessionStore((s) => s.selection);
+  const dayRow = useSessionStore((s) => s.dayRow);
+  const folded = useSessionStore((s) => s.foldedDays);
+  const { setFoldedDays } = useSessionStore.getState();
+  const zoom = usePrefsStore((s) => s.tableZoom);
+  const hints = usePrefsStore((s) => s.toolHints);
+  const { widthOf, handle } = useColumnWidths((id) => `schedule:${id}`);
+  /** A time block just added, whose reason is typed next. */
+  const [added, setAdded] = useState<string | null>(null);
+
+  const timed = fieldOn(project, "estimatedMinutes");
+  const columns = dayColumns(project);
+  const plans = dayPlans(project);
+  const rows = plans.flatMap((plan) => (folded.includes(plan.day.id) ? [] : plan.rows));
+
+  const selectedId = selection?.ids[0];
+  const isPicked = (row: DayRow) =>
+    selection?.kind === "scene" ? row.scene?.id === selectedId : !!selection && [row.setup?.id, row.block?.id, ...row.shots.map((shot) => shot.id)].some((id) => !!id && selection.ids.includes(id));
+
+  const { active, activate, startEdit, gridRef, gridProps, cellProps } = useGridCells<DayRow>({
+    project,
+    rowIds: rows.map((row) => row.id),
+    columns,
+    // A time block has no scene, and its cells don't ask for one.
+    find: (id) => {
+      const row = rowOf(project, id);
+      return row && { scene: row.scene!, row };
+    },
+    select: (id) => {
+      const row = rowOf(project, id);
+      if (row) session().selectDayRow(row.id, row.block ? "block" : row.setup ? "setup" : row.shots[0] ? "shot" : "scene", row.setup?.id ?? row.id);
+    },
+    step,
+    spannedBy: ({ rowId, columnId }) => (isSpanned(columnId) && rowOf(project, rowId)?.block ? "description" : columnId),
+    paste: (block, at) => pasteRows(block, rows.map((row) => row.id), columns, at, rowOf),
+  });
+
+  const clicked = rowOf(project, dayRow);
+  /** The row in hand: the one clicked, or the first of what is selected in the list. */
+  const current = rows.find((row) => row === clicked && isPicked(row)) ?? rows.find(isPicked);
+  const selectedDay = selection?.kind === "day" ? project.days?.find((day) => day.id === selectedId) : undefined;
+
+  // What is picked elsewhere comes into view, in its open day.
+  useEffect(() => {
+    const day = plans.find((plan) => plan.rows.some(isPicked))?.day.id;
+    if (day && folded.includes(day)) setFoldedDays(folded.filter((id) => id !== day));
+    const frame = requestAnimationFrame(() => gridRef.current?.querySelector(current ? `[data-cell="${current.id}:${columns[0]!.id}"]` : "tr.selected .pin")?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, [selection?.kind, selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!added || !rowOf(project, added)) return;
+    const cell = { rowId: added, columnId: "description" };
+    setAdded(null);
+    activate(cell);
+    startEdit(cell);
+  }, [added, project]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const addBlock = (day: ShootDay, before?: string) => {
+    setFoldedDays(folded.filter((id) => id !== day.id));
+    setAdded(commands.newBlock(day.id, before));
+  };
+  /** The item after a row on its day. Undefined after the last one. */
+  const nextOf = (plan: DayPlan, row: DayRow) => plan.rows[plan.rows.indexOf(row) + 1]?.id;
+  const planOf = (row: DayRow) => plans.find((plan) => plan.rows.includes(row))!;
+  const addBlockHere = () => {
+    if (current) return addBlock(planOf(current).day, nextOf(planOf(current), current));
+    const day = selectedDay ?? project.days?.at(-1);
+    if (day) addBlock(day);
+  };
+
+  /** Moves what is picked, a row or a day, one step. Null when there is nowhere to go. */
+  const movePicked = (by: -1 | 1): Edit | null => {
+    const edit = selectedDay ? moveDay(selectedDay.id, project.days!.indexOf(selectedDay) + by) : current && moveRow(current.id, by);
+    return edit && edit(project) !== project ? edit : null;
+  };
+
+  const moveItems = (moveBy: (by: -1 | 1) => Edit): ContextMenuItem[] => [
+    { label: "Move up", disabled: moveBy(-1)(project) === project, onSelect: () => step(moveBy(-1)) },
+    { label: "Move down", disabled: moveBy(1)(project) === project, onSelect: () => step(moveBy(1)) },
+  ];
+
+  const rowMenu = (e: MouseEvent, plan: DayPlan, row: DayRow, columnId: string) => {
+    activate({ rowId: row.id, columnId });
+    const ids = row.items.map(itemId);
+    const { scene, setup, block } = row;
+    const [shot] = row.shots;
+    openContextMenu(e, [
+      { label: "Add a time block above", onSelect: () => addBlock(plan.day, row.id) },
+      { label: "Add a time block below", onSelect: () => addBlock(plan.day, nextOf(plan, row)) },
+      "separator",
+      ...moveItems((by) => moveRow(row.id, by)),
+      {
+        label: "Move to",
+        sub: [
+          ...plans.filter(({ day }) => day !== plan.day).map(({ day }) => ({ label: dayTitle(project, day), onSelect: () => commands.setDay(ids, day.id) })),
+          { label: "New day", onSelect: () => commands.setDay(ids, "new") },
+        ],
+      },
+      "separator",
+      ...(setup && scene ? setupLinks(project, scene, setup.id) : shot ? boardLinks(project, shot.id) : []),
+      ...(block ? [{ label: "Duplicate", onSelect: () => commands.copyBlock(block.id) }] : []),
+      { label: "Remove", shortcut: "Del", onSelect: () => commands.takeOff(ids) },
+    ]);
+  };
+
+  const dayMenu = (e: MouseEvent, day: ShootDay) => {
+    session().select("day", day.id);
+    openContextMenu(e, [
+      { label: "Add a time block", onSelect: () => addBlock(day) },
+      "separator",
+      ...moveItems((by) => moveDay(day.id, project.days!.indexOf(day) + by)),
+      "separator",
+      { label: "Delete day", shortcut: "Del", danger: true, onSelect: () => void commands.removeDay(day.id) },
+    ]);
+  };
+
+  /** Delete takes the row off its day. The other keys go to its cells. */
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if ((e.key !== "Delete" && e.key !== "Backspace") || !current || !active) return gridProps.onKeyDown(e);
+    e.preventDefault();
+    e.stopPropagation();
+    commands.takeOff(current.items.map(itemId));
+  };
+
+  const blockSpan = columns.filter((c) => isSpanned(c.id)).length;
+
+  const itemRow = (plan: DayPlan, row: DayRow) => (
+    <ItemRow key={row.id} project={project} row={row} selected={isPicked(row)}>
+      {columns.map((column, i) => {
+        const isReason = !!row.block && column.id === "description";
+        if (row.block && !isReason && isSpanned(column.id)) return null;
+        const cell = { rowId: row.id, columnId: column.id };
+        const props = cellProps(cell);
+        return (
+          <GridCell
+            key={column.id}
+            id={`${row.id}:${column.id}`}
+            column={column}
+            value={column.read(project, row.scene!, row)}
+            pinned={i === 0}
+            span={isReason ? blockSpan : undefined}
+            {...props}
+            // Enter keeps the time block in hand, to move it or set its time next.
+            onEditKey={(e) => (isReason && e.key === "Enter" ? gridRef.current?.focus({ preventScroll: true }) : props.onEditKey(e))}
+            onClick={() => activate(cell)}
+            onDoubleClick={() => startEdit(cell)}
+            onContextMenu={(e) => rowMenu(e, plan, row, column.id)}
+          >
+            {cellOf(project, row, column)}
+          </GridCell>
+        );
+      })}
+    </ItemRow>
+  );
+
+  const headRow = ({ day, rows: own, end }: DayPlan) => {
+    const isFolded = folded.includes(day.id);
+    const Fold = isFolded ? ChevronRight : ChevronDown;
+    const start = clockMinutes(day.call ?? DAY_START);
+    return (
+      <DayHead project={project} day={day} selected={selectedDay === day} onContextMenu={(e) => dayMenu(e, day)}>
+        <th className="pin" scope="row">
+          <button
+            type="button"
+            className="table-fold"
+            aria-label={`${isFolded ? "Open" : "Fold"} ${dayName(project, day)}`}
+            onClick={(e) => (e.stopPropagation(), setFoldedDays(isFolded ? folded.filter((id) => id !== day.id) : [...folded, day.id]))}
+          >
+            <Fold size={13} strokeWidth={1.75} />
+          </button>
+          {dayName(project, day)}
+        </th>
+        <td colSpan={columns.length - 1}>
+          <span className="table-slug">{day.date ? formatExcelDate(day.date, "ddd, mmm d") || day.date : "No date"}</span>
+          <span className="table-scene-meta">{[timed && (own.length > 0 ? `${formatClock(start)} to ${formatClock(end)}` : `Call ${formatClock(start)}`), countText(own)].filter(Boolean).join(" · ")}</span>
+        </td>
+      </DayHead>
+    );
+  };
+
+  /** The end of an open day: when it is done and how long it was. */
+  const wrapRow = ({ day, rows: own, end, shooting }: DayPlan) => (
+    <tr className="day-wrap" onContextMenu={(e) => dayMenu(e, day)}>
+      {own.length > 0 && timed && <td className="pin">{formatClock(end)}</td>}
+      <td colSpan={columns.length - (own.length > 0 && timed ? 1 : 0)}>
+        {own.length === 0 ? (
+          <span className="table-scene-meta">Drag setups here from the list, or pick this day in Properties.</span>
+        ) : (
+          timed && (
+            <>
+              <span className="table-slug">Wrap</span>
+              <span className="table-scene-meta">
+                {formatMinutes(shooting)} of shooting, {formatMinutes(end - clockMinutes(day.call ?? DAY_START))} in all
+              </span>
+            </>
+          )
+        )}
+        <button type="button" className="table-foot-link day-add" onClick={() => addBlock(day)}>
+          <Plus size={12} strokeWidth={2} /> Time block
+        </button>
+      </td>
+    </tr>
+  );
+
+  if (plans.length === 0)
+    return (
+      <div className="pdf-viewer">
+        <div className="pdf-placeholder-inner">
+          <p className="pdf-placeholder-title">No days yet</p>
+          <p>Add a day, then drag setups onto it from the list, or pick a day in their Properties.</p>
+          <div className="pdf-placeholder-actions">
+            <button type="button" onClick={commands.newDay}>
+              Add a day
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+
+  const [up, down] = [movePicked(-1), movePicked(1)];
+  const shooting = plans.reduce((sum, plan) => sum + plan.shooting, 0);
+
+  return (
+    <div className="shot-table schedule-table">
+      <div className="shot-table-bar" role="toolbar" aria-label="Schedule">
+        <button type="button" className="tool-btn" onClick={commands.newDay}>
+          <Plus size={13} strokeWidth={2} /> Day
+        </button>
+        <button type="button" className="tool-btn" title="Sets time aside after what is selected, for lunch or a company move" onClick={addBlockHere}>
+          <Plus size={13} strokeWidth={2} /> Time block
+        </button>
+        <button type="button" className="tool-btn icon" title="Move up" aria-label="Move up" disabled={!up} onClick={() => up && step(up)}>
+          <ArrowUp size={15} strokeWidth={1.75} />
+        </button>
+        <button type="button" className="tool-btn icon" title="Move down" aria-label="Move down" disabled={!down} onClick={() => down && step(down)}>
+          <ArrowDown size={15} strokeWidth={1.75} />
+        </button>
+        <span className="shot-table-spacer" />
+        <button type="button" className="tool-btn icon" title="Fold all days" aria-label="Fold all days" disabled={plans.every(({ day }) => folded.includes(day.id))} onClick={() => setFoldedDays(plans.map(({ day }) => day.id))}>
+          <ChevronsDownUp size={15} strokeWidth={1.75} />
+        </button>
+        <button type="button" className="tool-btn icon" title="Open all days" aria-label="Open all days" disabled={folded.length === 0} onClick={() => setFoldedDays([])}>
+          <ChevronsUpDown size={15} strokeWidth={1.75} />
+        </button>
+      </div>
+
+      <div className="shot-table-scroll" aria-label="Schedule" {...gridProps} onKeyDown={onKeyDown}>
+        <table style={{ width: `${columns.reduce((n, c) => n + widthOf(c), 0)}rem`, zoom }}>
+          <colgroup>
+            {columns.map((c) => (
+              <col key={c.id} style={{ width: `${widthOf(c)}rem` }} />
+            ))}
+          </colgroup>
+          <thead>
+            <tr>
+              {columns.map((c, i) => (
+                <th key={c.id} scope="col" className={i === 0 ? "pin th-plain" : "th-plain"}>
+                  {c.label}
+                  {handle(c)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          {plans.map((plan) => (
+            <DayBody key={plan.day.id} day={plan.day}>
+              {headRow(plan)}
+              {!folded.includes(plan.day.id) && (
+                <>
+                  {plan.rows.map((row) => itemRow(plan, row))}
+                  {wrapRow(plan)}
+                </>
+              )}
+            </DayBody>
+          ))}
+        </table>
+      </div>
+
+      {hints && <p className="script-hint">Click a row to select it, or drag it to another time or day. Right-click to add something there.</p>}
+      <div className="shot-table-foot">
+        <span>{[plural(plans.length, "day"), countText(plans.flatMap((plan) => plan.rows))].filter(Boolean).join(" · ")}</span>
+        <TableZoom />
+        <span>{timed && shooting > 0 ? `${formatMinutes(shooting)} of shooting` : ""}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Cells drawn as more than text. */
+function cellOf(project: Project, row: DayRow, column: DayColumn): ReactNode {
+  if (row.block) return column.id === "description" && !row.block.reason ? <span className="table-scene-meta">{blockName(row.block)}</span> : undefined;
+  if (column.id === "setup")
+    return (
+      <>
+        <span className="table-dot" style={{ background: row.shots[0]?.color ?? "var(--color-text-dim)" }} />
+        <b>{column.read(project, row.scene!, row).text}</b>
+      </>
+    );
+  if (column.id === "description") return looseText(row) || undefined;
+  if (column.id === "shots") return row.shots.map((shot) => <DayShot key={shot.id} project={project} row={row} shot={shot} />);
+  return undefined;
+}
+
+/** A shot's number, with its status and priority once they say something. */
+function DayShot({ project, row, shot }: { project: Project; row: DayRow; shot: Shot }) {
+  const { lists } = project.settings;
+  return (
+    <span className="day-shot">
+      {shotIdLabel(project, row.sceneIndex, row.scene!.shots.indexOf(shot))}
+      {shot.status !== "planned" && fieldOn(project, "status") && <ChoiceMark field="status" value={shot.status} title={choiceLabel("status", shot.status, lists)} />}
+      {shot.priority !== "nice" && fieldOn(project, "priority") && <ChoiceMark field="priority" value={shot.priority} title={choiceLabel("priority", shot.priority, lists)} />}
+    </span>
+  );
+}
+
+/* ---------- what is dragged, and where to ---------- */
+
+function DayBody({ day, children }: { day: ShootDay; children: ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `on:${day.id}`, data: { type: "day", id: day.id } satisfies DropPlace });
+  return (
+    <tbody ref={setNodeRef} className={isOver ? "is-over" : undefined}>
+      {children}
+    </tbody>
+  );
+}
+
+function DayHead({ project, day, selected, onContextMenu, children }: { project: Project; day: ShootDay; selected: boolean; onContextMenu: (e: MouseEvent) => void; children: ReactNode }) {
+  const { setNodeRef, listeners, isDragging } = useDraggable({ id: day.id, data: { type: "day", id: day.id, label: dayTitle(project, day) } satisfies Dragged });
+  return (
+    <tr
+      ref={setNodeRef}
+      className={["table-scene", selected && "selected", isDragging && "is-dragging"].filter(Boolean).join(" ")}
+      onClick={() => session().select("day", day.id)}
+      onContextMenu={onContextMenu}
+      {...listeners}
+    >
+      {children}
+    </tr>
+  );
+}
+
+function ItemRow({ project, row, selected, children }: { project: Project; row: DayRow; selected: boolean; children: ReactNode }) {
+  const drag = useDraggable({ id: row.id, data: { type: "items", ids: row.items.map(itemId), label: rowName(project, row) } satisfies Dragged });
+  const drop = useDroppable({ id: row.id, data: { type: "row", id: row.id } satisfies DropPlace });
+  const [setDrag, setDrop] = [drag.setNodeRef, drop.setNodeRef];
+  const ref = useCallback((el: HTMLElement | null) => (setDrag(el), setDrop(el)), [setDrag, setDrop]);
+  // A line shows which side of the row it will land on.
+  const from = drop.isOver ? (drop.active?.data.current as Dragged | undefined) : undefined;
+  const side = from?.type === "items" && !from.ids.includes(row.id) ? (isBefore(project, from.ids[0]!, row.id) ? "drop-below" : "drop-above") : "";
+  return (
+    <tr ref={ref} className={["table-shot", row.block && "is-block", selected && "selected", row.shots.length > 0 && row.shots.every((shot) => shot.status === "cut") && "is-cut", side, drag.isDragging && "is-dragging"].filter(Boolean).join(" ")} {...drag.listeners}>
+      {children}
+    </tr>
+  );
+}

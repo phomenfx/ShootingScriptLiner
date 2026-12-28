@@ -1,6 +1,6 @@
 /*
- * The middle of the window: tabs for the script, the setups' plans and the
- * storyboard pages, and the page of the one in front. The script stays mounted
+ * The middle of the window: tabs for the script, the setups' plans, the
+ * storyboard pages and the schedule, and the page of the one in front. The script stays mounted
  * behind the others, so it keeps its place.
  */
 import type { KeyboardEvent } from "react";
@@ -10,6 +10,7 @@ import { shownTab, SheetContext } from "../../stores/drawing";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore, type StageTab } from "../../stores/sessionStore";
 import { ProjectCheck } from "../ProjectCheck";
+import { ScheduleTable } from "../schedule/ScheduleTable";
 import { ScriptPane } from "./ScriptPane";
 import { SheetViewer } from "./SheetViewer";
 
@@ -17,6 +18,7 @@ export const STAGE_TABS: { id: StageTab; label: string }[] = [
   { id: "script", label: "Script" },
   { id: "setups", label: "Setups" },
   { id: "storyboards", label: "Storyboards" },
+  { id: "schedule", label: "Schedule" },
 ];
 
 export function Stage() {
@@ -51,7 +53,7 @@ export function Stage() {
         </div>
         {shown !== "script" && (
           <div className="stage-page">
-            <SheetViewer key={shown} tab={shown} />
+            {shown === "schedule" ? <ScheduleTable /> : <SheetViewer key={shown} tab={shown} />}
           </div>
         )}
       </div>

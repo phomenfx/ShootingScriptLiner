@@ -38,6 +38,8 @@ function refFor(project: Project, { tab, planId, boardId, ...board }: Where): Sh
     // With all frames showing there is no page to draw on, and nothing is drawn.
     return frameSheet(openFrameId(project, board) ?? "");
   }
+  // The schedule has no page to draw on.
+  if (shown === "schedule") return boardSheet("");
   return null;
 }
 
@@ -102,12 +104,14 @@ const zoomTab = () => {
 /** Zoom of the tab in front, in percent. Each tab keeps its own. */
 export const stageZoom = (): number => {
   const tab = zoomTab();
+  if (tab === "schedule") return usePrefsStore.getState().tableZoom * 100;
   return tab ? useSessionStore.getState().sheetZoom[tab] : usePrefsStore.getState().viewerZoomPercent;
 };
 
 export function setStageZoom(percent: number): void {
   const tab = zoomTab();
-  if (tab) useSessionStore.getState().setSheetZoom(tab, percent);
+  if (tab === "schedule") usePrefsStore.getState().setTableZoom(percent / 100);
+  else if (tab) useSessionStore.getState().setSheetZoom(tab, percent);
   else usePrefsStore.getState().setViewerZoomPercent(percent);
 }
 

@@ -490,3 +490,12 @@ div.scene-list-empty p {
   color: var(--color-text-dim);
   font-size: var(--font-size-sm);
 }
+
+.scene-tools .pf-segmented {
+  flex: 1;
+}
+
+.scene-tools .pf-segmented button {
+  font-size: 0.75rem;
+  white-space: nowrap;
+}

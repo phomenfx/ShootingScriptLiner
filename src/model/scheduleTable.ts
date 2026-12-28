@@ -1,0 +1,139 @@
+/*
+ * The Schedule tab's rows: what each cell shows and changes, and the setups and
+ * loose shots listed beside it.
+ */
+import { effectiveSetup, effectiveShot } from "./captions";
+import { updateShot, type Edit } from "./edits";
+import { riggingOf } from "./gearList";
+import { sceneNumber } from "./numbering";
+import { formatEighths, sceneLength } from "./pageLength";
+import { blockName, placeOf, sceneItems, setupItems, shareOut, shotTimes, updateBlock, type DayRow } from "./schedule";
+import { setSetupInfo } from "./setupTable";
+import { setupOf } from "./setups";
+import { fieldOn } from "./shotFields";
+import { listScenes, listSetups, sceneHeading, shotIdLabel } from "./shotList";
+import { formatClock, formatMinutes, joined, parseMinutes, type TableColumn } from "./shotTable";
+import type { Project, Scene, Shot } from "./types";
+
+export type DayColumn = TableColumn<DayRow>;
+
+const shotText = (shot: Shot | undefined) => [shot?.type, shot?.subject].filter(Boolean).join(" ");
+
+const idOf = (project: Project, row: DayRow, shot: Shot) => shotIdLabel(project, row.sceneIndex, row.scene!.shots.indexOf(shot));
+
+/** What a row is called: its setup, its shot, its scene while that has neither, or why the time is set aside. */
+export function rowName(project: Project, row: DayRow): string {
+  if (row.block) return blockName(row.block);
+  if (row.setup) return `Setup ${row.setup.name}`;
+  return row.shots[0] ? `Shot ${idOf(project, row, row.shots[0])}` : `Scene ${sceneNumber(project, row.sceneIndex)}`;
+}
+
+/**
+ * Gives a row its time. Part of a setup takes it as its shots' estimates, and
+ * the setup's own time changes by as much, so its other parts keep theirs.
+ */
+export const setRowMinutes = (row: DayRow, minutes: number | undefined): Edit => {
+  const { block, scene, setup, shots, part } = row;
+  if (block) return minutes === undefined ? (project) => project : updateBlock(block.id, (now) => ({ ...now, minutes }));
+  if (setup && !part) return setSetupInfo(setup.id, "minutes", minutes);
+  if (!setup || !scene) return shots[0] ? setEstimates([[shots[0].id, minutes]]) : (project) => project;
+  const times = shotTimes(scene, setup);
+  const shares = minutes === undefined ? [] : shareOut(minutes, shots.map((shot) => times.get(shot.id) ?? 0));
+  const estimates = setEstimates(shots.map((shot, i) => [shot.id, shares[i]]));
+  if (setup.minutes === undefined) return estimates;
+  if (minutes === undefined) return (project) => project;
+  const total = setup.minutes - row.minutes! + minutes;
+  return (project) => setSetupInfo(setup.id, "minutes", total)(estimates(setEstimates([...times])(project)));
+};
+
+const setEstimates =
+  (times: [shotId: string, minutes: number | undefined][]): Edit =>
+  (project) =>
+    times.reduce((p, [shotId, minutes]) => updateShot(shotId, ({ estimatedMinutes: _before, ...shot }) => (minutes === undefined ? shot : { ...shot, estimatedMinutes: minutes }))(p), project);
+
+/** Narrow enough for a laptop. Wider windows stretch them all. */
+const COLUMNS: DayColumn[] = [
+  { id: "start", label: "Start", width: 4.75, readOnly: true, read: (_p, _s, row) => ({ text: formatClock(row.start) }) },
+  {
+    id: "setup",
+    label: "Setup",
+    width: 4.5,
+    readOnly: true,
+    read: (project, _s, row) => ({ text: row.block ? "" : rowName(project, row).replace(/^S(etup|hot) /, "") }),
+  },
+  {
+    id: "description",
+    label: "Description",
+    width: 8.5,
+    // Its own words: a setup's description, a shot's subject, or why the time is set aside.
+    read: (_p, _s, row) => ({ text: (row.block ? row.block.reason : row.setup ? row.setup.description : row.shots[0]?.subject) ?? "" }),
+    write: (_p, row, text) => {
+      const typed = text.trim();
+      if (row.block) return updateBlock(row.block.id, (block) => ({ ...block, reason: typed }));
+      if (row.setup) return setSetupInfo(row.setup.id, "description", typed);
+      const shot = row.shots[0];
+      return shot ? updateShot(shot.id, ({ subject: _before, ...rest }) => (typed ? { ...rest, subject: typed } : rest)) : (p) => p;
+    },
+  },
+  { id: "scene", label: "Scene", width: 6.5, readOnly: true, read: (_p, _s, row) => ({ text: row.run && row.scene ? sceneHeading(row.scene) : "" }) },
+  {
+    id: "pages",
+    label: "Pages",
+    width: 3.5,
+    readOnly: true,
+    read: (project, _s, row) => {
+      const { eighths, lineCount } = sceneLength(project, (row.run ?? []).map((shot) => shot.id));
+      return { text: lineCount > 0 ? formatEighths(eighths) : "" };
+    },
+  },
+  { id: "shots", label: "Shots", width: 6.5, readOnly: true, read: (project, _s, row) => ({ text: joined(row.shots.map((shot) => idOf(project, row, shot))) }) },
+  {
+    id: "gear",
+    label: "Gear",
+    width: 5,
+    readOnly: true,
+    read: (project, _s, { scene, setup, shots }) => {
+      const values = scene ? (shots.length > 0 ? shots.map((shot) => effectiveShot(scene, shot)) : setup ? [effectiveSetup(scene, setup.defaults)] : []) : [];
+      return { text: riggingOf(project, values).join(", ") };
+    },
+  },
+  {
+    id: "minutes",
+    label: "Est. time",
+    width: 4.25,
+    read: (_p, _s, row) => ({ text: formatMinutes(row.minutes), inherited: !row.part && row.shots.length > 0 && !!row.setup && row.setup.minutes === undefined, from: "its shots' estimates" }),
+    write: (_p, row, text) => setRowMinutes(row, parseMinutes(text)),
+  },
+];
+
+/** The columns in use in this project. Without estimates there are no start times. */
+export const dayColumns = (project: Project): DayColumn[] => COLUMNS.filter((c) => (c.id !== "start" && c.id !== "minutes") || fieldOn(project, "estimatedMinutes"));
+
+/* ---------- what there is to schedule ---------- */
+
+/** A setup, or a shot without one, as listed beside the schedule. `items` stand for it on a day. */
+export type Unit = { kind: "setup" | "shot"; id: string; items: string[]; name: string; about: string; color?: string };
+export type SceneUnits = { scene: Scene; number: string; units: Unit[]; items: string[] };
+
+/** Every scene with its setups and then its loose shots, or those that match a search. With `unplaced`, only what is on no day. */
+export function listUnits(project: Project, search = "", unplaced = false): SceneUnits[] {
+  const setups = new Map(listSetups(project, search).map((listed) => [listed.scene.id, listed.setups]));
+  const shots = new Map(listScenes(project, search).map((listed) => [listed.scene.id, listed.shots]));
+  return project.scenes.flatMap((scene, sceneIndex): SceneUnits[] => {
+    if (!setups.has(scene.id) && !shots.has(scene.id)) return [];
+    const units = [
+      ...(setups.get(scene.id) ?? []).map(({ setup }): Unit => {
+        const items = setupItems(scene, setup);
+        return { kind: "setup", id: setup.id, items, name: setup.name, about: setup.description ?? "", color: scene.shots.find((shot) => shot.id === items[0])?.color };
+      }),
+      ...(shots.get(scene.id) ?? []).filter(({ shot }) => !setupOf(scene, shot)).map(({ shot, id }): Unit => ({ kind: "shot", id: shot.id, items: [shot.id], name: id, about: shotText(shot), color: shot.color })),
+    ]
+      .map((unit) => (unplaced ? { ...unit, items: unit.items.filter((id) => !placeOf(project, id)) } : unit))
+      .filter((unit) => unit.items.length > 0);
+    if (units.length === 0 && (unplaced || search.trim())) return [];
+    return [{ scene, number: sceneNumber(project, sceneIndex), units, items: unplaced ? units.flatMap((unit) => unit.items) : sceneItems(scene) }];
+  });
+}
+
+/** What a loose shot's row says of it: WS Anna. */
+export const looseText = (row: DayRow): string => (row.setup ? "" : shotText(row.shots[0]));

@@ -5,7 +5,7 @@
  */
 import { sceneNumber } from "../../model/numbering";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronRight, Circle, Columns3, Plus, RotateCcw, Search, Square, SquareCheck, Star, Check, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronRight, Columns3, Plus, Search, Square, SquareCheck, X } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as commands from "../../commands";
 import { boardLinks } from "../boardMenus";
@@ -41,7 +41,7 @@ import type { Scene, Shot } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
-import { GridCell, TableSwitch, TableZoom, useColumnWidths } from "./GridParts";
+import { ChoiceMark, GridCell, TableSwitch, TableZoom, useColumnWidths } from "./GridParts";
 import { KeepPlace } from "./KeepPlace";
 import { setupMenu } from "./setupMenu";
 import { useGridCells, type Cell } from "./useGridCells";
@@ -50,9 +50,6 @@ import { keysFor, useShortcutKeys, withKey } from "../../hooks/useShortcutKeys";
 const session = () => useSessionStore.getState();
 /** One undo step. Putting a shot in a setup also says what that changed. */
 const step = commands.applyLinking;
-
-const STATUS_ICON: Record<string, typeof Check> = { shot: Check, pickup: RotateCcw, cut: X };
-const PRIORITY_ICON: Record<string, typeof Check> = { must: Star, low: ArrowDown };
 
 export function ShotTable() {
   useShortcutKeys(); // redraw when a key changes
@@ -640,12 +637,9 @@ function shotCell(column: TableColumn, shot: Shot, text: string): React.ReactNod
     return text && !checked ? text : <Icon className={checked ? "table-check is-on" : "table-check"} size={14} strokeWidth={1.75} role="img" aria-label={checked ? "Yes" : "No"} />;
   }
   if (!column.cycles) return undefined;
-  const key = column.cycles === "status" ? shot.status : shot.priority;
-  const Icon = (column.cycles === "status" ? STATUS_ICON : PRIORITY_ICON)[key] ?? (column.cycles === "status" ? Circle : Star);
   return (
-    <span className={`table-choice ${column.cycles}-${key}`}>
-      <Icon size={12} strokeWidth={2} />
+    <ChoiceMark field={column.cycles} value={shot[column.cycles]}>
       {text}
-    </span>
+    </ChoiceMark>
   );
 }

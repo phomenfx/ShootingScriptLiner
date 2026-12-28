@@ -1,5 +1,5 @@
 /* The Scenes panel on the Setups tab: each scene with its setups. Picking one opens its plan. */
-import { ChevronDown, ChevronRight, Copy, Plus, Trash2 } from "lucide-react";
+import { Copy, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import * as commands from "../../commands";
 import { keysFor } from "../../hooks/useShortcutKeys";
@@ -13,13 +13,13 @@ import { openContextMenu } from "../ContextMenu";
 import { setupLinks } from "../boardMenus";
 import { ListTools } from "./ListTools";
 import { NewSetupMenu } from "./NewSetupMenu";
+import { SceneHead } from "./SceneHead";
 
 const ICON = { size: 14, strokeWidth: 1.75 } as const;
 
 export function SetupList() {
   const project = useProjectStore((s) => s.project);
   const planId = useSessionStore((s) => s.planId);
-  const selection = useSessionStore((s) => s.selection);
   const collapsed = useSessionStore((s) => s.collapsedSceneIds);
   const [search, setSearch] = useState("");
   const searching = search.trim() !== "";
@@ -78,26 +78,7 @@ export function SetupList() {
           const loose = searching ? [] : scene.shots.filter((shot) => !setupOf(scene, shot)).map((shot) => shot.id);
           return (
             <div key={scene.id} className="scene-block">
-              <div
-                role="row"
-                tabIndex={0}
-                className={selection?.kind === "scene" && selection.ids[0] === scene.id ? "scene-row selected" : "scene-row"}
-                onClick={() => useSessionStore.getState().select("scene", scene.id)}
-                onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && useSessionStore.getState().select("scene", scene.id)}
-              >
-                <button
-                  type="button"
-                  className="row-btn"
-                  title={folded ? `Expand scene ${number}` : `Collapse scene ${number}`}
-                  aria-label={folded ? `Expand scene ${number}` : `Collapse scene ${number}`}
-                  onClick={(e) => (e.stopPropagation(), useSessionStore.getState().setSceneCollapsed(scene.id, !folded))}
-                >
-                  {folded ? <ChevronRight {...ICON} /> : <ChevronDown {...ICON} />}
-                </button>
-                <span className="scene-number">{number}</span>
-                <span className="scene-heading setup-scene">{[scene.heading.indicator, scene.heading.location].filter(Boolean).join(" ") || "Untitled scene"}</span>
-                {scene.heading.time && <span className="setup-time">{scene.heading.time}</span>}
-                {folded && total > 0 && <span className="scene-count">{total}</span>}
+              <SceneHead scene={scene} number={number} folded={folded} count={total}>
                 <button
                   type="button"
                   className="row-btn"
@@ -113,7 +94,7 @@ export function SetupList() {
                 >
                   <Plus {...ICON} />
                 </button>
-              </div>
+              </SceneHead>
               {!folded && (
                 <div className="scene-shots">
                   {setups.map(({ setup, shotIds: names }) => {

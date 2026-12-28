@@ -27,6 +27,7 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { KeepPlace } from "./KeepPlace";
 import { ListTools } from "./ListTools";
 import { SceneBlock, ShotRow } from "./rows";
+import { ScheduleList } from "../schedule/ScheduleList";
 import { SetupList } from "./SetupList";
 import { SetupTable } from "./SetupTable";
 import { setupMenu } from "./setupMenu";
@@ -264,6 +265,7 @@ export function ScenePanel() {
   };
 
   if (view === "list" && tab === "setups") return <SetupList />;
+  if (view === "list" && tab === "schedule") return <ScheduleList />;
   if (view === "table") return tableOf === "setups" && fieldOn(project, "setup") ? <SetupTable /> : <ShotTable />;
 
   /** Right-click on a scene or shot row: select it, then offer the clipboard actions. */

@@ -11,6 +11,7 @@ import { SheetPdfDialog } from "./components/SheetPdfDialog";
 import { ShotListPdfDialog } from "./components/ShotListPdfDialog";
 import { RestorePointsDialog } from "./components/RestorePointsDialog";
 import { NoticeArea } from "./components/NoticeArea";
+import { ScheduleDrag } from "./components/schedule/ScheduleDrag";
 import { ScenePanel, ScenesViewSwitch } from "./components/scenes/ScenePanel";
 import { Stage } from "./components/pdf/Stage";
 import { PropertiesPanel } from "./components/properties/PropertiesPanel";
@@ -28,14 +29,16 @@ function App() {
 
   return (
     <>
-      <AppShell
-        topBar={<TopBar />}
-        notices={<NoticeArea />}
-        properties={<PropertiesPanel />}
-        script={<Stage />}
-        scenes={<ScenePanel />}
-        scenesActions={<ScenesViewSwitch />}
-      />
+      <ScheduleDrag>
+        <AppShell
+          topBar={<TopBar />}
+          notices={<NoticeArea />}
+          properties={<PropertiesPanel />}
+          script={<Stage />}
+          scenes={<ScenePanel />}
+          scenesActions={<ScenesViewSwitch />}
+        />
+      </ScheduleDrag>
       <SettingsDialog />
       <ImportDialog />
       <PdfExportDialog />

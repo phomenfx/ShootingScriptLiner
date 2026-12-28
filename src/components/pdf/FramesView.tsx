@@ -6,8 +6,8 @@ import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import * as commands from "../../commands";
 import { useNearScreen } from "../../hooks/useNearScreen";
 import { allFrames, findFrame, FRAME_SHAPES, frameFieldChoices, frameFields, frameLabel, frameShape, frameSize, frameText, framesOf, NOT_LINKED, shotsWithoutFrames, type FrameText } from "../../model/frames";
-import { listScenes } from "../../model/shotList";
-import type { Frame, Project, Scene } from "../../model/types";
+import { listScenes, sceneHeading } from "../../model/shotList";
+import type { Frame, Project } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { openContextMenu } from "../ContextMenu";
@@ -22,12 +22,6 @@ const DRAG_AFTER = { activationConstraint: { distance: 6 } };
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const pictureIn = (data: DataTransfer) => [...data.files].find((file) => file.type === "image/png" || file.type === "image/jpeg");
-
-/** What a scene is called above its frames. */
-export function sceneTitle(scene: Scene): string {
-  const { indicator, location, time } = scene.heading;
-  return [[indicator, location].filter(Boolean).join(" "), time].filter(Boolean).join(" - ") || "Untitled scene";
-}
 
 /**
  * A frame among others: one with nothing in it yet is an outline, so what is
@@ -257,7 +251,7 @@ function SceneFrames({ project, sceneId, number, columns, picked, shotId }: { pr
           {folded ? <ChevronRight size={14} strokeWidth={2} /> : <ChevronDown size={14} strokeWidth={2} />}
           <b>{number}</b>
         </button>
-        <h3>{sceneTitle(scene)}</h3>
+        <h3>{sceneHeading(scene)}</h3>
         <small>{frames.length > 0 ? plural(frames.length, "frame") : "No frames yet"}</small>
         {missing > 0 && (
           <button type="button" className="link-btn" onClick={() => commands.boardShots(sceneId)}>

@@ -1,5 +1,5 @@
 /* Pieces the shot list and the setups table share: a cell, column widths, zoom, and the switch between the two. */
-import { Minus, Plus } from "lucide-react";
+import { ArrowDown, Check, Circle, Minus, Plus, RotateCcw, Star, X } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import type { CellValue, TableColumn } from "../../model/shotTable";
 import { TABLE_ZOOM_MAX, TABLE_ZOOM_MIN, usePrefsStore } from "../../stores/prefsStore";
@@ -11,6 +11,8 @@ type GridCellProps<Row> = {
   column: TableColumn<Row>;
   value: CellValue;
   pinned: boolean;
+  /** How many columns it takes up. */
+  span?: number;
   active: boolean;
   /** The text being typed, or null. */
   editing: string | null;
@@ -24,12 +26,13 @@ type GridCellProps<Row> = {
   onEditBlur: () => void;
 };
 
-export function GridCell<Row>({ id, column, value, pinned, active, editing, children, onClick, onDoubleClick, onContextMenu, onEditText, onEditKey, onEditBlur }: GridCellProps<Row>) {
+export function GridCell<Row>({ id, column, value, pinned, span, active, editing, children, onClick, onDoubleClick, onContextMenu, onEditText, onEditKey, onEditBlur }: GridCellProps<Row>) {
   const className = [pinned ? "pin" : "", active ? "active" : "", value.inherited ? "inherited" : "", column.readOnly ? "readonly" : ""].filter(Boolean).join(" ");
   const chips = value.chips && value.chips.length > 0 && !value.inherited ? value.chips : null;
   return (
     <td
       className={className}
+      colSpan={span}
       data-cell={id}
       title={value.inherited && value.text && value.from ? `${value.text} · from ${value.from}` : undefined}
       onClick={onClick}
@@ -45,6 +48,8 @@ export function GridCell<Row>({ id, column, value, pinned, active, editing, chil
           onChange={(e) => onEditText(e.target.value)}
           onKeyDown={onEditKey}
           onBlur={onEditBlur}
+          // Dragging over the text selects it, and doesn't drag the row.
+          onPointerDown={(e) => e.stopPropagation()}
         />
       ) : (
         (children ??
@@ -56,6 +61,19 @@ export function GridCell<Row>({ id, column, value, pinned, active, editing, chil
         value.text)
       )}
     </td>
+  );
+}
+
+const CHOICE_ICONS: Record<string, typeof Check> = { shot: Check, pickup: RotateCcw, cut: X, must: Star, low: ArrowDown };
+
+/** The icon of a status or priority, with its name beside it or on hover. */
+export function ChoiceMark({ field, value, title, children }: { field: "status" | "priority"; value: string; title?: string; children?: ReactNode }) {
+  const Icon = CHOICE_ICONS[value] ?? (field === "status" ? Circle : Star);
+  return (
+    <span className={`table-choice ${field}-${value}`} title={title}>
+      <Icon size={12} strokeWidth={2} />
+      {children}
+    </span>
   );
 }
 

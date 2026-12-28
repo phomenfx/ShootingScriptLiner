@@ -36,3 +36,12 @@ export const outlinerCollisionDetection: CollisionDetection = (args) => {
 
   return closestCenter(args);
 };
+
+/** On the schedule a day is dropped on a day, and anything else on the row under the pointer, or the day or list it is over. */
+export const scheduleCollision: CollisionDetection = (args) => {
+  const typeOf = (id: string | number) => args.droppableContainers.find((container) => container.id === id)?.data.current?.type;
+  const hits = pointerWithin(args);
+  if (args.active.data.current?.type === "day") return hits.filter((hit) => typeOf(hit.id) === "day");
+  const rows = hits.filter((hit) => typeOf(hit.id) === "row");
+  return rows.length > 0 ? rows : hits;
+};

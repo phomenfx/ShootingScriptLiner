@@ -20,6 +20,7 @@ export function useAnnotationKeyboard(_pageNum: number) {
         return;
       }
 
+      if (useSessionStore.getState().tab === "schedule") return; // nothing to draw on
       const tool = toolForKey(e.key, toolKeybinds);
       // The script has no eraser.
       if (tool === "eraser" && !currentSheet()) return;

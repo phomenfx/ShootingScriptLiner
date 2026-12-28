@@ -54,7 +54,7 @@ export function applyColor(color: string, dragging = false): void {
   const recolors = selectedColors(drawing(), selection).length > 0;
   const edit: edits.Edit = (project: Project) =>
     // Marks locked to their shot recolor the shot, like any other locked field.
-    recolors && selection && selection.kind !== "setup" && selection.kind !== "frame"
+    recolors && (selection?.kind === "mark" || selection?.kind === "shot" || selection?.kind === "scene")
       ? recolor(project, { kind: selection.kind, ids: selection.ids }, color)
       : edits.updateSettings((s) => ({ ...s, general: { ...s.general, newShotColor: color } }))(project);
   // While dragging in the picker, the changes merge into one undo step.

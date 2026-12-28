@@ -1,7 +1,7 @@
 /*
  * Cells of a table that edit in place: the active cell, typing over it, the
  * arrow keys, copying one cell and pasting a block from a spreadsheet. The
- * shot list and the setups table both use it.
+ * shot list, the setups table and the schedule use it.
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Edit } from "../../model/edits";
@@ -27,11 +27,15 @@ type GridOptions<Row> = {
   cycle?: (row: Row, column: TableColumn<Row>) => void;
   /** Opens a menu under a cell in place of typing. False when that cell has none. */
   openMenu?: (cell: Cell, x: number, y: number) => boolean;
+  /** The column whose cell takes up a place, in rows where one cell spans several. */
+  spannedBy?: (cell: Cell) => string;
 };
 
-export function useGridCells<Row>({ project, rowIds, columns, find, select, step, paste, cycle, openMenu }: GridOptions<Row>) {
+export function useGridCells<Row>({ project, rowIds, columns, find, select, step, paste, cycle, openMenu, spannedBy = (cell) => cell.columnId }: GridOptions<Row>) {
   const [active, setActive] = useState<Cell | null>(null);
   const [editing, setEditing] = useState<{ cell: Cell; text: string } | null>(null);
+  /** Off once a cell is committed or put back, as leaving its box asks to commit it again. */
+  const typing = useRef(false);
   const gridRef = useRef<HTMLDivElement>(null);
   const zoom = usePrefsStore((s) => s.tableZoom);
 
@@ -61,7 +65,8 @@ export function useGridCells<Row>({ project, rowIds, columns, find, select, step
   };
 
   const commit = () => {
-    if (!editing) return;
+    if (!editing || !typing.current) return;
+    typing.current = false;
     const column = columnOf(editing.cell.columnId);
     const found = find(editing.cell.rowId);
     setEditing(null);
@@ -80,14 +85,17 @@ export function useGridCells<Row>({ project, rowIds, columns, find, select, step
     if (column.readOnly || column.cycles) return;
     const value = column.read(project, found.scene, found.row);
     // Inherited values start empty, so typing makes the row's own value.
+    typing.current = true;
     setEditing({ cell, text: text ?? (value.inherited ? "" : value.text) });
   };
 
   const move = (dRow: number, dCol: number) => {
     if (!active || rowIds.length === 0) return;
     const r = Math.max(0, Math.min(rowIds.length - 1, rowIds.indexOf(active.rowId) + dRow));
-    const c = Math.max(0, Math.min(columns.length - 1, columns.findIndex((col) => col.id === active.columnId) + dCol));
-    const cell = { rowId: rowIds[r]!, columnId: columns[c]!.id };
+    const at = (c: number): Cell => ({ rowId: rowIds[r]!, columnId: spannedBy({ rowId: rowIds[r]!, columnId: columns[c]!.id }) });
+    let c = Math.max(0, Math.min(columns.length - 1, columns.findIndex((col) => col.id === active.columnId) + dCol));
+    while (dCol && at(c).columnId === active.columnId && columns[c + dCol]) c += dCol;
+    const cell = at(c);
     activate(cell);
     cellOf(cell)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
@@ -148,6 +156,7 @@ export function useGridCells<Row>({ project, rowIds, columns, find, select, step
       move(0, e.shiftKey ? -1 : 1);
     } else if (e.key === "Escape") {
       e.preventDefault();
+      typing.current = false;
       setEditing(null);
       gridRef.current?.focus({ preventScroll: true });
     }

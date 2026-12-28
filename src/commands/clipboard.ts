@@ -11,9 +11,11 @@ import {
   useProjectStore,
 } from "../stores/projectStore";
 import { usePrefsStore } from "../stores/prefsStore";
+import { onSchedule } from "../stores/sessionStore";
 import { addAndSelect, pageInUse, selectedMarks } from "./marks";
 import { findFrame } from "../model/frames";
 import { framesIn, pasteFrames, removeFrame } from "./frames";
+import { removeDay, selectedItems, takeOff } from "./schedule";
 import { removeSetup } from "./setups";
 import { confirm, notify, project, session } from "./shared";
 
@@ -24,6 +26,12 @@ export function hasAppClipboard(): boolean {
 
 export function deleteSelection(): void {
   const selected = session().selection;
+  if (selected?.kind === "day") {
+    void removeDay(selected.ids[0]!);
+    return;
+  }
+  // On the schedule things are taken off it, and stay in the project.
+  if (onSchedule(session())) return takeOff(selectedItems());
   if (selected?.kind === "setup") {
     void removeSetup(selected.ids[0]!);
     return;
@@ -169,7 +177,8 @@ async function removeOutline(outline: { kind: "shot" | "scene"; ids: string[] },
 
 /** Whether Delete has something to act on: marks, shots or scenes. */
 export function hasDeletableSelection(): boolean {
-  return selectedOutline() !== null || session().selection?.kind === "setup" || session().selection?.kind === "frame" || selectedMarks().length > 0;
+  const kind = session().selection?.kind;
+  return selectedOutline() !== null || (!!kind && ["setup", "frame", "day", "block"].includes(kind)) || selectedMarks().length > 0;
 }
 
 /** The menu row that removes a shot's lines from the script. */

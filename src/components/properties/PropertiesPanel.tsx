@@ -1,6 +1,7 @@
 import { MultiShotInspector } from "./MultiShotForm";
 import { captionFieldText } from "../../model/captions";
 import { findFrame } from "../../model/frames";
+import { isBlock, placeOf } from "../../model/schedule";
 import { findSetup } from "../../model/setups";
 import { frameIdOf } from "../../model/sheets";
 import { FrameInspector } from "./FrameForm";
@@ -8,9 +9,10 @@ import * as edits from "../../model/edits";
 import type { Project } from "../../model/types";
 import { useDrawing, useSheetRef } from "../../stores/drawing";
 import { useProjectStore } from "../../stores/projectStore";
-import { useSessionStore } from "../../stores/sessionStore";
+import { onSchedule, useSessionStore } from "../../stores/sessionStore";
 import { LineInspector, OtherMarkInspector, TextInspector } from "./MarkForms";
 import { ColorBar } from "./ColorBar";
+import { BlockInspector, DayInspector } from "./DayForms";
 import { PlanInspector } from "./PlanForm";
 import { SharingBar } from "./SharingBar";
 import { ImageInspector } from "./ImageForm";
@@ -53,6 +55,7 @@ function PropertiesBody() {
   const sheet = useSheetRef();
   const selection = useSessionStore((s) => s.selection);
   const markTab = useSessionStore((s) => s.markTab);
+  const schedule = useSessionStore(onSchedule);
   const id = selection?.ids[0];
   // Marks are looked up on the page in front; everything else in the project itself.
   const project = selection?.kind === "mark" ? drawn : whole;
@@ -78,6 +81,17 @@ function PropertiesBody() {
   if (selection?.kind === "shot") {
     const found = edits.findShot(project, id);
     if (found) return <div className="pf" key={found.shot.id}><ShotInspector project={project} found={found} asTab={false} /></div>;
+  }
+
+  if (selection?.kind === "day") {
+    const day = project.days?.find((one) => one.id === id);
+    if (day) return <div className="pf" key={day.id}><DayInspector project={project} day={day} /></div>;
+  }
+
+  if (selection?.kind === "block") {
+    const place = placeOf(project, id!);
+    const block = place?.day.items[place.index];
+    if (block && isBlock(block)) return <div className="pf" key={block.id}><BlockInspector project={project} block={block} /></div>;
   }
 
   // On a plan in a room, any mark can be shared or not, whatever its form.
@@ -152,7 +166,7 @@ function PropertiesBody() {
             <li>Select a line here to link it to a shot.</li>
           </ul>
         ) : (
-          <p className="pf-empty">Select a scene, a shot, a frame or anything drawn on the page.</p>
+          <p className="pf-empty">{schedule ? "Select a day, a setup, a shot or a time block." : "Select a scene, a shot, a frame or anything drawn on the page."}</p>
         )}
       </div>
     </div>
