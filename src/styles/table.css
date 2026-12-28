@@ -398,17 +398,38 @@
 .schedule-table .is-setup .table-fold {
   display: inline-grid;
   margin: 0 0.25rem 0 -0.1875rem;
-  vertical-align: middle;
+  vertical-align: text-bottom;
 }
 
-.schedule-table .in-setup .table-dot {
+.schedule-table .in-setup .unit-tag {
   margin-left: 1.125rem;
 }
 
-.day-shot {
-  margin-right: 0.5rem;
+/* A setup's is filled and a shot's is a line around the word. */
+.unit-tag {
+  display: inline-block;
+  flex: none;
+  width: 2.625rem;
+  margin-right: 0.375rem;
+  border: 1px solid color-mix(in srgb, var(--tag) 60%, transparent);
+  border-radius: var(--radius-sm, 0.25rem);
+  color: var(--color-text-muted);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  text-align: center;
 }
 
-.day-shot .table-choice {
+.unit-tag.of-setup {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--tag) 35%, transparent);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.shot-marks {
+  margin-left: 0.375rem;
+}
+
+.shot-marks .table-choice + .table-choice {
   margin-left: 0.1875rem;
 }

@@ -12,6 +12,7 @@ import { ListTools } from "../scenes/ListTools";
 import { SceneHead } from "../scenes/SceneHead";
 import type { Dragged, DropPlace } from "./ScheduleDrag";
 import { SetupFold } from "./SetupFold";
+import { UnitTag } from "./UnitTag";
 
 export function ScheduleList() {
   const project = useProjectStore((s) => s.project);
@@ -101,7 +102,7 @@ function UnitRow({ project, unit, selected, children }: { project: Project; unit
     <div role="row" tabIndex={0} aria-selected={selected} className={["shot-row setup-row", isSetup && "is-setup", selected && "selected"].filter(Boolean).join(" ")} onClick={pick} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && pick()}>
       {children}
       <Handle id={unit.id} items={unit.items} label={`${isSetup ? "Setup" : "Shot"} ${unit.name}`} />
-      {!isSetup && <span className="shot-dot" style={{ background: unit.color }} />}
+      <UnitTag kind={unit.kind} color={unit.color} />
       <span className={isSetup ? "setup-name" : "shot-id"}>{unit.name}</span>
       <span className="setup-about">{unit.about}</span>
       <Days project={project} items={unit.items} />

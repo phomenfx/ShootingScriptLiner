@@ -12,7 +12,7 @@ import { setSetupInfo } from "./setupTable";
 import { setupOf, shotsOf } from "./setups";
 import { fieldOn } from "./shotFields";
 import { listScenes, listSetups, sceneHeading, shotIdLabel } from "./shotList";
-import { formatClock, formatMinutes, joined, parseMinutes, type TableColumn } from "./shotTable";
+import { formatClock, formatMinutes, parseMinutes, type TableColumn } from "./shotTable";
 import type { Project, Scene, Shot } from "./types";
 
 export type DayColumn = TableColumn<DayRow>;
@@ -59,14 +59,14 @@ const COLUMNS: DayColumn[] = [
   {
     id: "setup",
     label: "Setup / shot",
-    width: 6,
+    width: 8.75,
     readOnly: true,
     read: (project, _s, row) => ({ text: row.block ? "" : rowName(project, row).replace(/^S(etup|hot) /, "") }),
   },
   {
     id: "description",
     label: "Description",
-    width: 7.75,
+    width: 9.5,
     // Its own words: a setup's description, a shot's subject, or why the time is set aside.
     read: (_p, _s, row) => ({ text: (row.block ? row.block.reason : row.setup ? row.setup.description : row.shots[0]?.subject) ?? "" }),
     write: (_p, row, text) => {
@@ -77,7 +77,7 @@ const COLUMNS: DayColumn[] = [
       return shot ? updateShot(shot.id, ({ subject: _before, ...rest }) => (typed ? { ...rest, subject: typed } : rest)) : (p) => p;
     },
   },
-  { id: "scene", label: "Scene", width: 6.25, readOnly: true, read: (_p, _s, row) => ({ text: row.run && row.scene ? sceneHeading(row.scene) : "" }) },
+  { id: "scene", label: "Scene", width: 8, readOnly: true, read: (_p, _s, row) => ({ text: row.run && row.scene ? sceneHeading(row.scene) : "" }) },
   {
     id: "pages",
     label: "Pages",
@@ -88,11 +88,10 @@ const COLUMNS: DayColumn[] = [
       return { text: lineCount > 0 ? formatEighths(eighths) : "" };
     },
   },
-  { id: "shots", label: "Shots", width: 6.5, readOnly: true, read: (project, _s, row) => ({ text: joined(row.shots.map((shot) => idOf(project, row, shot))) }) },
   {
     id: "gear",
     label: "Gear",
-    width: 4.75,
+    width: 5,
     readOnly: true,
     read: (project, _s, { scene, setup, shots }) => {
       const values = scene ? (shots.length > 0 ? shots.map((shot) => effectiveShot(scene, shot)) : setup ? [effectiveSetup(scene, setup.defaults)] : []) : [];

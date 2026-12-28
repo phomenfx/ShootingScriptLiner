@@ -37,9 +37,9 @@ const times = (project: Project) => ({ setup: project.scenes[0]!.setups![0]!.min
 describe("cells", () => {
   it("say what a setup, a loose shot and a time block are", () => {
     const project = sample();
-    expect(cells(project, "a")).toEqual({ start: "8:00 AM", setup: "1-1", description: "Master", scene: "INT. KITCHEN - DAY", pages: "", shots: "1A; 1B", gear: "Dolly", minutes: "40m" });
-    expect(cells(project, "c")).toMatchObject({ start: "9:10 AM", setup: "1C", description: "Anna", scene: "", shots: "1C", minutes: "10m" });
-    expect(cells(project, "lunch")).toMatchObject({ start: "8:40 AM", setup: "", description: "", scene: "", shots: "", gear: "", minutes: "30m" });
+    expect(cells(project, "a")).toEqual({ start: "8:00 AM", setup: "1-1", description: "Master", scene: "INT. KITCHEN - DAY", pages: "", gear: "Dolly", minutes: "40m" });
+    expect(cells(project, "c")).toMatchObject({ start: "9:10 AM", setup: "1C", description: "Anna", scene: "", minutes: "10m" });
+    expect(cells(project, "lunch")).toMatchObject({ start: "8:40 AM", setup: "", description: "", scene: "", gear: "", minutes: "30m" });
     expect(["a", "c", "lunch"].map((id) => rowName(project, rowOf(project, id)!))).toEqual(["Setup 1-1", "Shot 1C", "Time block"]);
   });
 
@@ -53,7 +53,7 @@ describe("cells", () => {
   it("leave times out when estimates are not used", () => {
     const project = sample();
     const off = { ...project, settings: { ...project.settings, fieldsOff: ["estimatedMinutes" as const] } };
-    expect(dayColumns(off).map((column) => column.id)).toEqual(["setup", "description", "scene", "pages", "shots", "gear"]);
+    expect(dayColumns(off).map((column) => column.id)).toEqual(["setup", "description", "scene", "pages", "gear"]);
   });
 });
 

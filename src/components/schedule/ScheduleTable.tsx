@@ -11,7 +11,6 @@ import type { Edit } from "../../model/edits";
 import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, isBefore, itemId, moveDay, moveInRow, moveRow, rowOf, shotRows, type DayPlan, type DayRow } from "../../model/schedule";
 import { dayColumns, looseText, rowName, type DayColumn } from "../../model/scheduleTable";
 import { choiceLabel } from "../../model/registry";
-import { shotIdLabel } from "../../model/shotList";
 import { formatClock, formatMinutes, pasteRows } from "../../model/shotTable";
 import { fieldOn } from "../../model/shotFields";
 import type { Project, ShootDay, Shot } from "../../model/types";
@@ -24,6 +23,7 @@ import { ChoiceMark, GridCell, TableZoom, useColumnWidths } from "../scenes/Grid
 import { useGridCells } from "../scenes/useGridCells";
 import type { Dragged, DropPlace } from "./ScheduleDrag";
 import { SetupFold } from "./SetupFold";
+import { UnitTag } from "./UnitTag";
 
 const session = () => useSessionStore.getState();
 const step = commands.applySchedule;
@@ -210,7 +210,7 @@ export function ScheduleTable() {
             {column.id === "setup" && row.setup && row.shots.length > 0 ? (
               <>
                 <SetupFold className="table-fold" name={row.setup.name} folded={!isOpen(row)} onFold={(fold) => setOpenSetups(fold ? openSetups.filter((id) => id !== row.setup!.id) : [...openSetups, row.setup!.id])} />
-                <b>{row.setup.name}</b>
+                {cellOf(project, row, column)}
               </>
             ) : (
               cellOf(project, row, column)
@@ -357,26 +357,31 @@ export function ScheduleTable() {
 function cellOf(project: Project, row: DayRow, column: DayColumn): ReactNode {
   if (row.block) return column.id === "description" && !row.block.reason ? <span className="table-scene-meta">{blockName(row.block)}</span> : undefined;
   if (column.id === "setup") {
+    const [shot] = row.shots;
     const name = column.read(project, row.scene!, row).text;
-    if (row.setup) return <b>{name}</b>;
-    return (
+    if (row.setup)
+      return (
+        <>
+          <UnitTag kind="setup" color={shot?.color} />
+          <b>{name}</b>
+        </>
+      );
+    return shot ? (
       <>
-        <span className="table-dot" style={{ background: row.shots[0]?.color ?? "var(--color-text-dim)" }} />
+        <UnitTag kind="shot" color={shot.color} />
         {name}
+        <ShotMarks project={project} shot={shot} />
       </>
-    );
+    ) : undefined;
   }
-  if (column.id === "description") return looseText(row) || undefined;
-  if (column.id === "shots") return row.shots.map((shot) => <DayShot key={shot.id} project={project} row={row} shot={shot} />);
-  return undefined;
+  return column.id === "description" ? looseText(row) || undefined : undefined;
 }
 
-/** A shot's number, with its status and priority once they say something. */
-function DayShot({ project, row, shot }: { project: Project; row: DayRow; shot: Shot }) {
+/** A shot's status and priority, once they say something. */
+function ShotMarks({ project, shot }: { project: Project; shot: Shot }) {
   const { lists } = project.settings;
   return (
-    <span className="day-shot">
-      {shotIdLabel(project, row.sceneIndex, row.scene!.shots.indexOf(shot))}
+    <span className="shot-marks">
       {shot.status !== "planned" && fieldOn(project, "status") && <ChoiceMark field="status" value={shot.status} title={choiceLabel("status", shot.status, lists)} />}
       {shot.priority !== "nice" && fieldOn(project, "priority") && <ChoiceMark field="priority" value={shot.priority} title={choiceLabel("priority", shot.priority, lists)} />}
     </span>
