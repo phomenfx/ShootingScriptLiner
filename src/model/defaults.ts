@@ -138,6 +138,7 @@ export function createShot(project: Project): Shot {
   return {
     id: newId(),
     color: project.settings.general.newShotColor,
+    followsColor: true,
     visible: true,
     status: project.settings.general.newShotStatus ?? "planned",
     priority: project.settings.general.newShotPriority,

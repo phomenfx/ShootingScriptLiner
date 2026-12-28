@@ -31,7 +31,7 @@ const marks = () => project().marks as LineMark[];
 beforeEach(() => {
   replaceProject(freshProject());
   session().clearSelection();
-  const scene = (id: string, ids: string[]) => ({ ...createScene(), id, shots: ids.map((shotId) => ({ ...createShot(project()), id: shotId, color: "#3366FF" })) });
+  const scene = (id: string, ids: string[]) => ({ ...createScene(), id, shots: ids.map((shotId) => ({ ...createShot(project()), id: shotId, color: "#3366FF", followsColor: undefined })) });
   step(edits.addScene(scene("s1", ["a", "b", "c"])));
   step(edits.addScene(scene("s2", ["d"])));
 });

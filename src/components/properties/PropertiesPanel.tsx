@@ -166,7 +166,7 @@ function PropertiesBody() {
             <li>Select a line here to link it to a shot.</li>
           </ul>
         ) : (
-          <p className="pf-empty">{schedule ? "Select a day, a setup, a shot or a time block." : "Select a scene, a shot, a frame or anything drawn on the page."}</p>
+          <p className="pf-empty">{schedule ? "Select a day, a scene, a setup, a shot or a time block." : "Select a scene, a shot, a frame or anything drawn on the page."}</p>
         )}
       </div>
     </div>

@@ -40,6 +40,7 @@ import type {
   TextAlign,
   TextMark,
 } from "../model/types";
+import { colorsFromShots } from "../model/colors";
 
 type Raw = Record<string, unknown>;
 
@@ -577,6 +578,7 @@ export function migrateV1(raw: unknown, script?: ScriptInfo): MigrationResult {
     marks: [],
     assets: [],
   };
+  project.scenes = project.scenes.map((scene) => colorsFromShots(scene, project.settings.general.newShotColor));
   if (script) project.script = { ...script, fileName: fileName || script.fileName };
   else if (fileName) project.script = { fileName, pageCount: 0, pages: [], fingerprint: "" };
 

@@ -40,7 +40,7 @@ export const generalSection = ({ project, apply, s, setGeneral, setCaptions }: S
     },
     {
       label: "Default color",
-      hint: "New shots, lines and shapes start with this color (notes use Note color). The color bar above Properties sets it too, when nothing is selected.",
+      hint: "New scenes, lines and shapes start with this color (notes use Note color). The color bar above Properties sets it too, when nothing is selected.",
       control: (
         <span className="set-color">
           <ColorInput value={s.general.newShotColor} onChange={(color) => setGeneral({ newShotColor: color })} />

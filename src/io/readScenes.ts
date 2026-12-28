@@ -1,5 +1,6 @@
 /** Reads scenes, shots and cameras of a project file. */
 import { newId } from "../lib/ids";
+import { colorsFromShots, settleColors } from "../model/colors";
 import { linkedShot, setupNamed } from "../model/setups";
 import { SCENE_LISTS, SCENE_TEXTS, SHOT_LISTS, SHOT_TEXTS } from "../model/shotFields";
 import type {
@@ -66,6 +67,7 @@ function readShot(raw: unknown, settings: ProjectSettings): Shot {
   const shot: Shot = {
     id: need(nonEmpty(raw.id), "it has no id"),
     color: nonEmpty(raw.color) ?? settings.general.newShotColor,
+    ...(raw.followsColor === true ? { followsColor: true as const } : {}),
     visible: bool(raw.visible, true),
     status: nonEmpty(raw.status) ?? "planned",
     priority: nonEmpty(raw.priority) ?? "nice",
@@ -111,6 +113,8 @@ function readSetup(raw: unknown): Setup {
   const setup: Setup = { id: need(nonEmpty(raw.id), "it has no id"), name: nonEmpty(raw.name) ?? "Setup", defaults: {} };
   const description = nonEmpty(raw.description);
   if (description !== undefined) setup.description = description;
+  const color = nonEmpty(raw.color);
+  if (color !== undefined) setup.color = color;
   const minutes = num(raw.minutes);
   if (minutes !== undefined && minutes >= 0) setup.minutes = minutes;
   const roomId = nonEmpty(raw.roomId);
@@ -190,7 +194,8 @@ export function readScene(raw: unknown, settings: ProjectSettings, notices: stri
     }
   });
   readSetups(raw, scene, notices, number);
-  return scene;
+  const color = nonEmpty(raw.color);
+  return color === undefined ? colorsFromShots(scene, settings.general.newShotColor) : settleColors({ ...scene, color }, color);
 }
 
 /* ---------- marks ---------- */

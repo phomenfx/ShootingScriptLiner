@@ -68,6 +68,8 @@ export type Setup = {
   id: string;
   name: string;
   description?: string;
+  /** Missing: its scene's color. */
+  color?: string;
   /** Time for the whole setup. It counts once, in place of its shots' estimates. */
   minutes?: number;
   defaults: SetupDefaults;
@@ -163,6 +165,8 @@ export type Shot = {
   /** Script revision this shot (or its lines) last changed in, when revisions are tracked. */
   revision?: string;
   color: string;
+  /** Its color is its setup's, or its scene's when it has none. `color` is kept the same as that. */
+  followsColor?: true;
   visible: boolean;
   type?: string;
   angle?: string;
@@ -193,6 +197,8 @@ export type Scene = {
   number?: string;
   visible: boolean;
   heading: SceneHeading;
+  /** Its setups and shots have it until they get their own. Missing until the first edit: the default color. */
+  color?: string;
   defaults: SceneDefaults;
   /** Its setups, in script order. */
   setups?: Setup[];

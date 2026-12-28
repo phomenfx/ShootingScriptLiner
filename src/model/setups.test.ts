@@ -33,6 +33,7 @@ import { renameSetup, setSetupInfo, setupColumns } from "./setupTable";
 import { projectColumns } from "./shotTable";
 import { rememberingTags } from "./suggestions";
 import type { Project, Shot } from "./types";
+import { colorsFromShots } from "./colors";
 
 const shot = (id: string, extra: Partial<Shot> = {}): Shot => ({ id, color: "#000000", visible: true, status: "planned", priority: "nice", ...extra });
 
@@ -261,7 +262,7 @@ describe("saving", () => {
     const project = run(sample(), pickCamera("b", 1));
     expect(JSON.parse(serializeProject(project)).version).toBe(3);
     const back = reopen(project);
-    expect(back.scenes).toEqual(project.scenes);
+    expect(back.scenes).toEqual(project.scenes.map((scene) => colorsFromShots(scene, project.settings.general.newShotColor)));
     const plain = run(project, deleteSetup("s1"), deleteSetup("s2"), deleteSetup("s3"));
     expect(JSON.parse(serializeProject(plain)).version).toBe(2);
     expect(serializeProject(plain)).not.toMatch(/setups|setupId|setupCamera/);

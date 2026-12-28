@@ -10,6 +10,7 @@ import { EXTRA_FIELDS, FIELD_GROUPS } from "./shotFields";
 import { guessMapping, importFields, parseTable, planImport, rememberMapping, turnedOffHeaders } from "./shotImport";
 import { projectColumns, TABLE_COLUMNS } from "./shotTable";
 import type { Project } from "./types";
+import { colorsFromShots } from "./colors";
 
 function sample(): Project {
   const project = createProject();
@@ -61,7 +62,7 @@ describe("the added shot fields", () => {
     const project = sample();
     project.settings.fieldsOff = ["lut", "vfx"];
     const read = readProjectJson(serializeProject(project)).project;
-    expect(read.scenes).toEqual(project.scenes);
+    expect(read.scenes).toEqual(project.scenes.map((scene) => colorsFromShots(scene, project.settings.general.newShotColor)));
     expect(read.settings.fieldsOff).toEqual(["lut", "vfx"]);
   });
 

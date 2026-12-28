@@ -6,6 +6,7 @@ import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Columns3, Plus, Search } from "lucide-react";
 import { useMemo } from "react";
 import * as commands from "../../commands";
+import { setupColor } from "../../model/colors";
 import type { Edit } from "../../model/edits";
 import { sceneNumber } from "../../model/numbering";
 import { moveInShooting, setupsInShooting } from "../../model/schedule";
@@ -151,6 +152,11 @@ export function SetupTable() {
                     </button>
                   </span>
                 </span>
+              ) : column.id === "setup" ? (
+                <>
+                  <span className="table-dot" style={{ background: setupColor(project, scene, setup) }} />
+                  {value.text}
+                </>
               ) : undefined}
             </GridCell>
           );

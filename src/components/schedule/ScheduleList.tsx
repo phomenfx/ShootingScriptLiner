@@ -2,6 +2,7 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { GripVertical } from "lucide-react";
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { sceneColor } from "../../model/colors";
 import { whichDays } from "../../model/schedule";
 import { listUnits, type SceneUnits, type Unit } from "../../model/scheduleTable";
 import type { Project } from "../../model/types";
@@ -11,7 +12,7 @@ import { Segmented } from "../properties/parts";
 import { ListTools } from "../scenes/ListTools";
 import { SceneHead } from "../scenes/SceneHead";
 import type { Dragged, DropPlace } from "./ScheduleDrag";
-import { SetupFold } from "./SetupFold";
+import { UnitFold } from "./UnitFold";
 import { UnitTag } from "./UnitTag";
 
 export function ScheduleList() {
@@ -65,7 +66,7 @@ type FoldedRows = (id: string) => boolean;
 function SceneGroup({ project, listed: { scene, number, units, items }, folded: isFolded, selectedId }: { project: Project; listed: SceneUnits; folded: FoldedRows; selectedId?: string }) {
   const folded = isFolded(scene.id);
   return (
-    <div className="scene-block">
+    <div className="scene-block schedule-scene" style={{ "--unit": sceneColor(project, scene) } as CSSProperties}>
       <SceneHead scene={scene} number={number} folded={folded} count={0} handle={<Handle id={scene.id} items={items} label={`Scene ${number}`} />}>
         {(folded || units.length === 0) && <Days project={project} items={items} />}
       </SceneHead>
@@ -86,9 +87,9 @@ function UnitRows({ project, unit, folded, selectedId }: { project: Project; uni
   if (unit.kind === "shot") return <UnitRow project={project} unit={unit} selected={id === selectedId} />;
   const holdsPicked = shots.some((shot) => shot.id === selectedId);
   return (
-    <div className="setup-folder" style={{ "--unit": color ?? "var(--color-text-dim)" } as CSSProperties}>
+    <div className="setup-folder" style={{ "--unit": color } as CSSProperties}>
       <UnitRow project={project} unit={unit} selected={id === selectedId || (folded && holdsPicked)}>
-        {shots.length > 0 && <SetupFold className="row-btn" name={unit.name} folded={folded} onFold={(fold) => useSessionStore.getState().setSceneCollapsed(id, fold)} />}
+        {shots.length > 0 && <UnitFold className="row-btn" name={`setup ${unit.name}`} folded={folded} onFold={(fold) => useSessionStore.getState().setSceneCollapsed(id, fold)} />}
       </UnitRow>
       {!folded && shots.map((shot) => <UnitRow key={shot.id} project={project} unit={shot} selected={shot.id === selectedId} />)}
     </div>

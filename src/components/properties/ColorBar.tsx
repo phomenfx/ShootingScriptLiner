@@ -2,14 +2,17 @@
  * The color bar above Properties. It shows the color of what is selected, and
  * clicking a swatch recolors that as one undo step. With nothing selected it is
  * the color new shots, lines and shapes start with, the same one as in Settings.
- * A mark locked to its shot's color recolors the shot.
+ * The lock says whether that color is passed down, from scene to setup to shot
+ * to line. A mark locked to its shot's color recolors the shot.
  */
 import { Lock, LockOpen, Pipette } from "lucide-react";
 import { ColorInput } from "../ColorInput";
 import * as commands from "../../commands";
 import * as edits from "../../model/edits";
 import { frameIdOf } from "../../model/sheets";
-import { recolor } from "../../model/recolor";
+import { sceneColor, setupColor } from "../../model/colors";
+import { colorSource, followColor, recolor } from "../../model/recolor";
+import { findSetup } from "../../model/setups";
 import type { ImageMark, Mark, Project } from "../../model/types";
 import { applyDrawing, drawing, useDrawing, useSheetRef } from "../../stores/drawing";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
@@ -39,13 +42,15 @@ export function selectedColors(project: Project, selection: Selection): string[]
   const colors =
     selection.kind === "mark"
       ? project.marks.flatMap((m) => (ids.has(m.id) && m.kind !== "image" ? [m.color ?? edits.findShot(project, m.shotId)?.shot.color ?? project.settings.general.newShotColor] : []))
-      : selection.kind === "shot" || selection.kind === "scene"
-        ? project.scenes.flatMap((scene) => scene.shots.filter((shot) => ids.has(shot.id) || ids.has(scene.id)).map((shot) => shot.color))
-        : [];
+      : project.scenes.flatMap((scene) => [
+          ...(selection.kind === "scene" && ids.has(scene.id) ? [sceneColor(project, scene)] : []),
+          ...(selection.kind === "setup" ? (scene.setups ?? []).filter((setup) => ids.has(setup.id)).map((setup) => setupColor(project, scene, setup)) : []),
+          ...(selection.kind === "shot" ? scene.shots.filter((shot) => ids.has(shot.id)).map((shot) => shot.color) : []),
+        ]);
   return [...new Set(colors.map((color) => color.toUpperCase()))];
 }
 
-/** Recolors the selection. With nothing selected, sets the color new shots and marks start with (on a storyboard frame, the color drawn with). */
+/** Recolors the selection. With nothing selected, sets the color new scenes and marks start with (on a storyboard frame, the color drawn with). */
 export function applyColor(color: string, dragging = false): void {
   const { selection, ink } = useSessionStore.getState();
   const onFrame = !!commands.drawnFrameId();
@@ -54,12 +59,12 @@ export function applyColor(color: string, dragging = false): void {
   const recolors = selectedColors(drawing(), selection).length > 0;
   const edit: edits.Edit = (project: Project) =>
     // Marks locked to their shot recolor the shot, like any other locked field.
-    recolors && (selection?.kind === "mark" || selection?.kind === "shot" || selection?.kind === "scene")
+    recolors && (selection?.kind === "mark" || selection?.kind === "shot" || selection?.kind === "setup" || selection?.kind === "scene")
       ? recolor(project, { kind: selection.kind, ids: selection.ids }, color)
       : edits.updateSettings((s) => ({ ...s, general: { ...s.general, newShotColor: color } }))(project);
   // While dragging in the picker, the changes merge into one undo step.
   if (!dragging) breakUndoGroup();
-  // Shots and scenes recolor their marks on the script; marks are recolored where they are.
+  // Shots, setups and scenes recolor their marks on the script; marks are recolored where they are.
   if (selection?.kind === "mark") applyDrawing(edit);
   else useProjectStore.getState().apply(edit);
   if (!dragging) breakUndoGroup();
@@ -72,9 +77,15 @@ function linkedMarks(project: Project, selection: ReturnType<typeof useSessionSt
   return project.marks.filter((m): m is Exclude<Mark, ImageMark> => ids.has(m.id) && m.kind !== "image" && !!edits.findShot(project, m.shotId));
 }
 
-/** Locks the selected marks to their shot's color, or gives each its own (starting from the shot's). */
-function setFollowsShot(follow: boolean): void {
+/** Locks what is selected to the color passed down to it, or gives each its own (starting from that one). */
+function setFollows(follow: boolean): void {
   breakUndoGroup();
+  const { selection } = useSessionStore.getState();
+  if (selection?.kind === "setup" || selection?.kind === "shot") {
+    const { kind, ids } = selection;
+    useProjectStore.getState().apply((project) => followColor(project, { kind, ids }, follow));
+    return breakUndoGroup();
+  }
   applyDrawing((project) => {
     let next = project;
     for (const mark of linkedMarks(project, useSessionStore.getState().selection)) {
@@ -102,27 +113,37 @@ export function ColorBar() {
   const picked = onFrame && selection?.kind !== "mark" ? [] : selectedColors(project, selection);
   const current = picked[0] ?? (onFrame ? ink : newShotColor);
   const mixed = picked.length > 1;
+  // A line has its shot's color, a shot its setup's or scene's, and a setup its scene's.
   const linked = linkedMarks(project, selection);
-  const follows = linked.length > 0 && linked.every((m) => m.color === undefined);
+  const kind = !onFrame && (selection?.kind === "setup" || selection?.kind === "shot") ? selection.kind : null;
+  const from = kind && colorSource(project, kind, selection!.ids[0]!);
+  const canFollow = linked.length > 0 || !!from;
+  const follows = from ? selection!.ids.every((id) => (kind === "setup" ? findSetup(project, id)?.setup.color === undefined : edits.findShot(project, id)?.shot.followsColor)) : linked.length > 0 && linked.every((m) => m.color === undefined);
   const lockTitle =
-    linked.length === 0
-      ? "Select a line, note or shape linked to a shot to lock its color to the shot"
+    from
+      ? follows
+        ? `Follows the ${from}'s color. Click, or pick a color, to give it its own.`
+        : `Has its own color. Click to follow the ${from}'s color.`
+      : linked.length === 0
+      ? selection?.kind === "scene"
+        ? "Setups and shots follow the scene's color until they get their own"
+        : "Select a setup, a shot or something linked to a shot to lock its color to what it belongs to"
       : follows
         ? "Follows the shot's color (swatches recolor the shot). Click to give it its own color."
         : "Has its own color. Click to follow the shot's color again.";
-  const target = selection?.kind === "shot" ? "the selected shot" : selection?.kind === "scene" ? "the scene's shots" : selection?.kind === "mark" ? "the selection" : null;
+  const target = selection?.kind === "shot" ? "the selected shot" : selection?.kind === "setup" ? "the setup, and the shots that follow it" : selection?.kind === "scene" ? "the scene, and what follows it" : selection?.kind === "mark" ? "the selection" : null;
   const hint = (color: string) =>
-    picked.length > 0 && target ? `${color}: recolors ${target}` : onFrame ? `${color}: draws on this frame` : `${color}: sets the default color for new shots, lines and shapes`;
+    picked.length > 0 && target ? `${color}: recolors ${target}` : onFrame ? `${color}: draws on this frame` : `${color}: sets the default color for new scenes, lines and shapes`;
   return (
     <div className="color-bar" role="toolbar" aria-label="Color">
       <button
         type="button"
         className={`color-bar-lock${follows ? " is-locked" : ""}`}
-        disabled={linked.length === 0}
+        disabled={!canFollow}
         aria-pressed={follows}
         title={lockTitle}
         aria-label={lockTitle}
-        onClick={() => setFollowsShot(!follows)}
+        onClick={() => setFollows(!follows)}
       >
         {follows ? <Lock size={13} strokeWidth={1.75} /> : <LockOpen size={13} strokeWidth={1.75} />}
       </button>

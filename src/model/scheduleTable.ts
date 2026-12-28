@@ -3,6 +3,7 @@
  * loose shots listed beside it.
  */
 import { effectiveSetup, effectiveShot } from "./captions";
+import { setupColor } from "./colors";
 import { updateShot, type Edit } from "./edits";
 import { riggingOf } from "./gearList";
 import { sceneNumber } from "./numbering";
@@ -21,9 +22,10 @@ const shotText = (shot: Shot | undefined) => [shot?.type, shot?.subject].filter(
 
 const idOf = (project: Project, row: DayRow, shot: Shot) => shotIdLabel(project, row.sceneIndex, row.scene!.shots.indexOf(shot));
 
-/** What a row is called: its setup, its shot, its scene while that has neither, or why the time is set aside. */
+/** What a row is called: its scene, its setup, its shot, or why the time is set aside. */
 export function rowName(project: Project, row: DayRow): string {
   if (row.block) return blockName(row.block);
+  if (row.rows) return `Scene ${sceneNumber(project, row.sceneIndex)}`;
   if (row.setup) return `Setup ${row.setup.name}`;
   return row.shots[0] ? `Shot ${idOf(project, row, row.shots[0])}` : `Scene ${sceneNumber(project, row.sceneIndex)}`;
 }
@@ -36,6 +38,7 @@ export const setRowMinutes = (row: DayRow, minutes: number | undefined): Edit =>
   const { block, scene, shots } = row;
   const setup = row.setup ?? row.parent?.setup;
   const part = row.part || !!row.parent;
+  if (row.rows) return (project) => project;
   if (block) return minutes === undefined ? (project) => project : updateBlock(block.id, (now) => ({ ...now, minutes }));
   if (setup && !part) return setSetupInfo(setup.id, "minutes", minutes);
   if (!setup || !scene) return shots[0] ? setEstimates([[shots[0].id, minutes]]) : (project) => project;
@@ -58,42 +61,43 @@ const COLUMNS: DayColumn[] = [
   { id: "start", label: "Start", width: 4.75, readOnly: true, read: (_p, _s, row) => ({ text: formatClock(row.start) }) },
   {
     id: "setup",
-    label: "Setup / shot",
-    width: 8.75,
+    label: "Scene / setup / shot",
+    width: 11,
     readOnly: true,
-    read: (project, _s, row) => ({ text: row.block ? "" : rowName(project, row).replace(/^S(etup|hot) /, "") }),
+    read: (project, _s, row) => ({ text: row.block ? "" : rowName(project, row).replace(/^S(cene|etup|hot) /, "") }),
   },
   {
     id: "description",
     label: "Description",
-    width: 9.5,
-    // Its own words: a setup's description, a shot's subject, or why the time is set aside.
-    read: (_p, _s, row) => ({ text: (row.block ? row.block.reason : row.setup ? row.setup.description : row.shots[0]?.subject) ?? "" }),
+    width: 14.25,
+    // Its own words: a scene's heading, a setup's description, a shot's subject, or why the time is set aside.
+    read: (_p, _s, row) => ({ text: (row.rows ? sceneHeading(row.scene!) : row.block ? row.block.reason : row.setup ? row.setup.description : row.shots[0]?.subject) ?? "" }),
     write: (_p, row, text) => {
       const typed = text.trim();
+      if (row.rows) return (p) => p;
       if (row.block) return updateBlock(row.block.id, (block) => ({ ...block, reason: typed }));
       if (row.setup) return setSetupInfo(row.setup.id, "description", typed);
       const shot = row.shots[0];
       return shot ? updateShot(shot.id, ({ subject: _before, ...rest }) => (typed ? { ...rest, subject: typed } : rest)) : (p) => p;
     },
   },
-  { id: "scene", label: "Scene", width: 8, readOnly: true, read: (_p, _s, row) => ({ text: row.run && row.scene ? sceneHeading(row.scene) : "" }) },
   {
     id: "pages",
     label: "Pages",
     width: 3.25,
     readOnly: true,
     read: (project, _s, row) => {
-      const { eighths, lineCount } = sceneLength(project, (row.run ?? []).map((shot) => shot.id));
+      const { eighths, lineCount } = sceneLength(project, row.rows ? row.shots.map((shot) => shot.id) : []);
       return { text: lineCount > 0 ? formatEighths(eighths) : "" };
     },
   },
   {
     id: "gear",
     label: "Gear",
-    width: 5,
+    width: 6,
     readOnly: true,
-    read: (project, _s, { scene, setup, shots }) => {
+    read: (project, _s, { scene, setup, shots, rows }) => {
+      if (rows) return { text: "" };
       const values = scene ? (shots.length > 0 ? shots.map((shot) => effectiveShot(scene, shot)) : setup ? [effectiveSetup(scene, setup.defaults)] : []) : [];
       return { text: riggingOf(project, values).join(", ") };
     },
@@ -117,7 +121,7 @@ export const dayColumns = (project: Project): DayColumn[] => COLUMNS.filter((c) 
 /* ---------- what there is to schedule ---------- */
 
 /** A setup with its shots, or a shot without one, as listed beside the schedule. `items` stand for it on a day. */
-export type Unit = { kind: "setup" | "shot"; id: string; items: string[]; name: string; about: string; color?: string; shots: Unit[] };
+export type Unit = { kind: "setup" | "shot"; id: string; items: string[]; name: string; about: string; color: string; shots: Unit[] };
 export type SceneUnits = { scene: Scene; number: string; units: Unit[]; items: string[] };
 
 /** Every scene with its setups and then its loose shots, or those that match a search. With `unplaced`, only what is on no day. */
@@ -135,7 +139,7 @@ export function listUnits(project: Project, search = "", unplaced = false): Scen
       ...(scene.setups ?? []).flatMap((setup): Unit[] => {
         const own = matching.has(setup.id) ? shotsOf(scene, setup.id) : found.filter((shot) => shot.setupId === setup.id);
         if (own.length === 0 && !matching.has(setup.id)) return [];
-        return [{ kind: "setup", id: setup.id, items: setupItems(scene, setup).filter(isLeft), name: setup.name, about: setup.description ?? "", color: shotsOf(scene, setup.id)[0]?.color, shots: own.filter((shot) => isLeft(shot.id)).map(shotUnit) }];
+        return [{ kind: "setup", id: setup.id, items: setupItems(scene, setup).filter(isLeft), name: setup.name, about: setup.description ?? "", color: setupColor(project, scene, setup), shots: own.filter((shot) => isLeft(shot.id)).map(shotUnit) }];
       }),
       ...found.filter((shot) => !setupOf(scene, shot) && isLeft(shot.id)).map(shotUnit),
     ].filter((unit) => unit.items.length > 0);
@@ -145,4 +149,4 @@ export function listUnits(project: Project, search = "", unplaced = false): Scen
 }
 
 /** What a loose shot's row says of it: WS Anna. */
-export const looseText = (row: DayRow): string => (row.setup ? "" : shotText(row.shots[0]));
+export const looseText = (row: DayRow): string => (row.setup || row.rows ? "" : shotText(row.shots[0]));

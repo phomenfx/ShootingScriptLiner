@@ -5,6 +5,7 @@
  * Undo steps are grouped: changes that follow each other quickly (a drag,
  * typing in a field) make one step. `breakUndoGroup` ends a group early.
  */
+import { keepColors } from "../model/colors";
 import { stampRevisions, tagShots } from "../model/revisions";
 import { keepDays } from "../model/schedule";
 import { create } from "zustand";
@@ -65,9 +66,9 @@ export const useProjectStore = create<ProjectState>()(
         savedProject: project,
         apply: (edit, revised) =>
           set((state) => {
-            // The schedule follows shots that come, go or change setup. While
-            // revisions are tracked, changed shots get the current revision's tag.
-            const edited = keepDays(state.project, edit(state.project));
+            // Colors pass down from scenes and setups, and the schedule follows
+            // shots that come, go or change setup. While revisions are tracked, changed shots get the current revision's tag.
+            const edited = keepDays(state.project, keepColors(state.project, edit(state.project)));
             const next = revised ? tagShots(edited, new Set(revised)) : stampRevisions(state.project, edited);
             return next === state.project ? state : { project: next };
           }),

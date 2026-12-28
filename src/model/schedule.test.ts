@@ -12,7 +12,6 @@ import {
   isBefore,
   itemId,
   moveDay,
-  moveInRow,
   moveRow,
   nextDay,
   placeOf,
@@ -27,7 +26,6 @@ import {
   shotTimes,
   takeOffDays,
   takePlaceOf,
-  takePlaceOfShot,
   updateBlock,
   whichDays,
 } from "./schedule";
@@ -122,19 +120,19 @@ describe("items", () => {
   });
 
   it("take the place of one shot, also inside a setup", () => {
-    expect(shown(run(sample(), takePlaceOfShot(["b"], "a")))[0]).toEqual(["2026-03-02", "b a c"]);
-    expect(shown(run(sample(), takePlaceOfShot(["a"], "b")))[0]).toEqual(["2026-03-02", "b a c"]);
-    expect(shown(run(sample(), takePlaceOfShot(["d"], "b")))[0]).toEqual(["2026-03-02", "a d b c"]);
+    expect(shown(run(sample(), takePlaceOf(["b"], "shot:a")))[0]).toEqual(["2026-03-02", "b a c"]);
+    expect(shown(run(sample(), takePlaceOf(["a"], "shot:b")))[0]).toEqual(["2026-03-02", "b a c"]);
+    expect(shown(run(sample(), takePlaceOf(["d"], "shot:b")))[0]).toEqual(["2026-03-02", "a d b c"]);
     const project = sample();
-    expect(run(project, takePlaceOfShot(["b"], "b"))).toBe(project);
+    expect(run(project, takePlaceOf(["b"], "shot:b"))).toBe(project);
   });
 
   it("move within their setup and no further", () => {
-    expect(shown(run(sample(), moveInRow("a", 1)))[0]).toEqual(["2026-03-02", "b a c"]);
-    expect(shown(run(sample(), moveInRow("b", -1)))[0]).toEqual(["2026-03-02", "b a c"]);
+    expect(shown(run(sample(), moveRow("shot:a", 1)))[0]).toEqual(["2026-03-02", "b a c"]);
+    expect(shown(run(sample(), moveRow("shot:b", -1)))[0]).toEqual(["2026-03-02", "b a c"]);
     const project = sample();
-    expect(run(project, moveInRow("b", 1))).toBe(project);
-    expect(run(project, moveInRow("a", -1))).toBe(project);
+    expect(run(project, moveRow("shot:b", 1))).toBe(project);
+    expect(run(project, moveRow("shot:a", -1))).toBe(project);
   });
 
   it("stand for a scene with its setups whole", () => {
@@ -239,9 +237,37 @@ describe("rows of a day", () => {
     expect(shotRows(rowOf(project, "c")!)).toEqual([]);
   });
 
-  it("name their scene once while it stays the same, over time blocks", () => {
-    const project = run(sample(), addBlock("one", createBlock("Lunch"), "c"), putOnDay(["d"], "one"));
-    expect(dayPlans(project)[0]!.rows.map((row) => row.run?.map((one) => one.id).join(" "))).toEqual(["a b c", undefined, undefined, "d"]);
+  /** A day's scenes, each with the rows in it, and what is between them. */
+  const parts = (project: Project) => dayPlans(project)[0]!.parts.map((part) => (part.rows ? `${part.scene!.id}(${part.rows.map((row) => row.block?.reason ?? row.id).join(" ")})` : part.block!.reason)).join(" ");
+  const day = () => run(sample(), addBlock("one", createBlock("Lunch"), "c"), addBlock("one", createBlock("Move")), putOnDay(["d"], "one"));
+
+  it("are in their scene while it stays the same, over time blocks", () => {
+    expect(parts(day())).toBe("k(a Lunch c) Move p(d)");
+    expect(parts(run(day(), putOnDay(["d"], "one", "c")))).toBe("k(a) Lunch p(d) k(c) Move");
+    const scene = dayPlans(day())[0]!.parts[0]!;
+    expect([scene.items.map(itemId).join(" "), scene.minutes, scene.start]).toEqual(["a b c", 50, 450]);
+    expect(rowOf(day(), scene.id)).toMatchObject({ id: "scene:a" });
+  });
+
+  it("move with their scene, which leaves time blocks where they are", () => {
+    expect(parts(run(day(), moveRow("scene:a", 1)))).toBe("Lunch Move k(a c) p(d)");
+    expect(parts(run(day(), moveRow("scene:d", -1), moveRow("scene:d", -1)))).toBe("p(d) k(a Lunch c) Move");
+    const same = day();
+    expect(run(same, moveRow("scene:d", 1))).toBe(same);
+  });
+
+  it("go past the whole next scene from the end of their own", () => {
+    const project = run(sample(), putOnDay(["d"], "one", "a"));
+    expect(parts(project)).toBe("p(d) k(a c)");
+    expect(parts(run(project, moveRow("d", 1)))).toBe("k(a c) p(d)");
+    expect(parts(run(project, moveRow("a", -1)))).toBe("k(a) p(d) k(c)");
+  });
+
+  it("take what is dropped on them before their scene, or after it", () => {
+    const project = run(sample(), putOnDay(["d"], "one"));
+    expect(parts(run(project, takePlaceOf(["d"], "scene:a")))).toBe("p(d) k(a c)");
+    expect(parts(run(project, takePlaceOf(["a", "b"], "scene:d")))).toBe("k(c) p(d) k(a)");
+    expect(parts(run(project, takePlaceOf(["a", "b"], "scene:d", false)))).toBe("k(c a) p(d)");
   });
 
   it("share minutes out whole, evenly when nothing has a time", () => {

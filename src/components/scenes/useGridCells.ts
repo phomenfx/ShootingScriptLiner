@@ -23,6 +23,8 @@ type GridOptions<Row> = {
   /** Applies an edit as one undo step. */
   step: (edit: Edit) => void;
   paste: (block: string[][], at: Cell) => Edit;
+  /** Rows that only show things, where nothing is typed. */
+  fixed?: (row: Row) => boolean;
   /** What a click, Enter or a double-click does in a column that steps through choices. */
   cycle?: (row: Row, column: TableColumn<Row>) => void;
   /** Opens a menu under a cell in place of typing. False when that cell has none. */
@@ -31,7 +33,7 @@ type GridOptions<Row> = {
   spannedBy?: (cell: Cell) => string;
 };
 
-export function useGridCells<Row>({ project, rowIds, columns, find, select, step, paste, cycle, openMenu, spannedBy = (cell) => cell.columnId }: GridOptions<Row>) {
+export function useGridCells<Row>({ project, rowIds, columns, find, select, step, paste, fixed, cycle, openMenu, spannedBy = (cell) => cell.columnId }: GridOptions<Row>) {
   const [active, setActive] = useState<Cell | null>(null);
   const [editing, setEditing] = useState<{ cell: Cell; text: string } | null>(null);
   /** Off once a cell is committed or put back, as leaving its box asks to commit it again. */
@@ -82,7 +84,7 @@ export function useGridCells<Row>({ project, rowIds, columns, find, select, step
     if (!column || !found) return;
     const box = text === undefined ? cellOf(cell)?.getBoundingClientRect() : undefined;
     if (box && openMenu?.(cell, box.left, box.bottom)) return;
-    if (column.readOnly || column.cycles) return;
+    if (column.readOnly || column.cycles || fixed?.(found.row)) return;
     const value = column.read(project, found.scene, found.row);
     // Inherited values start empty, so typing makes the row's own value.
     typing.current = true;

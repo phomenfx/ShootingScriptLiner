@@ -500,9 +500,14 @@ div.scene-list-empty p {
   white-space: nowrap;
 }
 
-/* A setup on the schedule's list, with its shots in it like a folder. */
+/* On the schedule's list a scene and a setup have their colors down the side of what is in them, like folders. */
+.schedule-scene,
 .setup-folder {
-  box-shadow: inset 3px 0 0 var(--unit);
+  border-left: 3px solid var(--unit);
+}
+
+.setup-folder {
+  margin-left: 1px;
 }
 
 .setup-folder .is-setup:not(.selected) {

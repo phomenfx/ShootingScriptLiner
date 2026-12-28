@@ -3,6 +3,7 @@ import { Copy, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import * as commands from "../../commands";
 import { keysFor } from "../../hooks/useShortcutKeys";
+import { setupColor } from "../../model/colors";
 import { findSetup, setupOf } from "../../model/setups";
 import { listSetups } from "../../model/shotList";
 import type { Scene, Setup } from "../../model/types";
@@ -109,6 +110,7 @@ export function SetupList() {
                         onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && pick(setup.id)}
                         onContextMenu={(e) => menu(e, setup)}
                       >
+                        <span className="shot-dot" style={{ background: setupColor(project, scene, setup) }} />
                         <span className="setup-name">{setup.name}</span>
                         <span className="setup-about">{setup.description}</span>
                         <span className="setup-shots" title={names.length > 0 ? `Shots ${names.join(", ")}` : undefined}>

@@ -10,10 +10,10 @@ const colors = () => now().scenes.flatMap((scene) => scene.shots.map((shot) => s
 describe("the color bar", () => {
   beforeEach(() => {
     const project = createProject();
-    const scene = { ...createScene(), id: "scene" };
+    const scene = { ...createScene(), id: "scene", color: "#333333", setups: [{ id: "x", name: "1-1", defaults: {} }] };
     scene.shots = [
-      { ...createShot(project), id: "a", color: "#111111" },
-      { ...createShot(project), id: "b", color: "#222222" },
+      { ...createShot(project), id: "a", color: "#111111", followsColor: undefined },
+      { ...createShot(project), id: "b", color: "#222222", followsColor: undefined },
     ];
     replaceProject({ ...project, scenes: [scene] });
     useSessionStore.getState().clearSelection();
@@ -22,8 +22,10 @@ describe("the color bar", () => {
   it("shows the colors of what is selected", () => {
     const of = (kind: "shot" | "scene" | "setup", ids: string[]) => selectedColors(now(), { kind, ids });
     expect(of("shot", ["b"])).toEqual(["#222222"]);
-    expect(of("scene", ["scene"])).toEqual(["#111111", "#222222"]);
-    expect(of("setup", ["x"])).toEqual([]);
+    expect(of("shot", ["a", "b"])).toEqual(["#111111", "#222222"]);
+    expect(of("scene", ["scene"])).toEqual(["#333333"]);
+    expect(of("setup", ["x"])).toEqual(["#333333"]);
+    expect(of("setup", ["gone"])).toEqual([]);
     expect(selectedColors(now(), null)).toEqual([]);
   });
 

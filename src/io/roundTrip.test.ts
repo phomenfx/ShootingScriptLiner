@@ -3,6 +3,7 @@ import { createProject, createScene, createShot } from "../model/defaults";
 import type { LineMark, Project } from "../model/types";
 import { readProjectJson } from "./readProject";
 import { serializeProject } from "./writeProject";
+import { colorsFromShots } from "../model/colors";
 
 /** A small invented project: one scene, one shot, lines that use every stroke option. */
 function sample(): Project {
@@ -97,6 +98,6 @@ describe("save and reopen", () => {
     const { project: reopened, notices } = readProjectJson(serializeProject(project), project.script);
     expect(notices).toEqual([]);
     expect(reopened.marks).toEqual(project.marks);
-    expect(reopened.scenes).toEqual(project.scenes);
+    expect(reopened.scenes).toEqual(project.scenes.map((scene) => colorsFromShots(scene, project.settings.general.newShotColor)));
   });
 });
