@@ -119,6 +119,8 @@ describe("saving days", () => {
   });
 
   it("says what it leaves out", () => {
+    // What came with its scene says so for each of its shots.
+    expect(reopen(days([{ setupId: "x", withScene: true }, { shotId: "a", withScene: true }])).project.days![0]!.items).toEqual([{ shotId: "b", withScene: true }, { shotId: "a", withScene: true }]);
     const items: DayItem[] = [{ shotId: "a" }, { shotId: "gone" }, { shotId: "a" }, { setupId: "x" }];
     const { project: back, notices } = reopen(days([...items, "nonsense"]));
     // A setup that has shots is on the day as those.

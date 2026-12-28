@@ -11,7 +11,7 @@ import { moveDay, putOnDay, takePlaceOf } from "../../model/schedule";
 import { useProjectStore } from "../../stores/projectStore";
 
 /** What is being dragged: a day, or items to put on one. */
-export type Dragged = { type: "day"; id: string; label: string } | { type: "items"; ids: string[]; label: string; /** From the list, where dropping it changes nothing. */ listed?: boolean };
+export type Dragged = { type: "day"; id: string; label: string } | { type: "items"; ids: string[]; label: string; /** They are a scene. */ asScene?: boolean; /** From the list, where dropping it changes nothing. */ listed?: boolean };
 
 /** Where it can go: in a row's place, at the end of a day, or on the list, which takes it off its day. */
 export type DropPlace = { type: "row"; id: string; /** What is in it shows under it, so things go before it. */ open: boolean } | { type: "day"; id: string } | { type: "list" };
@@ -37,8 +37,8 @@ export function ScheduleDrag({ children }: { children: ReactNode }) {
     if (!to) return;
     if (from.type === "day") {
       if (to.type === "day") applySchedule(moveDay(from.id, useProjectStore.getState().project.days!.findIndex((day) => day.id === to.id)));
-    } else if (to.type === "row") applySchedule(takePlaceOf(from.ids, to.id, to.open ? false : undefined));
-    else if (to.type === "day") applySchedule(putOnDay(from.ids, to.id));
+    } else if (to.type === "row") applySchedule(takePlaceOf(from.ids, to.id, to.open ? false : undefined, from.asScene));
+    else if (to.type === "day") applySchedule(putOnDay(from.ids, to.id, undefined, from.asScene));
     else if (!from.listed) takeOff(from.ids);
   };
 

@@ -74,7 +74,7 @@ function SceneGroup({ project, listed: { scene, number, units, items }, folded: 
         count={0}
         handle={
           <>
-            <Handle id={scene.id} items={items} label={`Scene ${number}`} />
+            <Handle id={scene.id} items={items} label={`Scene ${number}`} asScene />
             <UnitTag kind="scene" color={sceneColor(project, scene)} />
           </>
         }
@@ -124,8 +124,8 @@ function UnitRow({ project, unit, selected, children }: { project: Project; unit
 
 const Days = ({ project, items }: { project: Project; items: string[] }): ReactNode => <span className="setup-shots">{whichDays(project, items)}</span>;
 
-function Handle({ id, items, label }: { id: string; items: string[]; label: string }) {
-  const { setNodeRef, listeners } = useDraggable({ id: `list:${id}`, data: { type: "items", ids: items, label, listed: true } satisfies Dragged });
+function Handle({ id, items, label, asScene }: { id: string; items: string[]; label: string; asScene?: boolean }) {
+  const { setNodeRef, listeners } = useDraggable({ id: `list:${id}`, data: { type: "items", ids: items, label, asScene, listed: true } satisfies Dragged });
   return (
     <span ref={setNodeRef} className="drag-handle" title="Drag to a day" {...listeners}>
       <GripVertical size={13} strokeWidth={1.75} />

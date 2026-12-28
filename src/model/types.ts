@@ -212,8 +212,8 @@ export type Scene = {
 /** Time on a day that isn't a shot: lunch, a company move, a rehearsal. */
 export type TimeBlock = { id: string; reason: string; minutes: number };
 
-/** What is on a day: a shot, a setup or scene that has no shots yet, or a time block. */
-export type DayItem = { shotId: string } | { setupId: string } | { sceneId: string } | TimeBlock;
+/** What is on a day: a shot, a setup or scene that has no shots yet, or a time block. `withScene` when its scene was put there as one, which shows it in the scene's row. */
+export type DayItem = (({ shotId: string } | { setupId: string } | { sceneId: string }) & { withScene?: true }) | TimeBlock;
 
 /** One shooting day. */
 export type ShootDay = {

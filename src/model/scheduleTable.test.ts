@@ -59,8 +59,8 @@ describe("cells", () => {
 
 describe("a scene's row", () => {
   it("has its number, heading and time, and nothing to type over", () => {
-    const project = sample();
-    expect(cells(project, "scene:a")).toMatchObject({ start: "8:00 AM", setup: "1", description: "INT. KITCHEN - DAY", gear: "", minutes: "50m" });
+    const project = run(sample(), putOnDay(["a", "b", "c"], "one", undefined, true));
+    expect(cells(project, "scene:a")).toMatchObject({ start: "8:30 AM", setup: "1", description: "INT. KITCHEN - DAY", gear: "", minutes: "50m" });
     expect(rowName(project, rowOf(project, "scene:a")!)).toBe("Scene 1");
     expect(run(project, write("scene:a", "description", "Other"), write("scene:a", "minutes", "5"))).toBe(project);
   });

@@ -14,10 +14,10 @@ export function applySchedule(edit: Edit): void {
   breakUndoGroup();
 }
 
-/** Puts shots, setups, scenes or time blocks on a day, on a new one, or on none. */
-export function setDay(ids: string[], dayId: string | "new" | undefined): void {
+/** Puts shots, setups, time blocks or a scene on a day, on a new one, or on none. */
+export function setDay(ids: string[], dayId: string | "new" | undefined, asScene = false): void {
   const day = dayId === "new" ? nextDay(project()) : undefined;
-  applySchedule((p) => sendToDay(ids, day?.id ?? dayId)(day ? addDay(day)(p) : p));
+  applySchedule((p) => sendToDay(ids, day?.id ?? dayId, asScene)(day ? addDay(day)(p) : p));
 }
 
 export function newDay(): void {

@@ -412,16 +412,23 @@
   vertical-align: text-bottom;
 }
 
+/* A setup on its own has only its color there. */
+.schedule-table .table-shot:not(.in-scene) td:first-child {
+  background-image: linear-gradient(var(--unit, transparent), var(--unit, transparent));
+  background-repeat: no-repeat;
+  background-size: 3px 100%;
+}
+
 /* One step in for each folder it is in. A shot has no arrow, so its tag lines up with the others'. */
 .schedule-table .in-scene:not(.is-scene) td:nth-child(2) {
   padding-left: 1.625rem;
 }
 
-.schedule-table .in-scene:not(.is-scene, .is-setup, .is-block) .unit-tag {
+.schedule-table .table-shot:not(.is-scene, .is-setup) .unit-tag {
   margin-left: 1.0625rem;
 }
 
-.schedule-table .in-scene.in-setup .unit-tag {
+.schedule-table .table-shot.in-setup .unit-tag {
   margin-left: 2.125rem;
 }
 

@@ -921,7 +921,7 @@ export function SceneInspector({ project, scene }: { project: Project; scene: Sc
   const scheduleGroup = fieldOn(project, "date") && (
     <Group name="scene-schedule" title="Schedule">
       <Field label="Day" hint="Puts all of the scene's shots on a day.">
-        <DayPicker project={project} ids={sceneItems(scene)} />
+        <DayPicker project={project} ids={sceneItems(scene)} asScene />
       </Field>
     </Group>
   );

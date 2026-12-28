@@ -51,9 +51,10 @@ export function readDays(raw: unknown, scenes: Scene[], notices: string[]): Shoo
         const ids = isBlock(item) ? [item.id] : need(standFor.get(itemId(item)), "what it stands for is not in the project");
         const free = ids.filter((one) => !seen.has(one));
         if (free.length === 0) throw new Skip("it is on a day already");
+        const withScene = !isBlock(item) && item.withScene ? { withScene: true as const } : {};
         for (const one of free) {
           seen.add(one);
-          day.items.push(one === itemId(item) ? item : shotIds.has(one) ? { shotId: one } : { setupId: one });
+          day.items.push(one === itemId(item) ? item : { ...(shotIds.has(one) ? { shotId: one } : { setupId: one }), ...withScene });
         }
       } catch (error) {
         if (!(error instanceof Skip)) throw error;

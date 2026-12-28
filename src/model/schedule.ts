@@ -25,6 +25,8 @@ export const blockName = (block: TimeBlock): string => block.reason || "Time blo
 
 export const isBlock = (item: DayItem): item is TimeBlock => !("shotId" in item || "setupId" in item || "sceneId" in item);
 
+const isWithScene = (item: DayItem) => !isBlock(item) && !!item.withScene;
+
 export type DayPlace = { day: ShootDay; dayIndex: number; index: number };
 
 const placesOf = new WeakMap<ShootDay[], Map<string, DayPlace>>();
@@ -96,7 +98,7 @@ const shortDate = (iso: string) => formatExcelDate(iso, "mmm d");
 
 /* ---------- rows ---------- */
 
-/** What is shot together on a day: neighbors of one setup, one shot without a setup, or a time block. Or a scene, which holds rows. */
+/** What is shot together on a day: neighbors of one setup, one shot without a setup, or a time block. Or a scene put there as one, which holds rows. */
 export type DayRow = {
   /** The id of its first item. A scene's row, and a shot's under its setup, say so before it. */
   id: string;
@@ -113,14 +115,16 @@ export type DayRow = {
   start: number;
   /** For one shot shown under its setup: the setup's row. */
   parent?: DayRow;
-  /** For a scene: its rows that follow each other, with the time blocks between them. Those are not among its items. */
+  /** For a scene: its rows that follow each other, with the time blocks between them. Those are not among its items. Empty while it has no shots or setups. */
   rows?: DayRow[];
+  /** It is one of those rows. */
+  inScene?: true;
 };
 
 export type DayPlan = {
   day: ShootDay;
   rows: DayRow[];
-  /** The same with each scene's rows in one, so only scenes and the time blocks around them. */
+  /** The same, with the rows of each scene that was put there as one in a row of the scene. */
   parts: DayRow[];
   /** When the last of it is done, in minutes after midnight. */
   end: number;
@@ -161,28 +165,39 @@ export function clockMinutes(time: string): number {
 
 const [SCENE_ROW, SHOT_ROW] = ["scene:", "shot:"];
 
-/** Puts neighbors of one scene in a row of their scene. */
+/** Puts neighbors that came with their scene in a row of it. One alone needs none. */
 function inScenes(rows: DayRow[]): DayRow[] {
-  const parts: DayRow[] = [];
+  const groups: { scene?: Scene; rows: DayRow[] }[] = [];
   let blocks: DayRow[] = [];
   for (const row of rows) {
     if (row.block) {
       blocks.push(row);
       continue;
     }
-    const last = parts.at(-1);
-    if (last?.scene === row.scene && last?.rows) last.rows.push(...blocks, row);
-    else parts.push(...blocks, { id: SCENE_ROW + row.id, items: [], scene: row.scene, sceneIndex: row.sceneIndex, shots: [], part: false, start: row.start, rows: [row] });
+    const scene = row.items.some(isWithScene) ? row.scene : undefined;
+    const last = groups.at(-1);
+    if (scene && last?.scene === scene) last.rows.push(...blocks, row);
+    else groups.push({ rows: blocks }, { scene, rows: [row] });
     blocks = [];
   }
-  for (const part of parts) {
-    const own = part.rows?.filter((row) => !row.block);
-    if (!own) continue;
-    part.items = own.flatMap((row) => row.items);
-    part.shots = own.flatMap((row) => row.shots);
-    part.minutes = added(own.map((row) => row.minutes));
-  }
-  return [...parts, ...blocks];
+  return [...groups.flatMap((group) => (group.scene && group.rows.length > 1 ? [sceneRow(group.scene, group.rows)] : group.rows)), ...blocks];
+}
+
+function sceneRow(scene: Scene, rows: DayRow[]): DayRow {
+  const [first] = rows as [DayRow];
+  const own = rows.filter((row) => !row.block);
+  for (const row of own) row.inScene = true;
+  return {
+    id: SCENE_ROW + first.id,
+    items: own.flatMap((row) => row.items),
+    scene,
+    sceneIndex: first.sceneIndex,
+    shots: own.flatMap((row) => row.shots),
+    part: false,
+    minutes: added(own.map((row) => row.minutes)),
+    start: first.start,
+    rows,
+  };
 }
 
 const plansOf = new WeakMap<Project, DayPlan[]>();
@@ -215,7 +230,7 @@ export function dayPlans(project: Project): DayPlan[] {
         last.items.push(item);
         last.shots.push(home.shot);
       } else {
-        rows.push({ id: itemId(item), items: [item], scene: home?.scene, sceneIndex: home?.sceneIndex ?? -1, setup: home?.setup, shots: home?.shot ? [home.shot] : [], block: isBlock(item) ? item : undefined, part: false, start: 0 });
+        rows.push({ id: itemId(item), items: [item], scene: home?.scene, sceneIndex: home?.sceneIndex ?? -1, setup: home?.setup, shots: home?.shot ? [home.shot] : [], block: isBlock(item) ? item : undefined, part: false, start: 0, ...("sceneId" in item && { rows: [] }) });
       }
     }
     for (const row of rows) {
@@ -314,21 +329,41 @@ export const deleteDay =
 
 /* ---------- items ---------- */
 
+/** The scene that is, or has, what an id is of. */
+const sceneWith = (project: Project, id: string) =>
+  project.scenes.find((scene) => scene.id === id || scene.setups?.some((setup) => setup.id === id) || scene.shots.some((shot) => shot.id === id));
+
 /** The item for a shot, setup or scene. One already on a day is kept as it is. */
 function itemFor(project: Project, id: string): DayItem | undefined {
   const place = placeOf(project, id);
   if (place) return place.day.items[place.index];
-  for (const scene of project.scenes) {
-    if (scene.id === id) return { sceneId: id };
-    if (scene.setups?.some((setup) => setup.id === id)) return { setupId: id };
-    if (scene.shots.some((shot) => shot.id === id)) return { shotId: id };
-  }
-  return undefined;
+  const scene = sceneWith(project, id);
+  if (!scene) return undefined;
+  return scene.id === id ? { sceneId: id } : scene.setups?.some((setup) => setup.id === id) ? { setupId: id } : { shotId: id };
 }
 
-/** Puts items on a day, before another item or at the end. They leave the day they were on. */
+function markWithScene(item: DayItem, on: boolean): DayItem {
+  if (isBlock(item) || !!item.withScene === on) return item;
+  const { withScene: _before, ...rest } = item;
+  return on ? { ...rest, withScene: true } : rest;
+}
+
+/** Whether an item goes in its scene's row: right beside what is in it, or, when it was in it already, with only time blocks between. */
+function joinsScene(project: Project, item: DayItem, above: DayItem[], below: DayItem[]): boolean {
+  const scene = sceneWith(project, itemId(item));
+  return [[...above].reverse(), below].some((items) => {
+    const next = isWithScene(item) ? items.find((one) => !isBlock(one)) : items[0];
+    return !!next && isWithScene(next) && sceneWith(project, itemId(next)) === scene;
+  });
+}
+
+/**
+ * Puts items on a day, before another item or at the end. They leave the day
+ * they were on. As a scene, they show in a row of it; others only when they
+ * land in one.
+ */
 export const putOnDay =
-  (ids: string[], dayId: string, before?: string): Edit =>
+  (ids: string[], dayId: string, before?: string, asScene = false): Edit =>
   (project) => {
     const day = project.days?.find((one) => one.id === dayId);
     const items = ids.flatMap((id) => itemFor(project, id) ?? []);
@@ -338,8 +373,14 @@ export const putOnDay =
     const next = before === undefined ? undefined : order.slice(order.indexOf(before)).find((id) => !moving.has(id));
     const days = project.days!.map((one) => {
       const kept = one.items.filter((item) => !moving.has(itemId(item)));
-      if (one.id === dayId) kept.splice(next === undefined ? kept.length : kept.findIndex((item) => itemId(item) === next), 0, ...items);
-      return kept.length === one.items.length && kept.every((item, i) => item === one.items[i]) ? one : { ...one, items: kept };
+      if (one.id === dayId) {
+        const at = next === undefined ? kept.length : kept.findIndex((item) => itemId(item) === next);
+        const [above, below] = [kept.slice(0, at), kept.slice(at)];
+        kept.splice(at, 0, ...items.map((item) => markWithScene(item, asScene || joinsScene(project, item, above, below))));
+      }
+      // What stays where it is stays as it was, unless its scene was put there.
+      const stays = (item: DayItem, i: number) => item === one.items[i] || (!asScene && !!one.items[i] && itemId(item) === itemId(one.items[i]!));
+      return kept.length === one.items.length && kept.every(stays) ? one : { ...one, items: kept };
     });
     return days.some((one, i) => one !== project.days![i]) ? { ...project, days } : project;
   };
@@ -352,7 +393,7 @@ export function isBefore(project: Project, id: string, other: string): boolean {
 
 /** Puts items where a row is: after it when they come from earlier that day, and else before it, unless told which. */
 export const takePlaceOf =
-  (ids: string[], rowId: string, after?: boolean): Edit =>
+  (ids: string[], rowId: string, after?: boolean, asScene = false): Edit =>
   (project) => {
     const row = rowOf(project, rowId);
     if (!row) return project;
@@ -360,7 +401,7 @@ export const takePlaceOf =
     if (ids.includes(first)) return project;
     const { day, index } = placeOf(project, last)!;
     const next = day.items[index + 1];
-    return putOnDay(ids, day.id, (after ?? isBefore(project, ids[0]!, first)) ? next && itemId(next) : first)(project);
+    return putOnDay(ids, day.id, (after ?? isBefore(project, ids[0]!, first)) ? next && itemId(next) : first, asScene)(project);
   };
 
 /** Takes items off their days. Shots, setups and scenes stay in the project; a time block is gone. */
@@ -372,11 +413,15 @@ export const takeOffDays =
     return { ...project, days: project.days!.map((day) => (day.items.some((item) => leaving.has(itemId(item))) ? { ...day, items: day.items.filter((item) => !leaving.has(itemId(item))) } : day)) };
   };
 
-/** Sends items to a day, or to none. Shots join the rest of their setup there, and others go last. */
+/** Sends items to a day, or to none. Shots join the rest of their setup there, a scene goes where the first of it is, and others go last. */
 export const sendToDay =
-  (ids: string[], dayId: string | undefined): Edit =>
+  (ids: string[], dayId: string | undefined, asScene = false): Edit =>
   (project) => {
     if (dayId === undefined) return takeOffDays(ids)(project);
+    if (asScene) {
+      const there = project.days?.find((day) => day.id === dayId)?.items.map(itemId).find((id) => ids.includes(id));
+      return putOnDay(ids, dayId, there, true)(project);
+    }
     return ids.reduce((p, id) => {
       if (placeOf(p, id)?.day.id === dayId) return p;
       return putOnDay([id], dayId, afterItsSetup(p, id, dayId))(p);
@@ -396,9 +441,9 @@ function afterItsSetup(project: Project, id: string, dayId: string): string | un
 }
 
 /**
- * Moves a row one step up or down its day. Scenes trade places with what is
- * next to them. Setups and shots move in their scene, and from its end past
- * the whole next one. Shots under a setup move in that.
+ * Moves a row one step up or down its day, past the whole of what is next to
+ * it. What is in a scene's row moves in that, and from its end out of it. Shots
+ * under a setup move in that.
  */
 export const moveRow =
   (id: string, by: -1 | 1): Edit =>
@@ -408,8 +453,8 @@ export const moveRow =
     const plan = dayPlans(project).find(({ rows }) => rows.some((one) => one.items.includes(row.items[0]!)))!;
     const beside = (rows: DayRow[], of = row) => rows[rows.findIndex((one) => one.items[0] === of.items[0]) + by];
     const scene = plan.parts.find((part) => part.rows?.includes(row));
-    const there = row.parent ? beside(shotRows(rowOf(project, itemId(row.items[0]!))!)) : row.rows ? beside(plan.parts) : row.block ? beside(plan.rows) : (scene && beside(scene.rows!)) ?? (scene && beside(plan.parts, scene));
-    return there ? takePlaceOf(row.items.map(itemId), there.id, by > 0)(project) : project;
+    const there = row.parent ? beside(shotRows(rowOf(project, itemId(row.items[0]!))!)) : row.block ? beside(plan.rows) : (scene && beside(scene.rows!)) ?? beside(plan.parts, scene);
+    return there ? takePlaceOf(row.items.map(itemId), there.id, by > 0, !!row.rows)(project) : project;
   };
 
 /* ---------- time blocks ---------- */
@@ -512,7 +557,7 @@ export function keepDays(before: Project, after: Project): Project {
   for (const [shotId, setupId] of old) {
     const place = placeOf(project, shotId);
     if (!setupId || !place || now.get(shotId) === setupId || filled.has(setupId) || !holds(setupId) || placeOf(project, setupId)) continue;
-    project = putOnDay([setupId], place.day.id, shotId)(project);
+    project = putOnDay([setupId], place.day.id, shotId, isWithScene(place.day.items[place.index]!))(project);
   }
 
   // Shots put in a setup go after its others, or take the place of the setup itself. One the edit gave a day stays there.
@@ -530,7 +575,7 @@ export function keepDays(before: Project, after: Project): Project {
   for (const scene of changed) {
     const place = placeOf(project, scene.id);
     const ids = sceneItems(scene);
-    if (place && ids[0] !== scene.id) project = takeOffDays([scene.id])(putOnDay(ids.filter((id) => !placeOf(project, id)), place.day.id, scene.id)(project));
+    if (place && ids[0] !== scene.id) project = takeOffDays([scene.id])(putOnDay(ids.filter((id) => !placeOf(project, id)), place.day.id, scene.id, true)(project));
   }
 
   const scenes = new Set(after.scenes.map((scene) => scene.id));

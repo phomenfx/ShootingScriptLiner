@@ -224,6 +224,12 @@ describe("the schedule after an edit", () => {
     expect(shown(apply(addShot("k", shot("a", "x"))))).toEqual([["", "a"]]);
   });
 
+  it("keeps a setup in its scene's row when its last shot goes", () => {
+    replaceProject(putOnDay(["a", "b", "c"], "one", undefined, true)(sample()));
+    const inScene = (project: Project) => dayPlans(project)[0]!.parts.map((part) => (part.rows ?? [part]).map((row) => row.id).join(" "));
+    expect(inScene(apply(deleteShot("a"), deleteShot("b")))).toEqual(["x c"]);
+  });
+
   it("stays as it is for anything else", () => {
     const { days } = useProjectStore.getState().project;
     expect(apply(setName("Other"), updateShot("a", (one) => ({ ...one, notes: "Quiet" }))).days).toBe(days);
@@ -237,37 +243,64 @@ describe("rows of a day", () => {
     expect(shotRows(rowOf(project, "c")!)).toEqual([]);
   });
 
-  /** A day's scenes, each with the rows in it, and what is between them. */
-  const parts = (project: Project) => dayPlans(project)[0]!.parts.map((part) => (part.rows ? `${part.scene!.id}(${part.rows.map((row) => row.block?.reason ?? row.id).join(" ")})` : part.block!.reason)).join(" ");
-  const day = () => run(sample(), addBlock("one", createBlock("Lunch"), "c"), addBlock("one", createBlock("Move")), putOnDay(["d"], "one"));
+  /** What a day shows, with the rows in a scene's row after it. */
+  const parts = (project: Project) => dayPlans(project)[0]!.parts.map((part) => (part.rows ? `${part.scene!.id}(${part.rows.map((row) => row.block?.reason ?? row.id).join(" ")})` : (part.block?.reason ?? part.id))).join(" ");
+  const scene = (ids: string[], before?: string) => putOnDay(ids, "one", before, true);
+  /** Scene k put on the day as one. */
+  const whole = () => run(sample(), scene(["a", "b", "c"]));
+  const day = () => run(whole(), addBlock("one", createBlock("Lunch"), "c"), addBlock("one", createBlock("Move")), scene(["d"]));
 
-  it("are in their scene while it stays the same, over time blocks", () => {
-    expect(parts(day())).toBe("k(a Lunch c) Move p(d)");
-    expect(parts(run(day(), putOnDay(["d"], "one", "c")))).toBe("k(a) Lunch p(d) k(c) Move");
-    const scene = dayPlans(day())[0]!.parts[0]!;
-    expect([scene.items.map(itemId).join(" "), scene.minutes, scene.start]).toEqual(["a b c", 50, 450]);
-    expect(rowOf(day(), scene.id)).toMatchObject({ id: "scene:a" });
+  it("are in a row of their scene only when it was put there as one, and has more than one", () => {
+    expect(parts(sample())).toBe("a c");
+    expect(parts(whole())).toBe("k(a c)");
+    expect(parts(day())).toBe("k(a Lunch c) Move d");
+    expect(parts(run(day(), putOnDay(["d"], "one", "c")))).toBe("a Lunch d c Move");
+    const row = dayPlans(day())[0]!.parts[0]!;
+    expect([row.items.map(itemId).join(" "), row.minutes, row.start]).toEqual(["a b c", 50, 450]);
+    expect(rowOf(day(), row.id)).toMatchObject({ id: "scene:a" });
+    expect(parts(run(sample(), sendToDay(["a", "b", "c", "y"], "one", true)))).toBe("k(a c y)");
+  });
+
+  it("join their scene when they land right in it, and leave it when they are taken out", () => {
+    expect(parts(run(whole(), putOnDay(["y"], "one", "c")))).toBe("k(a y c)");
+    expect(parts(run(whole(), putOnDay(["y"], "one")))).toBe("k(a c y)");
+    expect(parts(run(whole(), addBlock("one", createBlock("Lunch")), putOnDay(["y"], "one")))).toBe("k(a c) Lunch y");
+    expect(parts(run(whole(), moveRow("c", -1)))).toBe("k(c a)");
+    // A time block between them doesn't part them.
+    expect(parts(run(whole(), addBlock("one", createBlock("Lunch")), moveRow("c", 1)))).toBe("k(a Lunch c)");
+    const out = run(whole(), scene(["d"]), putOnDay(["y"], "one", "c"), putOnDay(["c"], "one"));
+    expect(parts(out)).toBe("k(a y) d c");
+    expect(out.days![0]!.items.at(-1)).toEqual({ shotId: "c" });
+  });
+
+  it("change nothing when they are put where they are, but for a scene that has no row yet", () => {
+    const [loose, joined] = [sample(), whole()];
+    expect(run(loose, putOnDay(["c"], "one"))).toBe(loose);
+    expect(run(joined, putOnDay(["c"], "one"))).toBe(joined);
+    expect(run(joined, scene(["a", "b", "c"]))).toBe(joined);
+    expect(parts(run(loose, scene(["a", "b", "c"], "a")))).toBe("k(a c)");
   });
 
   it("move with their scene, which leaves time blocks where they are", () => {
-    expect(parts(run(day(), moveRow("scene:a", 1)))).toBe("Lunch Move k(a c) p(d)");
-    expect(parts(run(day(), moveRow("scene:d", -1), moveRow("scene:d", -1)))).toBe("p(d) k(a Lunch c) Move");
+    expect(parts(run(day(), moveRow("scene:a", 1)))).toBe("Lunch Move k(a c) d");
+    expect(parts(run(day(), moveRow("d", -1), moveRow("d", -1)))).toBe("d k(a Lunch c) Move");
     const same = day();
-    expect(run(same, moveRow("scene:d", 1))).toBe(same);
+    expect(run(same, moveRow("d", 1))).toBe(same);
   });
 
-  it("go past the whole next scene from the end of their own", () => {
-    const project = run(sample(), putOnDay(["d"], "one", "a"));
-    expect(parts(project)).toBe("p(d) k(a c)");
-    expect(parts(run(project, moveRow("d", 1)))).toBe("k(a c) p(d)");
-    expect(parts(run(project, moveRow("a", -1)))).toBe("k(a) p(d) k(c)");
+  it("go past what is next to their scene from the end of it, and back in", () => {
+    const project = run(whole(), scene(["d"], "a"));
+    expect(parts(project)).toBe("d k(a c)");
+    expect(parts(run(project, moveRow("d", 1)))).toBe("k(a c) d");
+    expect(parts(run(project, moveRow("a", -1)))).toBe("a d c");
+    expect(parts(run(project, moveRow("a", -1), moveRow("a", 1)))).toBe("d k(a c)");
   });
 
   it("take what is dropped on them before their scene, or after it", () => {
-    const project = run(sample(), putOnDay(["d"], "one"));
-    expect(parts(run(project, takePlaceOf(["d"], "scene:a")))).toBe("p(d) k(a c)");
-    expect(parts(run(project, takePlaceOf(["a", "b"], "scene:d")))).toBe("k(c) p(d) k(a)");
-    expect(parts(run(project, takePlaceOf(["a", "b"], "scene:d", false)))).toBe("k(c a) p(d)");
+    const project = run(whole(), scene(["d"]));
+    expect(parts(run(project, takePlaceOf(["d"], "scene:a")))).toBe("d k(a c)");
+    expect(parts(run(project, takePlaceOf(["a", "b"], "d")))).toBe("c d a");
+    expect(parts(run(project, takePlaceOf(["a", "b"], "d", false)))).toBe("k(c a) d");
   });
 
   it("share minutes out whole, evenly when nothing has a time", () => {

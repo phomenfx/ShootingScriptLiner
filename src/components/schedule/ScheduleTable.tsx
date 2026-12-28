@@ -1,6 +1,7 @@
 /*
  * The Schedule tab: every day with what is shot on it, in order. Rows are
- * neighbors of one setup, shots without a setup, and time blocks.
+ * neighbors of one setup, shots without a setup, time blocks, and scenes that
+ * were put on the day as one.
  */
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Plus } from "lucide-react";
@@ -161,8 +162,8 @@ export function ScheduleTable() {
       {
         label: "Move to",
         sub: [
-          ...plans.filter(({ day }) => day !== plan.day).map(({ day }) => ({ label: dayTitle(project, day), onSelect: () => commands.setDay(ids, day.id) })),
-          { label: "New day", onSelect: () => commands.setDay(ids, "new") },
+          ...plans.filter(({ day }) => day !== plan.day).map(({ day }) => ({ label: dayTitle(project, day), onSelect: () => commands.setDay(ids, day.id, !!row.rows) })),
+          { label: "New day", onSelect: () => commands.setDay(ids, "new", !!row.rows) },
         ],
       },
       "separator",
@@ -342,7 +343,7 @@ export function ScheduleTable() {
               {headRow(plan)}
               {!folded.includes(plan.day.id) && (
                 <>
-                  {plan.parts.flatMap((part) => withRows(part).map((row) => itemRow(plan, row, part.scene)))}
+                  {plan.parts.flatMap((part) => withRows(part).map((row) => itemRow(plan, row, part.rows && part.scene)))}
                   {wrapRow(plan)}
                 </>
               )}
@@ -361,8 +362,8 @@ export function ScheduleTable() {
   );
 }
 
-/** A row that opens to show others. A scene with nothing in it stands alone. */
-const holdsRows = (row: DayRow) => row.shots.length > 0 ? !!row.rows || !!row.setup : !!row.rows?.some((one) => one.setup);
+/** A row that opens to show others. */
+const holdsRows = (row: DayRow) => (row.rows ? row.rows.length > 0 : !!row.setup && row.shots.length > 0);
 
 /** The color of a scene's or setup's row. */
 const colorOf = (project: Project, { scene, setup }: DayRow) => (setup ? setupColor(project, scene!, setup) : sceneColor(project, scene!));
@@ -431,7 +432,7 @@ function DayHead({ project, day, selected, onContextMenu, children }: { project:
 type ItemRowProps = { project: Project; row: DayRow; /** The scene whose row it is in, or is. */ scene?: Scene; open: boolean; selected: boolean; children: ReactNode };
 
 function ItemRow({ project, row, scene, open, selected, children }: ItemRowProps) {
-  const drag = useDraggable({ id: row.id, data: { type: "items", ids: row.items.map(itemId), label: rowName(project, row) } satisfies Dragged });
+  const drag = useDraggable({ id: row.id, data: { type: "items", ids: row.items.map(itemId), label: rowName(project, row), asScene: !!row.rows } satisfies Dragged });
   const drop = useDroppable({ id: row.id, data: { type: "row", id: row.id, open } satisfies DropPlace });
   const [setDrag, setDrop] = [drag.setNodeRef, drop.setNodeRef];
   const ref = useCallback((el: HTMLElement | null) => (setDrag(el), setDrop(el)), [setDrag, setDrop]);

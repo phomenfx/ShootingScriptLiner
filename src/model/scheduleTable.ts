@@ -87,7 +87,8 @@ const COLUMNS: DayColumn[] = [
     width: 3.25,
     readOnly: true,
     read: (project, _s, row) => {
-      const { eighths, lineCount } = sceneLength(project, row.rows ? row.shots.map((shot) => shot.id) : []);
+      // Said once, by the scene's row or by what has none.
+      const { eighths, lineCount } = sceneLength(project, row.inScene || row.parent ? [] : row.shots.map((shot) => shot.id));
       return { text: lineCount > 0 ? formatEighths(eighths) : "" };
     },
   },

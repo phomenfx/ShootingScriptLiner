@@ -10,7 +10,7 @@ import { CommitInput, Field, Footer, FooterButton, Group, NumberInput, Select, T
 const apply = useProjectStore.getState().apply;
 
 /** Puts items on a day. Those on different days show as that until one is picked. */
-export function DayPicker({ project, ids, label = "Day" }: { project: Project; ids: string[]; label?: string }) {
+export function DayPicker({ project, ids, asScene, label = "Day" }: { project: Project; ids: string[]; /** They are a scene. */ asScene?: boolean; label?: string }) {
   const places = ids.map((id) => placeOf(project, id));
   const on = new Set(places.map((place) => place?.day.id ?? ""));
   const value = on.size > 1 ? "mixed" : ([...on][0] ?? "");
@@ -26,7 +26,7 @@ export function DayPicker({ project, ids, label = "Day" }: { project: Project; i
         ...(project.days ?? []).map((day) => ({ value: day.id, label: dayTitle(project, day) })),
         { value: "new", label: "New day" },
       ]}
-      onChange={(next) => next !== "mixed" && commands.setDay(ids, next || undefined)}
+      onChange={(next) => next !== "mixed" && commands.setDay(ids, next || undefined, asScene)}
     />
   );
 }
