@@ -1,4 +1,5 @@
 import { spreadIndexFromPage, spreadSlots, type SpreadOptions } from "../../lib/pdfSpread";
+import { usePagePlace } from "../../hooks/usePagePlace";
 import { usePdfPageScale } from "../../hooks/usePdfPageScale";
 import { PDF_PAGE_PAD_X, PDF_PAGE_PAD_Y, PDF_SPREAD_GAP_PX } from "../../lib/pdfViewport";
 import { PdfPageStack } from "./PdfPageStack";
@@ -35,6 +36,8 @@ export function PdfSpreadView({
     padY: PDF_PAGE_PAD_Y,
   });
 
+  usePagePlace(wrapRef);
+
   const renderSlot = (pageNum: number | null) => {
     if (pageNum == null) return null;
     return (
@@ -52,7 +55,7 @@ export function PdfSpreadView({
   };
 
   return (
-    <div className="pdf-canvas-wrap pdf-spread-wrap" ref={wrapRef}>
+    <div className="pdf-canvas-wrap pdf-spread-wrap page-room" ref={wrapRef}>
       <div className="pdf-spread-row">
         {renderSlot(leftPage)}
         {renderSlot(rightPage)}

@@ -215,6 +215,8 @@ type SessionState = {
   /** On a narrow window, the one side panel that is open (null: none). */
   compactPanel: "properties" | "scenes" | null;
   setCompactPanel: (panel: "properties" | "scenes" | null) => void;
+  /** Goes up when the script is asked to fit its view, which puts it back in the middle too. */
+  fits: number;
   /** A pen has been used here: fingers scroll instead of drawing (Auto setting). */
   stylusSeen: boolean;
   setStylusSeen: (seen: boolean) => void;
@@ -400,6 +402,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setToCheck: (toCheck) => set({ toCheck }),
   compactPanel: "properties",
   setCompactPanel: (compactPanel) => set({ compactPanel }),
+  fits: 0,
   stylusSeen: false,
   setStylusSeen: (stylusSeen) => set({ stylusSeen }),
   projectCheckOpen: false,

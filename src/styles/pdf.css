@@ -252,8 +252,10 @@
   align-items: flex-start;
   justify-content: center;
   gap: 12px;
-  padding: 8px 16px 24px;
+  padding: 0 16px;
   flex-wrap: nowrap;
+  min-width: max-content;
+  box-sizing: border-box;
 }
 
 .pdf-spread-slot {
@@ -644,6 +646,23 @@
 .pdf-single-wrap,
 .pdf-spread-wrap {
   touch-action: pan-y;
+}
+
+/* Half a view of room over and under the page, to put it where it is wanted. usePagePlace starts it in the middle. */
+.page-room {
+  display: flex;
+  flex-direction: column;
+}
+
+.page-room > * {
+  flex: none;
+}
+
+.page-room::before,
+.page-room::after {
+  content: "";
+  flex: none;
+  height: 50%;
 }
 
 /* The script area, with room for the rulers when they show. */

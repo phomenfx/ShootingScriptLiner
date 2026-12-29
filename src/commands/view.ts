@@ -10,9 +10,9 @@ import {
   undoProject,
   useProjectStore,
 } from "../stores/projectStore";
-import { currentSheet, drawing, setStageZoom, stageZoom } from "../stores/drawing";
+import { currentSheet, drawing, setStageZoom, showsScript, stageZoom } from "../stores/drawing";
 import { usePrefsStore } from "../stores/prefsStore";
-import { isOnSet } from "../stores/sessionStore";
+import { isOnSet, useSessionStore } from "../stores/sessionStore";
 import { isFrameSheet } from "../model/sheets";
 import type { ViewerLayoutMode } from "../types/viewerLayout";
 import { scriptFileForExport } from "./exporting";
@@ -122,6 +122,7 @@ export function zoomOut(): void {
 /** 100% fits the current view in the script area. */
 export function zoomToFit(): void {
   setStageZoom(100);
+  if (showsScript(session().tab)) useSessionStore.setState((s) => ({ fits: s.fits + 1 }));
 }
 
 export function setViewMode(mode: ViewerLayoutMode): void {

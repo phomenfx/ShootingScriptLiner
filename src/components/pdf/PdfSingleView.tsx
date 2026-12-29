@@ -1,4 +1,5 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { usePagePlace } from "../../hooks/usePagePlace";
 import { usePdfPageScale } from "../../hooks/usePdfPageScale";
 import { PDF_PAGE_PAD_X, PDF_PAGE_PAD_Y } from "../../lib/pdfViewport";
 import { PdfPageStack } from "./PdfPageStack";
@@ -26,8 +27,10 @@ export function PdfSingleView({
     padY: PDF_PAGE_PAD_Y,
   });
 
+  usePagePlace(wrapRef);
+
   return (
-    <div className="pdf-canvas-wrap pdf-single-wrap" ref={wrapRef}>
+    <div className="pdf-canvas-wrap pdf-single-wrap page-room" ref={wrapRef}>
       <PdfPageStack
         pdf={pdf}
         pageNum={pageNum}
