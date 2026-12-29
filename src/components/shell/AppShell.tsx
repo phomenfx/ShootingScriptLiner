@@ -13,6 +13,8 @@ type AppShellProps = {
   properties: ReactNode;
   script: ReactNode;
   scenes: ReactNode;
+  /** For the Outliner's title bar. */
+  scenesTools: ReactNode;
   /** In place of Properties on the On set tab. */
   takes: ReactNode;
   /** In place of the Outliner on the On set tab. */
@@ -37,7 +39,7 @@ function useHeight() {
  * than wide the two panels are side by side over the page, or under it. The
  * window never scrolls as a whole; each region scrolls by itself.
  */
-export function AppShell({ topBar, notices, properties, script, scenes, takes, shots }: AppShellProps) {
+export function AppShell({ topBar, notices, properties, script, scenes, scenesTools, takes, shots }: AppShellProps) {
   const panels = usePrefsStore((s) => s.panels);
   // Without the Outliner the page has its room too.
   const outliner = useSessionStore(hasOutliner);
@@ -115,7 +117,7 @@ export function AppShell({ topBar, notices, properties, script, scenes, takes, s
         data-placement={slides ? "overlay" : panels.placement[panel]}
         style={slides ? ({ "--overlay-width": `${openWidth(panel)}px` } as CSSProperties) : undefined}
       >
-        <Panel title={titles[panel]} side={side} collapsed={collapsed} onToggleCollapsed={() => toggle(panel)}>
+        <Panel title={titles[panel]} side={side} collapsed={collapsed} onToggleCollapsed={() => toggle(panel)} tools={panel === "scenes" && !onSet && scenesTools}>
           {content[panel]}
         </Panel>
         {resizer(panel, side)}

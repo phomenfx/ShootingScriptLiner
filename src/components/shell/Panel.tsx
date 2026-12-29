@@ -7,11 +7,13 @@ type PanelProps = {
   side: "left" | "right";
   collapsed: boolean;
   onToggleCollapsed: () => void;
+  /** In the title bar, beside the title. */
+  tools?: ReactNode;
   children: ReactNode;
 };
 
 /** A side panel card: header with title and collapse, body that scrolls on its own. */
-export function Panel({ title, side, collapsed, onToggleCollapsed, children }: PanelProps) {
+export function Panel({ title, side, collapsed, onToggleCollapsed, tools, children }: PanelProps) {
   const Fold = side === "left" ? ChevronsLeft : ChevronsRight;
   const Unfold = side === "left" ? ChevronsRight : ChevronsLeft;
 
@@ -39,6 +41,7 @@ export function Panel({ title, side, collapsed, onToggleCollapsed, children }: P
     <section className="panel" aria-label={title}>
       <header className="panel-header">
         <h2 className="panel-title">{title}</h2>
+        {tools}
         <button
           type="button"
           className="panel-icon-btn"

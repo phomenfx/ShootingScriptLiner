@@ -3,6 +3,7 @@
  * is kept shot by shot, and setups are neighbors taken together, so anything
  * that shows an order reads it here. Start times are worked out, never saved.
  */
+import { ALL_LEVELS, type Level } from "./levels";
 import { dayAfter, formatExcelDate } from "../lib/dateFormat";
 import { newId } from "../lib/ids";
 import type { Edit } from "./edits";
@@ -136,6 +137,10 @@ export type DayRow = {
   rows?: DayRow[];
   /** It is one of those rows. */
   inScene?: true;
+  /** A shot of a setup that shows without the setup's row. */
+  flat?: true;
+  /** Nothing of what is in it is listed. */
+  closed?: true;
 };
 
 export type DayPlan = {
@@ -189,7 +194,7 @@ export function clockMinutes(time: string): number {
   return hours * 60 + minutes;
 }
 
-const [SCENE_ROW, SHOT_ROW] = ["scene:", "shot:"];
+const [SCENE_ROW, SHOT_ROW, RUN_ROW] = ["scene:", "shot:", "run:"];
 
 /** Puts neighbors that came with their scene in a row of it. One alone needs none. */
 function inScenes(rows: DayRow[]): DayRow[] {
@@ -206,13 +211,47 @@ function inScenes(rows: DayRow[]): DayRow[] {
     else groups.push({ rows: blocks }, { scene, rows: [row] });
     blocks = [];
   }
-  return [...groups.flatMap((group) => (group.scene && group.rows.length > 1 ? [sceneRow(group.scene, group.rows)] : group.rows)), ...blocks];
+  return [
+    ...groups.flatMap((group) => {
+      if (!group.scene || group.rows.length < 2) return group.rows;
+      for (const row of group.rows) if (!row.block) row.inScene = true;
+      return [sceneRow(group.scene, group.rows)];
+    }),
+    ...blocks,
+  ];
+}
+
+/** Every scene as one row, for as long as nothing else comes between. */
+function sceneRuns(rows: DayRow[], closed: boolean): DayRow[] {
+  const runs: { scene?: Scene; rows: DayRow[] }[] = [];
+  for (const row of rows) {
+    const last = runs.at(-1);
+    if (row.scene && last?.scene === row.scene) last.rows.push(row);
+    else runs.push({ scene: row.scene, rows: [row] });
+  }
+  return runs.flatMap((run) => (run.scene ? [{ ...sceneRow(run.scene, run.rows), id: RUN_ROW + itemId(run.rows[0]!.items[0]!), ...(closed && { closed: true as const }) }] : run.rows));
+}
+
+/**
+ * A day's rows with only some levels listed. Everything on the day stays in
+ * some row, so a shot without a setup is there when only setups are. With all
+ * levels, a scene has a row where it was put as one. Otherwise each one does.
+ */
+export function dayTree(plan: DayPlan, levels: Level[]): DayRow[] {
+  const [scenes, setups, shots] = ALL_LEVELS.map((level) => levels.includes(level));
+  if (scenes && setups && shots) return plan.parts;
+  if (!setups && !shots) return sceneRuns(plan.rows, true);
+  const rows = plan.rows.flatMap((row): DayRow[] => {
+    if (!setups && row.setup && row.shots.length > 0) return shotRows(row).map((shot) => ({ ...shot, flat: true, ...(scenes && { inScene: true }) }));
+    const { inScene: _before, ...own } = row;
+    return [{ ...own, ...(!shots && { closed: true }), ...(scenes && !row.block && { inScene: true }) }];
+  });
+  return scenes ? sceneRuns(rows, false) : rows;
 }
 
 function sceneRow(scene: Scene, rows: DayRow[]): DayRow {
   const [first] = rows as [DayRow];
   const own = rows.filter((row) => !row.block);
-  for (const row of own) row.inScene = true;
   return {
     id: SCENE_ROW + first.id,
     items: own.flatMap((row) => row.items),
@@ -277,6 +316,7 @@ export function dayPlans(project: Project): DayPlan[] {
 /** The row an item is in, or the one with that id. */
 export function rowOf(project: Project, id: string | null): DayRow | undefined {
   if (id?.startsWith(SCENE_ROW)) return dayPlans(project).flatMap(({ parts }) => parts).find((part) => part.id === id);
+  if (id?.startsWith(RUN_ROW)) return dayPlans(project).flatMap(({ rows }) => sceneRuns(rows, true)).find((row) => row.id === id);
   if (id?.startsWith(SHOT_ROW)) {
     const setup = rowOf(project, id.slice(SHOT_ROW.length));
     return setup && shotRows(setup).find((row) => row.id === id);
@@ -537,17 +577,19 @@ function afterItsSetup(project: Project, itsId: string, dayId: string): string |
 /**
  * Moves a row one step up or down its day, past the whole of what is next to
  * it. What is in a scene's row moves in that, and from its end out of it. Shots
- * under a setup move in that.
+ * under a setup move in that. `tree` is what is listed, when that isn't everything.
  */
 export const moveRow =
-  (id: string, by: -1 | 1): Edit =>
+  (id: string, by: -1 | 1, tree?: DayRow[]): Edit =>
   (project) => {
     const row = rowOf(project, id);
     if (!row) return project;
     const plan = dayPlans(project).find(({ rows }) => rows.some((one) => one.items.includes(row.items[0]!)))!;
     const beside = (rows: DayRow[], of = row) => rows[rows.findIndex((one) => one.items[0] === of.items[0]) + by];
-    const scene = plan.parts.find((part) => part.rows?.includes(row));
-    const there = row.parent ? beside(shotRows(rowOf(project, itemId(row.items[0]!))!)) : row.block ? beside(plan.rows) : (scene && beside(scene.rows!)) ?? beside(plan.parts, scene);
+    const parts = tree ?? plan.parts;
+    const scene = parts.find((part) => !part.closed && part.rows?.some((one) => one.id === row.id));
+    const inSetup = row.parent && !(scene?.rows ?? parts).some((one) => one.id === row.id);
+    const there = inSetup ? beside(shotRows(rowOf(project, itemId(row.items[0]!))!)) : row.block && parts === plan.parts ? beside(plan.rows) : (scene && beside(scene.rows!)) ?? beside(parts, scene);
     return there ? takePlaceOf(row.items.map(itemId), there.id, by > 0, !!row.rows)(project) : project;
   };
 

@@ -8,11 +8,18 @@
 
 .shot-table-bar {
   display: flex;
+  container-type: inline-size;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem;
   padding: 0.5rem 0.625rem;
   border-bottom: 1px solid var(--color-border);
+}
+
+@container (max-width: 46rem) {
+  .shot-table-bar .show-word {
+    display: none;
+  }
 }
 
 .shot-table-bar .scene-search {

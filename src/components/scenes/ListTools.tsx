@@ -2,10 +2,16 @@
 import { ChevronsDownUp, ChevronsUpDown, Search, X } from "lucide-react";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
+import { ShowMenu, useLevels } from "./ShowMenu";
 
-export function ListTools({ what, search, onSearch }: { what: string; search: string; onSearch: (text: string) => void }) {
+export function ListTools({ what, search, onSearch, hasSetups }: { what: string; search: string; onSearch: (text: string) => void; hasSetups: boolean }) {
   const scenes = useProjectStore((s) => s.project.scenes);
+  const levels = useLevels("outliner", hasSetups);
+  // The outermost folders listed.
+  const folders = levels.includes("scenes") ? scenes : scenes.flatMap((scene) => scene.setups ?? []);
   const collapsed = useSessionStore((s) => s.collapsedSceneIds);
+  const shut = folders.length > 0 && folders.every(({ id }) => collapsed[id]);
+  const fold = shut ? "Expand all" : "Collapse all";
   const { setCollapsedScenes } = useSessionStore.getState();
   return (
     <>
@@ -18,19 +24,13 @@ export function ListTools({ what, search, onSearch }: { what: string; search: st
           </button>
         )}
       </label>
-      <button
-        type="button"
-        className="tool-btn icon"
-        title="Collapse all"
-        aria-label="Collapse all scenes"
-        disabled={scenes.length > 0 && scenes.every((scene) => collapsed[scene.id])}
-        onClick={() => setCollapsedScenes(scenes.map((scene) => scene.id))}
-      >
-        <ChevronsDownUp size={15} strokeWidth={1.75} />
-      </button>
-      <button type="button" className="tool-btn icon" title="Expand all" aria-label="Expand all scenes" disabled={Object.keys(collapsed).length === 0} onClick={() => setCollapsedScenes([])}>
-        <ChevronsUpDown size={15} strokeWidth={1.75} />
-      </button>
+      {levels.length > 1 && (
+        <button type="button" className="tool-btn icon" title={fold} aria-label={fold} onClick={() => setCollapsedScenes(shut ? [] : folders.map(({ id }) => id))}>
+          {shut ? <ChevronsUpDown size={15} strokeWidth={1.75} /> : <ChevronsDownUp size={15} strokeWidth={1.75} />}
+        </button>
+      )}
+      {/* Only in the thinnest list, whose title bar has no room for it. */}
+      <ShowMenu list="outliner" hasSetups={hasSetups} />
     </>
   );
 }

@@ -15,6 +15,7 @@ import { SetList } from "./components/onset/SetList";
 import { TakePanel } from "./components/onset/TakePanel";
 import { ScheduleDrag } from "./components/schedule/ScheduleDrag";
 import { ScenePanel } from "./components/scenes/ScenePanel";
+import { OutlinerShow } from "./components/scenes/ShowMenu";
 import { Stage } from "./components/pdf/Stage";
 import { PropertiesPanel } from "./components/properties/PropertiesPanel";
 import { SettingsDialog } from "./components/settings/SettingsDialog";
@@ -38,6 +39,7 @@ function App() {
           properties={<PropertiesPanel />}
           script={<Stage />}
           scenes={<ScenePanel />}
+          scenesTools={<OutlinerShow />}
           takes={<TakePanel />}
           shots={<SetList />}
         />

@@ -11,8 +11,9 @@ import { sceneColor, setupColor } from "../../model/colors";
 import { formatExcelDate } from "../../lib/dateFormat";
 import { castTimes, dayCast, filmedShots, setCastIn, type CastCall, type CastTime } from "../../model/dayCast";
 import type { Edit } from "../../model/edits";
-import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, isBefore, itemId, moveDay, moveRow, rowOf, shotRows, type DayPlan, type DayRow } from "../../model/schedule";
+import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, dayTree, isBefore, itemId, moveDay, moveRow, rowOf, shotRows, type DayPlan, type DayRow } from "../../model/schedule";
 import { callsColumn, dayColumnFixed, dayColumns, dayColumnUsual, looseText, MIXED, rowName, type DayColumn } from "../../model/scheduleTable";
+import type { Level } from "../../model/levels";
 import { choiceEntries } from "../../model/registry";
 import { formatClock, formatMinutes, orderColumns, pasteRows } from "../../model/shotTable";
 import { firstToFilm } from "../../model/takes";
@@ -24,6 +25,7 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { boardLinks, setupLinks } from "../boardMenus";
 import { openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
 import { CheckCell, ChoiceMark, ColumnsMenu, GridCell, TableSwitch, TableZoom, useColumnHeads, useColumnOrder } from "../scenes/GridParts";
+import { ShowMenu, useLevels } from "../scenes/ShowMenu";
 import { useGridCells } from "../scenes/useGridCells";
 import type { Dragged, DropPlace } from "./ScheduleDrag";
 import { UnitFold } from "./UnitFold";
@@ -44,8 +46,13 @@ function reasonSpan(columns: DayColumn[]): [number, number] {
 }
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-/** Setups and loose shots of some rows: "9 setups · 2 shots". */
-function countText(rows: DayRow[]): string {
+/** Setups and loose shots of some rows: "9 setups · 2 shots". Without setups listed, every shot, or the scenes. */
+function countText(rows: DayRow[], levels: Level[]): string {
+  if (!levels.includes("setups")) {
+    const [what, word] = levels.includes("shots") ? [rows.flatMap((row) => row.shots), "shot"] : [rows.flatMap((row) => row.scene ?? []), "scene"];
+    const count = new Set<object>(what).size;
+    return count > 0 ? plural(count, word) : "";
+  }
   const setups = new Set(rows.flatMap((row) => row.setup?.id ?? [])).size;
   const loose = new Set(rows.flatMap((row) => (row.setup ? [] : row.shots))).size;
   return [setups > 0 && plural(setups, "setup"), loose > 0 && plural(loose, "shot")].filter(Boolean).join(" · ");
@@ -70,6 +77,9 @@ export function ScheduleTable() {
 
   const timed = fieldOn(project, "estimatedMinutes");
   const plans = dayPlans(project);
+  const levels = useLevels("schedule");
+  const trees = useMemo(() => new Map(plans.map((plan) => [plan.day.id, dayTree(plan, levels)])), [plans, levels]);
+  const treeOf = (plan: DayPlan) => trees.get(plan.day.id)!;
   const casts = new Map(plans.map((plan) => [plan.day.id, fieldOn(project, "cast") ? dayCast(plan) : []]));
   const people = Math.max(0, ...[...casts.values()].map((cast) => cast.length));
   const all = useMemo(() => orderColumns([...dayColumns(project), ...(people > 0 ? [callsColumn(people)] : [])], columnOrder), [project, people, columnOrder]);
@@ -91,7 +101,7 @@ export function ScheduleTable() {
   };
   /** A row, and what is under it while it is open. */
   const withRows = (row: DayRow): DayRow[] => (isOpen(row) ? [row, ...(row.rows?.flatMap(withRows) ?? shotRows(row))] : [row]);
-  const rows = plans.flatMap((plan) => (folded.includes(plan.day.id) ? [] : plan.parts.flatMap(withRows)));
+  const rows = plans.flatMap((plan) => (folded.includes(plan.day.id) ? [] : treeOf(plan).flatMap(withRows)));
   const rowAt = (id: string) => rows.find((row) => row.id === id);
 
   const selectedId = selection?.ids[0];
@@ -138,7 +148,7 @@ export function ScheduleTable() {
 
   // What is picked elsewhere comes into view, in its open day.
   useEffect(() => {
-    const day = plans.find((plan) => plan.parts.some(holdsPicked))?.day.id;
+    const day = plans.find((plan) => treeOf(plan).some(holdsPicked))?.day.id;
     if (day && folded.includes(day)) setFoldedDays(folded.filter((id) => id !== day));
     const frame = requestAnimationFrame(() => gridRef.current?.querySelector(current ? `[data-cell="${current.id}:${columns[0]!.id}"]` : "tr.selected .pin")?.scrollIntoView({ block: "nearest" }));
     return () => cancelAnimationFrame(frame);
@@ -157,11 +167,14 @@ export function ScheduleTable() {
     setAdded(commands.newBlock(day.id, before));
   };
   /** The item after a row on its day. Undefined after the last one. */
-  const nextOf = (plan: DayPlan, row: DayRow) => plan.rows[plan.rows.indexOf(row.rows?.at(-1) ?? row) + 1]?.id;
+  const nextOf = ({ day }: DayPlan, row: DayRow) => {
+    const next = day.items[day.items.indexOf(row.items.at(-1)!) + 1];
+    return next && itemId(next);
+  };
   const planOf = (row: DayRow) => plans.find((plan) => plan.rows.some((one) => one.items.includes(row.items[0]!)))!;
   const addBlockHere = () => {
     if (current) {
-      const row = rowAt(current.parent?.id ?? current.id)!;
+      const row = rowAt((!current.flat && current.parent?.id) || current.id)!;
       return addBlock(planOf(row).day, nextOf(planOf(row), row));
     }
     const day = selectedDay ?? project.days?.at(-1);
@@ -170,7 +183,7 @@ export function ScheduleTable() {
 
   /** Moves what is picked, a row or a day, one step. Null when there is nowhere to go. */
   const movePicked = (by: -1 | 1): Edit | null => {
-    const edit = selectedDay ? moveDay(selectedDay.id, project.days!.indexOf(selectedDay) + by) : current && moveRow(current.id, by);
+    const edit = selectedDay ? moveDay(selectedDay.id, project.days!.indexOf(selectedDay) + by) : current && moveRow(current.id, by, treeOf(planOf(current)));
     return edit && edit(project) !== project ? edit : null;
   };
 
@@ -186,14 +199,14 @@ export function ScheduleTable() {
     const [shot] = row.shots;
     const first = firstToFilm(row.shots);
     openContextMenu(e, [
-      ...(row.parent
+      ...(row.parent && !row.flat
         ? []
         : ([
             { label: "Add a time block above", onSelect: () => addBlock(plan.day, ids[0]) },
             { label: "Add a time block below", onSelect: () => addBlock(plan.day, nextOf(plan, row)) },
             "separator",
           ] satisfies ContextMenuItem[])),
-      ...moveItems((by) => moveRow(row.id, by)),
+      ...moveItems((by) => moveRow(row.id, by, treeOf(plan))),
       {
         label: "Move to",
         sub: [
@@ -285,7 +298,7 @@ export function ScheduleTable() {
     const says = (
       <>
         <span className="table-slug">{day.date ? formatExcelDate(day.date, "ddd, mmm d") || day.date : "No date"}</span>
-        <span className="table-scene-meta">{[timed && (own.length > 0 ? `${formatClock(start)} to ${formatClock(end)}` : `Call ${formatClock(start)}`), countText(own), !called && cast.map((one) => one.name).join(", ")].filter(Boolean).join(" · ")}</span>
+        <span className="table-scene-meta">{[timed && (own.length > 0 ? `${formatClock(start)} to ${formatClock(end)}` : `Call ${formatClock(start)}`), countText(own, levels), !called && cast.map((one) => one.name).join(", ")].filter(Boolean).join(" · ")}</span>
       </>
     );
     return (
@@ -364,6 +377,8 @@ export function ScheduleTable() {
     );
 
   const [up, down] = [movePicked(-1), movePicked(1)];
+  const allFolded = plans.length > 0 && plans.every(({ day }) => folded.includes(day.id));
+  const foldDays = allFolded ? "Open all days" : "Fold all days";
   const shooting = plans.reduce((sum, plan) => sum + plan.shooting, 0);
 
   return (
@@ -371,11 +386,8 @@ export function ScheduleTable() {
       <div className="shot-table-bar" role="toolbar" aria-label="Schedule">
         <TableSwitch />
         <span className="shot-table-spacer" />
-        <button type="button" className="tool-btn icon" title="Fold all days" aria-label="Fold all days" disabled={plans.every(({ day }) => folded.includes(day.id))} onClick={() => setFoldedDays(plans.map(({ day }) => day.id))}>
-          <ChevronsDownUp size={15} strokeWidth={1.75} />
-        </button>
-        <button type="button" className="tool-btn icon" title="Open all days" aria-label="Open all days" disabled={folded.length === 0} onClick={() => setFoldedDays([])}>
-          <ChevronsUpDown size={15} strokeWidth={1.75} />
+        <button type="button" className="tool-btn icon" title={foldDays} aria-label={foldDays} disabled={plans.length === 0} onClick={() => setFoldedDays(allFolded ? [] : plans.map(({ day }) => day.id))}>
+          {allFolded ? <ChevronsUpDown size={15} strokeWidth={1.75} /> : <ChevronsDownUp size={15} strokeWidth={1.75} />}
         </button>
         <button type="button" className="tool-btn icon" title="Move up" aria-label="Move up" disabled={!up} onClick={() => up && step(up)}>
           <ArrowUp size={15} strokeWidth={1.75} />
@@ -383,6 +395,7 @@ export function ScheduleTable() {
         <button type="button" className="tool-btn icon" title="Move down" aria-label="Move down" disabled={!down} onClick={() => down && step(down)}>
           <ArrowDown size={15} strokeWidth={1.75} />
         </button>
+        <ShowMenu list="schedule" />
         <ColumnsMenu columns={all.filter((c) => !dayColumnFixed(c.id))} isShown={isShown} onShow={setShown} count={columns.length} />
         <button type="button" className="tool-btn" onClick={commands.newDay}>
           <Plus size={13} strokeWidth={2} /> Day
@@ -416,7 +429,7 @@ export function ScheduleTable() {
                 {headRow(plan)}
                 {!folded.includes(plan.day.id) && (
                   <>
-                    {plan.parts.flatMap((part) => withRows(part).map((row) => itemRow(plan, row, does(row), part.rows && part.scene)))}
+                    {treeOf(plan).flatMap((part) => withRows(part).map((row) => itemRow(plan, row, does(row), part.rows && part.scene)))}
                     {wrapRow(plan)}
                   </>
                 )}
@@ -428,7 +441,7 @@ export function ScheduleTable() {
 
       {hints && <p className="script-hint">Click a row to select it, or drag it to another time or day. Right-click to add something there.{hasCalls && " Double-click under a name to change who is needed."}</p>}
       <div className="shot-table-foot">
-        <span>{[plural(plans.length, "day"), countText(plans.flatMap((plan) => plan.rows))].filter(Boolean).join(" · ")}</span>
+        <span>{[plural(plans.length, "day"), countText(plans.flatMap((plan) => plan.rows), levels)].filter(Boolean).join(" · ")}</span>
         <TableZoom />
         <span>{timed && shooting > 0 ? `${formatMinutes(shooting)} of shooting` : ""}</span>
       </div>
@@ -437,7 +450,7 @@ export function ScheduleTable() {
 }
 
 /** A row that opens to show others. */
-const holdsRows = (row: DayRow) => (row.rows ? row.rows.length > 0 : !!row.setup && row.shots.length > 0);
+const holdsRows = (row: DayRow) => !row.closed && (row.rows ? row.rows.length > 0 : !!row.setup && row.shots.length > 0);
 
 /** The color of a scene's or setup's row. */
 const colorOf = (project: Project, { scene, setup }: DayRow) => (setup ? setupColor(project, scene!, setup) : sceneColor(project, scene!));
@@ -551,9 +564,9 @@ function ItemRow({ project, row, scene, open, selected, children }: ItemRowProps
   const from = drop.isOver ? (drop.active?.data.current as Dragged | undefined) : undefined;
   const first = itemId(row.items[0]!);
   const side = from?.type === "items" && (from.listed || !from.ids.includes(first)) ? (!from.listed && !open && isBefore(project, from.ids[0]!, first) ? "drop-below" : "drop-above") : "";
-  const setup = row.setup ? row : row.parent;
+  const setup = row.setup ? row : row.flat ? undefined : row.parent;
   const colors = { ...(scene && { "--scene": sceneColor(project, scene) }), ...(setup && { "--unit": colorOf(project, setup) }) };
-  const kind = row.rows ? "is-scene" : row.setup ? "is-setup" : row.parent ? "in-setup" : row.block && "is-block";
+  const kind = row.rows ? "is-scene" : row.setup ? "is-setup" : row.parent && !row.flat ? "in-setup" : row.block && "is-block";
   return (
     <tr
       ref={ref}

@@ -351,7 +351,7 @@ export function ShotRow({
  * What is in a scene, on its own: the lists it sorts in draw every row again
  * whenever they are drawn, which dragging a scene, for one, must not cause.
  */
-const SceneShots = memo(function SceneShots({ sceneId, empty, children }: { sceneId: string; empty: boolean; children: ReactNode }) {
+export const SceneShots = memo(function SceneShots({ sceneId, empty, children }: { sceneId: string; empty?: boolean; children: ReactNode }) {
   const id = `scene-drop-${sceneId}`;
   const drop = useDroppable({ id, data: { type: "scene-drop", id, sceneId, label: "" } satisfies ListRow });
   return (
@@ -376,6 +376,8 @@ export type SceneBlockProps = {
   listed: Outline;
   project: Project;
   collapsed: boolean;
+  /** Scenes are listed alone, so it doesn't open. */
+  fixed: boolean;
   selected: boolean;
   dragDisabled: boolean;
   onSelect: () => void;
@@ -394,7 +396,8 @@ export type SceneBlockProps = {
 export function SceneBlock({
   listed,
   project,
-  collapsed,
+  collapsed: folded,
+  fixed,
   selected,
   dragDisabled,
   onSelect,
@@ -410,6 +413,7 @@ export function SceneBlock({
 }: SceneBlockProps) {
   const { scene, shots, setups, number } = listed;
   const isEmpty = shots.length + setups.length === 0;
+  const collapsed = folded || fixed;
   const { editing, setEditing, end } = useRowEditing(3);
   const drag = useRowDrag({ type: "scene", id: scene.id, sceneId: scene.id, label: `Scene ${number}`, toDay: days === undefined ? undefined : listed.items, disabled: dragDisabled });
 
@@ -450,9 +454,11 @@ export function SceneBlock({
           } else if (e.key === "Enter") onSelect();
         }}
       >
-        <IconButton label={collapsed ? `Expand scene ${number}` : `Collapse scene ${number}`} onClick={onToggleCollapsed}>
-          {collapsed ? <ChevronRight {...ICON} /> : <ChevronDown {...ICON} />}
-        </IconButton>
+        {!fixed && (
+          <IconButton label={collapsed ? `Expand scene ${number}` : `Collapse scene ${number}`} onClick={onToggleCollapsed}>
+            {collapsed ? <ChevronRight {...ICON} /> : <ChevronDown {...ICON} />}
+          </IconButton>
+        )}
         {drag.grip}
         <UnitTag kind="scene" color={sceneColor(project, scene)} />
         <span className="scene-number">{number}</span>

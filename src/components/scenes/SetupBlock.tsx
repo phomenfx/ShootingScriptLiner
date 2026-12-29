@@ -19,6 +19,8 @@ type SetupBlockProps = {
   scene: Scene;
   project: Project;
   folded: boolean;
+  /** Its shots aren't listed, so it doesn't open. */
+  fixed: boolean;
   selected: boolean;
   dragDisabled: boolean;
   /** The days it is on, beside the schedule. */
@@ -26,7 +28,7 @@ type SetupBlockProps = {
   children: ReactNode;
 };
 
-export function SetupBlock({ listed: { setup, shots, items }, scene, project, folded, selected, dragDisabled, days, children }: SetupBlockProps) {
+export function SetupBlock({ listed: { setup, shots, items }, scene, project, folded, fixed, selected, dragDisabled, days, children }: SetupBlockProps) {
   const { id, name, description = "" } = setup;
   const color = setupColor(project, scene, setup);
   const { editing, setEditing, end } = useRowEditing(1);
@@ -52,7 +54,7 @@ export function SetupBlock({ listed: { setup, shots, items }, scene, project, fo
           } else if (e.key === "Enter") pick();
         }}
       >
-        {shots.length > 0 ? <UnitFold className="row-btn" name={`setup ${name}`} folded={folded} onFold={(fold) => useSessionStore.getState().setSceneCollapsed(id, fold)} /> : <span className="row-btn" />}
+        {fixed ? null : shots.length > 0 ? <UnitFold className="row-btn" name={`setup ${name}`} folded={folded} onFold={(fold) => useSessionStore.getState().setSceneCollapsed(id, fold)} /> : <span className="row-btn" />}
         {drag.grip}
         <UnitTag kind="setup" color={color} />
         <span className="setup-name">{name}</span>

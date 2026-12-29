@@ -11,6 +11,7 @@ import { confirm } from "../../commands";
 import { keysFor } from "../../hooks/useShortcutKeys";
 import * as edits from "../../model/edits";
 import { findFrame } from "../../model/frames";
+import type { Level } from "../../model/levels";
 import { listOutline, type Outline } from "../../model/outline";
 import { whichDays } from "../../model/schedule";
 import { findSetup, setupOf } from "../../model/setups";
@@ -29,9 +30,10 @@ import { KeepPlace } from "./KeepPlace";
 import { ListDrag, Sorted } from "./ListDrag";
 import { ListTools } from "./ListTools";
 import { NewSetupMenu } from "./NewSetupMenu";
-import { SceneBlock, ShotGroup, ShotRow } from "./rows";
+import { SceneBlock, SceneShots, ShotGroup, ShotRow } from "./rows";
 import { SetupBlock } from "./SetupBlock";
 import { setupMenu } from "./setupMenu";
+import { useLevels, useOutlinerSetups } from "./ShowMenu";
 
 /** One deliberate action is one undo step, however quickly the next one follows. */
 function step(edit: edits.Edit) {
@@ -57,6 +59,7 @@ type SceneGroupProps = {
   listed: Outline;
   project: Project;
   where: Where;
+  levels: Level[];
   /** Only what is on no day is listed, so that isn't said of each. */
   unplaced: boolean;
   /** The scene and its setups that are folded. */
@@ -77,6 +80,7 @@ const sameGroup = (a: SceneGroupProps, b: SceneGroupProps) =>
   a.listed.items.join() === b.listed.items.join() &&
   a.project.settings === b.project.settings &&
   a.where === b.where &&
+  a.levels === b.levels &&
   a.unplaced === b.unplaced &&
   (a.where !== "schedule" || a.project.days === b.project.days) &&
   a.folded.join() === b.folded.join() &&
@@ -102,10 +106,13 @@ function placeLoose(e: MouseEvent, scene: Scene, shotIds: string[]) {
 }
 
 /** A scene and what is in it. Only the scenes that changed are drawn again, so long lists stay quick. */
-const SceneGroup = memo(function SceneGroup({ listed, project, where, unplaced, folded, picked, dragDisabled, act }: SceneGroupProps) {
+const SceneGroup = memo(function SceneGroup({ listed, project, where, levels, unplaced, folded, picked, dragDisabled, act }: SceneGroupProps) {
   const session = useSessionStore.getState;
   const { scene, number, setups, loose } = listed;
   const { lists } = project.settings;
+  const withShots = levels.includes("shots");
+  /** Whether one of its shots, or anything else in it, is selected. */
+  const holdsPicked = [...setups.map(({ setup }) => setup.id), ...listed.shots.map(({ shot }) => shot.id)].some((id) => picked.includes(id));
   const days = (ids: string[]) => (where !== "schedule" ? undefined : unplaced ? "" : whichDays(project, ids));
 
   const shotRow = (item: ListedShot, setupId?: string) => (
@@ -136,12 +143,50 @@ const SceneGroup = memo(function SceneGroup({ listed, project, where, unplaced, 
     />
   );
 
+  const inIt = (
+    <>
+      <Sorted ids={setups.map(({ setup }) => setup.id)}>
+        {setups.map((one) => {
+          const { id } = one.setup;
+          const shut = !withShots || folded.includes(id);
+          return (
+            <SetupBlock
+              key={id}
+              listed={one}
+              scene={scene}
+              project={project}
+              folded={shut}
+              fixed={!withShots}
+              // While it is folded, it stands for the shots in it.
+              selected={picked.includes(id) || (shut && one.shots.some(({ shot }) => picked.includes(shot.id)))}
+              dragDisabled={dragDisabled}
+              days={days(one.items)}
+            >
+              {one.shots.map((item) => shotRow(item, id))}
+            </SetupBlock>
+          );
+        })}
+      </Sorted>
+      {where === "setups" && levels.includes("setups") && loose.length > 0 && (
+        <button type="button" className="setup-loose" title={setups.length > 0 ? "Put them in a setup" : "Makes a setup with them"} onClick={(e) => placeLoose(e, scene, loose.map(({ shot }) => shot.id))}>
+          <Plus size={14} strokeWidth={1.75} />
+          {loose.length === 1 ? "1 shot without a setup" : `${loose.length} shots without a setup`}
+        </button>
+      )}
+      {withShots && <ShotGroup shots={loose}>{loose.map((item) => shotRow(item))}</ShotGroup>}
+    </>
+  );
+
+  if (!levels.includes("scenes")) return <SceneShots sceneId={scene.id}>{inIt}</SceneShots>;
+  const alone = levels.length === 1;
   return (
     <SceneBlock
       listed={listed}
+      fixed={alone}
       project={project}
       collapsed={folded.includes(scene.id)}
-      selected={picked.includes(scene.id)}
+      // Listed alone, it stands for what is in it.
+      selected={picked.includes(scene.id) || (alone && holdsPicked)}
       dragDisabled={dragDisabled}
       onSelect={() => session().select("scene", scene.id)}
       onToggleCollapsed={() => session().setSceneCollapsed(scene.id, !folded.includes(scene.id))}
@@ -153,34 +198,7 @@ const SceneGroup = memo(function SceneGroup({ listed, project, where, unplaced, 
       days={days(listed.items)}
       eye={where === "script"}
     >
-      <Sorted ids={setups.map(({ setup }) => setup.id)}>
-        {setups.map((one) => {
-          const { id } = one.setup;
-          const shut = folded.includes(id);
-          return (
-            <SetupBlock
-              key={id}
-              listed={one}
-              scene={scene}
-              project={project}
-              folded={shut}
-              // While it is folded, it stands for the shots in it.
-              selected={picked.includes(id) || (shut && one.shots.some(({ shot }) => picked.includes(shot.id)))}
-              dragDisabled={dragDisabled}
-              days={days(one.items)}
-            >
-              {one.shots.map((item) => shotRow(item, id))}
-            </SetupBlock>
-          );
-        })}
-      </Sorted>
-      {where === "setups" && loose.length > 0 && (
-        <button type="button" className="setup-loose" title={setups.length > 0 ? "Put them in a setup" : "Makes a setup with them"} onClick={(e) => placeLoose(e, scene, loose.map(({ shot }) => shot.id))}>
-          <Plus size={14} strokeWidth={1.75} />
-          {loose.length === 1 ? "1 shot without a setup" : `${loose.length} shots without a setup`}
-        </button>
-      )}
-      <ShotGroup shots={loose}>{loose.map((item) => shotRow(item))}</ShotGroup>
+      {inIt}
     </SceneBlock>
   );
 }, sameGroup);
@@ -250,12 +268,15 @@ export function ScenePanel() {
   const [show, setShow] = useState<"all" | "left">("all");
   const listRef = useRef<HTMLDivElement>(null);
 
-  // With setups turned off in Settings there are only shots, except on the schedule, which goes by them.
-  const grouped = schedule || fieldOn(project, "setup");
+  const hasSetups = useOutlinerSetups();
+  const levels = useLevels("outliner", hasSetups);
+  // Setups that aren't listed leave their shots in shot order, unless the shots aren't listed either.
+  const grouped = hasSetups && (levels.includes("setups") || !levels.includes("shots"));
   const unplaced = schedule && show === "left";
   const listed = useMemo(() => listOutline(project, search, { grouped, unplaced }), [project, search, grouped, unplaced]);
   const left = useMemo(() => (schedule ? listOutline(project, "", { unplaced: true }).reduce((sum, { setups, loose }) => sum + setups.length + loose.length, 0) : 0), [project, schedule]);
   const searching = search.trim() !== "";
+  const hasRows = listed.some(({ setups, shots }) => levels.includes("scenes") || (levels.includes("setups") && setups.length > 0) || (levels.includes("shots") && shots.length > 0));
 
   // Dropped here, a row of the schedule comes off its day.
   const { setNodeRef, isOver, active } = useDroppable({ id: "schedule-list", data: { type: "list" } satisfies DropPlace, disabled: !schedule });
@@ -353,7 +374,7 @@ export function ScenePanel() {
     <ListDrag toDays={schedule} grouped={grouped}>
       <div className="scene-panel outliner">
         <div className="scene-tools">
-          <ListTools what="scenes, setups and shots" search={search} onSearch={setSearch} />
+          <ListTools what="scenes, setups and shots" search={search} onSearch={setSearch} hasSetups={hasSetups} />
           {(where === "script" || where === "storyboards") && (
             <>
               <button type="button" className="tool-btn" onClick={commands.newScene}>
@@ -413,7 +434,9 @@ export function ScenePanel() {
               )}
             </div>
           )}
-          {project.scenes.length > 0 && listed.length === 0 && <p className="scene-list-empty">{searching ? `Nothing matches "${search.trim()}".` : "Everything is on a day."}</p>}
+          {project.scenes.length > 0 && !hasRows && (
+            <p className="scene-list-empty">{searching ? `Nothing matches "${search.trim()}".` : unplaced ? (listed.length === 0 ? "Everything is on a day." : `Every ${levels.includes("shots") ? "shot" : "setup"} is on a day.`) : `No ${levels.join(" or ")} yet.`}</p>
+          )}
           <Sorted ids={listed.map((l) => l.scene.id)}>
             {listed.map((l) => {
               const own = [l.scene.id, ...l.setups.map(({ setup }) => setup.id)];
@@ -423,6 +446,7 @@ export function ScenePanel() {
                   listed={l}
                   project={project}
                   where={where}
+                  levels={levels}
                   unplaced={unplaced}
                   // While searching, every match is shown.
                   folded={searching ? [] : own.filter((id) => collapsed[id])}

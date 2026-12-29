@@ -44,7 +44,11 @@ import {
 } from "../types/appPreferences";
 import { DEFAULT_TOOL_KEYBINDS, type ToolKeybinds } from "../types/toolKeybinds";
 import { VIEWER_LAYOUT_MODES, type ViewerLayoutMode } from "../types/viewerLayout";
+import { ALL_LEVELS, cleanLevels, type Level } from "../model/levels";
 import type { TableOf } from "./sessionStore";
+
+/** The lists that show scenes, setups or shots. */
+export type LevelList = "outliner" | "schedule";
 
 const PREFS_STORAGE_KEY = "shooting-script-liner-prefs";
 
@@ -83,6 +87,8 @@ export type PrefsValues = {
   tableColumnWidths: Record<string, number>;
   /** The same for the setups table and the schedule. */
   columnOrders: Partial<Record<Exclude<TableOf, "shots">, string[]>>;
+  /** What the Outliner and the schedule list: scenes, setups, shots. */
+  levels: Record<LevelList, Level[]>;
   /** Setups table columns switched from how they start: shown or hidden. */
   setupColumnsShown: Record<string, boolean>;
   /** The same for the schedule. */
@@ -150,6 +156,7 @@ type PrefsState = PrefsValues & {
   setTableColumnOrder: (table: TableOf, order: string[]) => void;
   /** A width in rem, or null for the column's normal width. */
   setTableColumnWidth: (column: string, width: number | null) => void;
+  setLevels: (list: LevelList, levels: Level[]) => void;
   setColumnShown: (table: "setups" | "schedule", column: string, shown: boolean) => void;
   setTableZoom: (zoom: number) => void;
   setShotListPdf: (options: ShotListPdfOptions) => void;
@@ -258,6 +265,7 @@ export const usePrefsStore = create<PrefsState>()(
       hiddenTableColumns: [],
       tableColumnOrder: [],
       columnOrders: {},
+      levels: { outliner: ALL_LEVELS, schedule: ALL_LEVELS },
       tableColumnWidths: {},
       setupColumnsShown: {},
       scheduleColumnsShown: {},
@@ -386,6 +394,7 @@ export const usePrefsStore = create<PrefsState>()(
           else tableColumnWidths[column] = width;
           return { tableColumnWidths };
         }),
+      setLevels: (list, levels) => set((s) => ({ levels: { ...s.levels, [list]: cleanLevels(levels) } })),
       setColumnShown: (table, column, shown) =>
         set((s) => (table === "setups" ? { setupColumnsShown: { ...s.setupColumnsShown, [column]: shown } } : { scheduleColumnsShown: { ...s.scheduleColumnsShown, [column]: shown } })),
       setTableZoom: (zoom) => set({ tableZoom: clampTableZoom(zoom) }),
@@ -409,6 +418,7 @@ export const usePrefsStore = create<PrefsState>()(
           // Tools added later (Shape) get their default key.
           hiddenTableColumns: Array.isArray(s.hiddenTableColumns) ? s.hiddenTableColumns : [],
           tableColumnOrder: Array.isArray(s.tableColumnOrder) ? s.tableColumnOrder : [],
+          levels: { outliner: cleanLevels(s.levels?.outliner), schedule: cleanLevels(s.levels?.schedule) },
           columnOrders: s.columnOrders && typeof s.columnOrders === "object" ? s.columnOrders : {},
           tableColumnWidths: s.tableColumnWidths && typeof s.tableColumnWidths === "object" ? s.tableColumnWidths : {},
           setupColumnsShown: s.setupColumnsShown && typeof s.setupColumnsShown === "object" ? s.setupColumnsShown : {},
@@ -461,6 +471,7 @@ export const usePrefsStore = create<PrefsState>()(
         hiddenTableColumns,
         tableColumnOrder,
         columnOrders,
+        levels,
         tableColumnWidths,
         setupColumnsShown,
         scheduleColumnsShown,
@@ -496,6 +507,7 @@ export const usePrefsStore = create<PrefsState>()(
         hiddenTableColumns,
         tableColumnOrder,
         columnOrders,
+        levels,
         tableColumnWidths,
         setupColumnsShown,
         scheduleColumnsShown,
