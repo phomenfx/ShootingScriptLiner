@@ -4,7 +4,7 @@
  * were put on the day as one.
  */
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import * as commands from "../../commands";
 import { sceneColor, setupColor } from "../../model/colors";
@@ -233,10 +233,10 @@ export function ScheduleTable() {
             {column.id === "setup" && holdsRows(row) ? (
               <>
                 <UnitFold className="table-fold" name={rowName(project, row).toLowerCase()} folded={!isOpen(row)} onFold={(fold) => setOpen(row, !fold)} />
-                {cellOf(project, row, column)}
+                {cellOf(project, row, column, widthOf(column))}
               </>
             ) : (
-              cellOf(project, row, column)
+              cellOf(project, row, column, widthOf(column))
             )}
           </GridCell>
         );
@@ -382,8 +382,11 @@ const holdsRows = (row: DayRow) => (row.rows ? row.rows.length > 0 : !!row.setup
 /** The color of a scene's or setup's row. */
 const colorOf = (project: Project, { scene, setup }: DayRow) => (setup ? setupColor(project, scene!, setup) : sceneColor(project, scene!));
 
+/** How wide, in rem, a column has to be for its names. In a narrower one there are only icons. */
+const NAMES_FIT = { status: 6, priority: 7.5 };
+
 /** Cells drawn as more than text. */
-function cellOf(project: Project, row: DayRow, column: DayColumn): ReactNode {
+function cellOf(project: Project, row: DayRow, column: DayColumn, width: number): ReactNode {
   if (row.block) return column.id === "description" && !row.block.reason ? <span className="table-scene-meta">{blockName(row.block)}</span> : undefined;
   if (column.id === "setup") {
     const [shot] = row.shots;
@@ -405,13 +408,14 @@ function cellOf(project: Project, row: DayRow, column: DayColumn): ReactNode {
   if (column.cycles === "status" || column.cycles === "priority") {
     const { text } = column.read(project, row.scene!, row);
     if (!text) return undefined;
+    const named = width >= NAMES_FIT[column.cycles];
     return (
-      <span className="cell-dropdown">
+      <span className="cell-dropdown" title={named ? undefined : text}>
         {text === MIXED ? (
-          <span className="table-scene-meta">{text}</span>
+          <span className="table-scene-meta">{named ? text : <Minus size={12} strokeWidth={2} />}</span>
         ) : (
           <ChoiceMark field={column.cycles} value={row.shots[0]![column.cycles]}>
-            {text}
+            {named && text}
           </ChoiceMark>
         )}
         <ChevronDown size={12} strokeWidth={1.75} aria-hidden="true" />
