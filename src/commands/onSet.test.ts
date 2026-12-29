@@ -10,6 +10,10 @@ import { useSessionStore } from "../stores/sessionStore";
 const shot = (id: string, more: Partial<Shot> = {}): Shot => ({ id, color: "#000000", visible: true, status: "planned", priority: "nice", ...more });
 const session = () => useSessionStore.getState();
 const project = () => useProjectStore.getState().project;
+const openSchedule = () => {
+  commands.showTab("shotlist");
+  session().setTableOf("schedule");
+};
 const now = () => onSetNow(project(), session());
 const up = () => now().found?.shot.id;
 const status = (id: string) => findShot(project(), id)!.shot.status;
@@ -30,7 +34,7 @@ describe("the shot that is up", () => {
     commands.pickSetShot("c");
     expect(up()).toBe("c");
     commands.setShotStatus("a", "shot");
-    commands.showTab("schedule");
+    openSchedule();
     session().select("setup", "x");
     commands.showTab("onset");
     expect(up()).toBe("b");
@@ -44,7 +48,7 @@ describe("the shot that is up", () => {
     session().select("mark", "m");
     commands.showTab("onset");
     expect(up()).toBe("c");
-    commands.showTab("schedule");
+    openSchedule();
     expect(session().selection).toEqual({ kind: "shot", ids: ["c"] });
   });
 

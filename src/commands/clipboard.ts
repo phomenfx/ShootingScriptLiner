@@ -53,7 +53,7 @@ export function deleteSelection(): void {
   session().clearSelection();
 }
 
-/** The selected shots or scenes in the Scenes list, if that is what is selected. */
+/** The selected shots or scenes in the Outliner, if that is what is selected. */
 export function selectedOutline(): { kind: "shot" | "scene"; ids: string[] } | null {
   const selection = session().selection;
   if (selection?.kind !== "shot" && selection?.kind !== "scene") return null;

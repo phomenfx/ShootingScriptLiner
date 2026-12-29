@@ -23,7 +23,10 @@ type Selection = { kind: SelectionKind; ids: string[] } | null;
 
 /** The tabs above the page. */
 export type SetupTab = "setup" | "plan" | "values";
-export type StageTab = "script" | "setups" | "storyboards" | "schedule" | "onset";
+export type StageTab = "script" | "setups" | "storyboards" | "shotlist" | "onset";
+
+/** What the table on the Shot list tab lists. */
+export type TableOf = "shots" | "setups" | "schedule";
 
 /** What frames are drawn with: a shade is wide, light, and lies behind the lines. */
 export type Ink = { color: string; widthPt: number; shade?: boolean };
@@ -38,11 +41,14 @@ export type Notice =
       over?: boolean;
     };
 
-/** Whether the schedule is what is seen: the shot list table covers it. */
-export const onSchedule = (s: { tab: StageTab; scenesView: "list" | "table" }): boolean => s.tab === "schedule" && s.scenesView === "list";
+/** Whether the schedule is what is seen. */
+export const onSchedule = (s: { tab: StageTab; tableOf: TableOf }): boolean => s.tab === "shotlist" && s.tableOf === "schedule";
 
 /** Whether the On set tab is what is seen. */
-export const isOnSet = (s: { tab: StageTab; scenesView: "list" | "table" }): boolean => s.tab === "onset" && s.scenesView === "list";
+export const isOnSet = (s: { tab: StageTab }): boolean => s.tab === "onset";
+
+/** Whether the Outliner is beside the page. The tables of shots and setups list the same, and On set has its own. */
+export const hasOutliner = (s: { tab: StageTab; tableOf: TableOf }): boolean => !isOnSet(s) && (s.tab !== "shotlist" || onSchedule(s));
 
 const isOver = (notice: Notice): boolean => typeof notice !== "string" && !!notice.over;
 
@@ -108,9 +114,11 @@ type SessionState = {
   setTableSearch: (search: string) => void;
   tableFilters: TableFilter[];
   setTableFilters: (filters: TableFilter[]) => void;
-  /** What the table lists, and the order setups are in. */
-  tableOf: "shots" | "setups";
-  setTableOf: (tableOf: "shots" | "setups") => void;
+  /** What the table on the Shot list tab lists, and the order setups are in. */
+  tableOf: TableOf;
+  setTableOf: (tableOf: TableOf) => void;
+  /** The tab that was in front before the Shot list, to go back to. */
+  tabBefore: StageTab;
   setupOrder: "script" | "shooting";
   setSetupOrder: (setupOrder: "script" | "shooting") => void;
   /** The column the table is sorted by. */
@@ -120,7 +128,7 @@ type SessionState = {
   /** Where along a wall it was last clicked, as a share of its length: a new corner goes there. */
   wallSpot: { id: string; share: number } | null;
   setWallSpot: (spot: { id: string; share: number } | null) => void;
-  /** Scenes folded in the Scenes list. */
+  /** Scenes folded in the Outliner. */
   collapsedSceneIds: Record<string, true>;
   activeTool: ActiveTool;
   /** What the plan tool places. */
@@ -176,8 +184,6 @@ type SessionState = {
   setShowOthers: (on: boolean) => void;
   /** Which shape the Shape tool draws. */
   shapeKind: string;
-  /** The Scenes panel as a list, or widened into the shot-list table. */
-  scenesView: "list" | "table";
   /** The Import shot list dialog, and a file's text handed to it (a drop on the table). */
   importOpen: boolean;
   /** The Export lined PDF dialog and its choices (kept for the session). */
@@ -195,7 +201,7 @@ type SessionState = {
   actionBarOffset: { x: number; y: number };
   /** In-app clipboard for marks. */
   clipboard: Mark[] | null;
-  /** Copied shots or scenes from the Scenes list. Only one of the two clipboards is filled. */
+  /** Copied shots or scenes from the Outliner. Only one of the two clipboards is filled. */
   outlineClipboard: OutlineClip | null;
   /** Find on script (Ctrl+F). */
   find: { open: boolean; query: string; matches: FindMatch[]; index: number; busy: boolean };
@@ -241,7 +247,7 @@ type SessionState = {
   select: (kind: SelectionKind, id: string) => void;
   /** Several marks at once (a drag box or Shift/Ctrl-click). An empty list clears. */
   selectMarks: (ids: string[]) => void;
-  /** Several shots or scenes (Ctrl- or Shift-click in the Scenes list). */
+  /** Several shots or scenes (Ctrl- or Shift-click in the Outliner). */
   selectMany: (kind: "scene" | "shot", ids: string[]) => void;
   clearSelection: () => void;
   setLineSegment: (lineId: string, index: number) => void;
@@ -251,7 +257,6 @@ type SessionState = {
   setCollapsedScenes: (sceneIds: string[]) => void;
   setActiveTool: (tool: ActiveTool) => void;
   setShapeKind: (kind: string) => void;
-  setScenesView: (view: "list" | "table") => void;
   setImportOpen: (open: boolean) => void;
   setPdfExportOpen: (open: boolean) => void;
   setPdfOptions: (options: PdfExportOptions) => void;
@@ -299,14 +304,14 @@ const MAX_COLUMNS = 6;
 
 /** Marks picked on one page are let go when another comes up. A setup is too, by leaving its tab. */
 /** Whether what is selected is still at hand on another tab. */
-const keepsWith = (selection: Selection, tab: StageTab) => !selection || (selection.kind === "setup" ? tab === "schedule" || tab === "onset" : !["frame", "day", "block"].includes(selection.kind));
+const keepsWith = (selection: Selection) => !selection || !["frame", "day", "block"].includes(selection.kind);
 
 const withoutMarks = (s: SessionState): Partial<SessionState> => (s.selection?.kind === "mark" ? { selection: null, lineSegment: null, pathPoint: null } : {});
 
 export const useSessionStore = create<SessionState>((set, get) => ({
   selection: null,
   tab: "script",
-  setTab: (tab) => set((s) => (s.tab === tab ? s : { tab, ...withoutMarks(s), ...(keepsWith(s.selection, tab) ? {} : { selection: null }), ...((tab === "script" && s.activeTool === "eraser") || isTabTool(s.activeTool) ? { activeTool: "select" as const } : {}) })),
+  setTab: (tab) => set((s) => (s.tab === tab ? s : { tab, ...(tab === "shotlist" ? { tabBefore: s.tab } : {}), ...withoutMarks(s), ...(keepsWith(s.selection) ? {} : { selection: null }), ...((tab === "script" && s.activeTool === "eraser") || isTabTool(s.activeTool) ? { activeTool: "select" as const } : {}) })),
   planId: null,
   setPlanId: (planId) => set((s) => (s.planId === planId ? s : { planId, ...withoutMarks(s) })),
   boardId: null,
@@ -335,7 +340,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   tableFilters: [],
   tableSort: null,
   tableOf: "shots",
-  setTableOf: (tableOf) => set({ tableOf }),
+  setTableOf: (tableOf) => set((s) => ({ tableOf, ...(keepsWith(s.selection) ? {} : { selection: null }), dayRow: null })),
+  tabBefore: "script",
   setupOrder: "script",
   setSetupOrder: (setupOrder) => set({ setupOrder }),
   collapsedSceneIds: {},
@@ -375,7 +381,6 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   showOthers: false,
   setShowOthers: (showOthers) => set({ showOthers }),
   shapeKind: "rectangle",
-  scenesView: "list",
   hiddenTableRows: [],
   importOpen: false,
   pdfExportOpen: false,
@@ -453,7 +458,6 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     set({ collapsedSceneIds: Object.fromEntries(sceneIds.map((id) => [id, true as const])) }),
   setActiveTool: (activeTool) => set({ activeTool, placeSeveral: false, nextActor: null }),
   setShapeKind: (shapeKind) => set({ shapeKind, activeTool: "shape" }),
-  setScenesView: (scenesView) => set({ scenesView }),
   setImportOpen: (importOpen) => set({ importOpen }),
   setPdfExportOpen: (pdfExportOpen) => set({ pdfExportOpen }),
   setPdfOptions: (pdfOptions) => set({ pdfOptions }),
@@ -512,6 +516,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       tableFilters: [],
       tableSort: null,
       tableOf: "shots",
+      tabBefore: "script",
       setupOrder: "script",
       collapsedSceneIds: {},
       activeTool: "select",

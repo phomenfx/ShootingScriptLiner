@@ -1,15 +1,17 @@
 import { fieldOn } from "../../model/shotFields";
 import { revisionColor, revisionLabel } from "../../model/revisions";
 import { useDroppable } from "@dnd-kit/core";
-import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-import { ArrowDown, Ban, Check, ChevronDown, ChevronRight, Circle, CircleDot, Eye, EyeOff, Flag, GripVertical, Hourglass, Pause, RotateCcw, Star, Trash2, X } from "lucide-react";
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowDown, Ban, Check, ChevronDown, ChevronRight, Circle, CircleDot, Eye, EyeOff, Flag, Hourglass, Pause, Plus, RotateCcw, Star, Trash2, X } from "lucide-react";
+import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { fieldWithDivider } from "../../model/captions";
 import { choiceLabel } from "../../model/registry";
 import { useOptionList } from "../properties/ListFields";
-import type { ListedScene, ListedShot } from "../../model/shotList";
+import { sceneColor } from "../../model/colors";
+import type { Outline } from "../../model/outline";
+import type { ListedShot } from "../../model/shotList";
 import type { Project, Scene, Shot } from "../../model/types";
+import { UnitTag } from "../schedule/UnitTag";
+import { Sorted, useRowDrag, type ListRow } from "./ListDrag";
 
 const ICON = { size: 14, strokeWidth: 1.75 } as const;
 
@@ -34,7 +36,7 @@ type InlineFieldProps = {
   onEnd: (move?: 1 | -1) => void;
 };
 
-function InlineField({
+export function InlineField({
   value,
   placeholder,
   label,
@@ -125,7 +127,7 @@ function InlineField({
 }
 
 /** Which of a row's fields is being edited. Tab moves on, past fields that aren't `shown`. */
-function useRowEditing(fieldCount: number, shown: (index: number) => boolean = () => true) {
+export function useRowEditing(fieldCount: number, shown: (index: number) => boolean = () => true) {
   const [editing, setEditing] = useState<number | null>(null);
   const end = (move?: 1 | -1) =>
     setEditing((current) => {
@@ -137,7 +139,7 @@ function useRowEditing(fieldCount: number, shown: (index: number) => boolean = (
   return { editing, setEditing, end };
 }
 
-function IconButton({
+export function IconButton({
   label,
   className = "",
   onClick,
@@ -191,9 +193,15 @@ const INLINE_FIELDS = ["type", "subject", "additionalInfo"] as const;
 export type ShotRowProps = {
   item: ListedShot;
   sceneId: string;
+  /** The setup it is listed in. */
+  setupId?: string;
   project: Project;
   selected: boolean;
   dragDisabled: boolean;
+  /** The days it is on, beside the schedule. There it is dragged to a day. */
+  days?: string;
+  /** Has the eye that hides it on the script. */
+  eye: boolean;
   onSelect: (keys?: { shift: boolean; toggle: boolean }) => void;
   onPatch: (patch: Partial<Shot>) => void;
   onCycleStatus: () => void;
@@ -203,9 +211,12 @@ export type ShotRowProps = {
 export function ShotRow({
   item,
   sceneId,
+  setupId,
   project,
   selected,
   dragDisabled,
+  days,
+  eye,
   onSelect,
   onPatch,
   onCycleStatus,
@@ -215,11 +226,7 @@ export function ShotRow({
   const lists = project.settings.lists;
   const on = (id: string) => fieldOn(project, id);
   const { editing, setEditing, end } = useRowEditing(3, (i) => on(INLINE_FIELDS[i]!));
-  const sortable = useSortable({
-    id: shot.id,
-    data: { type: "shot" as const, sceneId },
-    disabled: dragDisabled,
-  });
+  const drag = useRowDrag({ type: "shot", id: shot.id, sceneId, setupId, label: `Shot ${id}`, toDay: days === undefined ? undefined : [shot.id], disabled: dragDisabled });
   const selectTimer = useRef<number | null>(null);
   useEffect(
     () => () => {
@@ -250,7 +257,6 @@ export function ShotRow({
       onSelect();
     }, 250);
   };
-  const style = { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition };
   const statusLabel = choiceLabel("status", shot.status, lists);
   const priorityLabel = choiceLabel("priority", shot.priority, lists);
 
@@ -271,8 +277,8 @@ export function ShotRow({
 
   return (
     <div
-      ref={sortable.setNodeRef}
-      style={style}
+      ref={drag.ref}
+      style={drag.style}
       role="row"
       tabIndex={0}
       aria-selected={selected}
@@ -282,7 +288,8 @@ export function ShotRow({
         selected ? "selected" : "",
         shot.status === "cut" ? "is-cut" : "",
         shot.visible ? "" : "is-hidden",
-        sortable.isDragging ? "is-dragging" : "",
+        drag.dragging ? "is-dragging" : "",
+        drag.over ? "drop-above" : "",
       ].join(" ")}
       onClick={onRowClick}
       onKeyDown={(e) => {
@@ -294,9 +301,7 @@ export function ShotRow({
         } else if (e.key === "Enter") onSelect();
       }}
     >
-      <span className="drag-handle" title="Drag to reorder" {...sortable.attributes} {...sortable.listeners} tabIndex={-1}>
-        <GripVertical size={13} strokeWidth={1.75} />
-      </span>
+      {drag.grip}
       <span className="shot-dot" style={{ background: shot.color }} />
       <span className="shot-id">{id}</span>
       {shot.revision && project.settings.revisions?.enabled && (
@@ -327,31 +332,38 @@ export function ShotRow({
             (shot.priority === "nice" ? <Star {...ICON} /> : iconFor(priorityLabel, <Flag {...ICON} />))}
         </IconButton>
       )}
-      <IconButton
-        label={shot.visible ? `Hide shot ${id} on the script` : `Show shot ${id} on the script`}
-        className={shot.visible ? "eye" : "eye eye-off"}
-        onClick={() => onPatch({ visible: !shot.visible })}
-      >
-        {shot.visible ? <Eye {...ICON} /> : <EyeOff {...ICON} />}
-      </IconButton>
+      {days && <span className="row-days">{days}</span>}
+      {eye && (
+        <IconButton
+          label={shot.visible ? `Hide shot ${id} on the script` : `Show shot ${id} on the script`}
+          className={shot.visible ? "eye" : "eye eye-off"}
+          onClick={() => onPatch({ visible: !shot.visible })}
+        >
+          {shot.visible ? <Eye {...ICON} /> : <EyeOff {...ICON} />}
+        </IconButton>
+      )}
     </div>
   );
 }
 
 /**
- * The shots of a scene, on their own: the list they sort in draws every row
- * again whenever it is drawn, which dragging a scene, for one, must not cause.
+ * What is in a scene, on its own: the lists it sorts in draw every row again
+ * whenever they are drawn, which dragging a scene, for one, must not cause.
  */
-const SceneShots = memo(function SceneShots({ sceneId, shots, children }: { sceneId: string; shots: ListedShot[]; children: ReactNode }) {
-  const drop = useDroppable({ id: `scene-drop-${sceneId}`, data: { type: "scene-drop" as const, sceneId } });
+const SceneShots = memo(function SceneShots({ sceneId, empty, children }: { sceneId: string; empty: boolean; children: ReactNode }) {
+  const id = `scene-drop-${sceneId}`;
+  const drop = useDroppable({ id, data: { type: "scene-drop", id, sceneId, label: "" } satisfies ListRow });
   return (
     <div ref={drop.setNodeRef} className={`scene-shots ${drop.isOver ? "is-over" : ""}`}>
-      <SortableContext items={shots.map((item) => item.shot.id)} strategy={verticalListSortingStrategy}>
-        {children}
-      </SortableContext>
-      {shots.length === 0 && <p className="scene-empty">No shots yet</p>}
+      {children}
+      {empty && <p className="scene-empty">No shots yet</p>}
     </div>
   );
+});
+
+/** Shots that are in the same setup, or in none. */
+export const ShotGroup = memo(function ShotGroup({ shots, children }: { shots: ListedShot[]; children: ReactNode }) {
+  return <Sorted ids={shots.map((item) => item.shot.id)}>{children}</Sorted>;
 });
 
 /* ---------- scene row with its shots ---------- */
@@ -360,7 +372,8 @@ const INDICATORS = ["INT.", "EXT.", "INT./EXT."];
 const TIMES = ["DAY", "NIGHT", "DAWN", "DUSK", "MORNING", "EVENING", "LATER", "CONTINUOUS"];
 
 export type SceneBlockProps = {
-  listed: ListedScene;
+  listed: Outline;
+  project: Project;
   collapsed: boolean;
   selected: boolean;
   dragDisabled: boolean;
@@ -369,11 +382,17 @@ export type SceneBlockProps = {
   onHeading: (patch: Partial<Scene["heading"]>) => void;
   onToggleVisible: () => void;
   onDelete: () => void;
+  /** Adds a setup to it. Always there on the Setups tab, and when pointed at elsewhere. */
+  onAddSetup?: () => void;
+  onSetups: boolean;
+  days?: string;
+  eye: boolean;
   children: ReactNode;
 };
 
 export function SceneBlock({
   listed,
+  project,
   collapsed,
   selected,
   dragDisabled,
@@ -382,12 +401,16 @@ export function SceneBlock({
   onHeading,
   onToggleVisible,
   onDelete,
+  onAddSetup,
+  onSetups,
+  days,
+  eye,
   children,
 }: SceneBlockProps) {
-  const { scene, shots, number } = listed;
+  const { scene, shots, setups, number } = listed;
+  const isEmpty = shots.length + setups.length === 0;
   const { editing, setEditing, end } = useRowEditing(3);
-  const sortable = useSortable({ id: scene.id, data: { type: "scene" as const }, disabled: dragDisabled });
-  const style = { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition };
+  const drag = useRowDrag({ type: "scene", id: scene.id, sceneId: scene.id, label: `Scene ${number}`, toDay: days === undefined ? undefined : listed.items, disabled: dragDisabled });
 
   const field = (index: number, key: keyof Scene["heading"], label: string, placeholder: string, suggestions?: string[]) => (
     <InlineField
@@ -406,9 +429,9 @@ export function SceneBlock({
 
   return (
     <div
-      ref={sortable.setNodeRef}
-      style={style}
-      className={`scene-block ${sortable.isDragging ? "is-dragging" : ""} ${scene.visible ? "" : "is-hidden"}`}
+      ref={drag.ref}
+      style={{ ...drag.style, "--unit": sceneColor(project, scene) } as CSSProperties}
+      className={`scene-block ${drag.dragging ? "is-dragging" : ""} ${scene.visible ? "" : "is-hidden"}`}
     >
       <div
         role="row"
@@ -428,9 +451,8 @@ export function SceneBlock({
         <IconButton label={collapsed ? `Expand scene ${number}` : `Collapse scene ${number}`} onClick={onToggleCollapsed}>
           {collapsed ? <ChevronRight {...ICON} /> : <ChevronDown {...ICON} />}
         </IconButton>
-        <span className="drag-handle" title="Drag to reorder" {...sortable.attributes} {...sortable.listeners} tabIndex={-1}>
-          <GripVertical size={13} strokeWidth={1.75} />
-        </span>
+        {drag.grip}
+        <UnitTag kind="scene" color={sceneColor(project, scene)} />
         <span className="scene-number">{number}</span>
         <span className="scene-heading">
           {field(0, "indicator", "INT/EXT", "INT.", INDICATORS)}
@@ -442,16 +464,24 @@ export function SceneBlock({
         <IconButton label={`Delete scene ${number}`} className="on-hover danger" onClick={onDelete}>
           <Trash2 {...ICON} />
         </IconButton>
-        <IconButton
-          label={scene.visible ? `Hide scene ${number} on the script` : `Show scene ${number} on the script`}
-          className={scene.visible ? "eye" : "eye eye-off"}
-          onClick={onToggleVisible}
-        >
-          {scene.visible ? <Eye {...ICON} /> : <EyeOff {...ICON} />}
-        </IconButton>
+        {onAddSetup && (
+          <IconButton label={`Add a setup to scene ${number}`} className={onSetups ? "" : "on-hover"} onClick={onAddSetup}>
+            <Plus {...ICON} />
+          </IconButton>
+        )}
+        {days && (collapsed || isEmpty) && <span className="row-days">{days}</span>}
+        {eye && (
+          <IconButton
+            label={scene.visible ? `Hide scene ${number} on the script` : `Show scene ${number} on the script`}
+            className={scene.visible ? "eye" : "eye eye-off"}
+            onClick={onToggleVisible}
+          >
+            {scene.visible ? <Eye {...ICON} /> : <EyeOff {...ICON} />}
+          </IconButton>
+        )}
       </div>
       {!collapsed && (
-        <SceneShots sceneId={scene.id} shots={shots}>
+        <SceneShots sceneId={scene.id} empty={isEmpty}>
           {children}
         </SceneShots>
       )}

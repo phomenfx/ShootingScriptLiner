@@ -336,7 +336,7 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
       </Group>
     );
 
-  /** First on the Schedule tab, and after what the shot is elsewhere. */
+  /** First on the schedule, and after what the shot is elsewhere. */
   const scheduleGroup = (
     <Group name="shot-schedule" title="Schedule & Notes">
       {field("date")}

@@ -33,7 +33,7 @@ const ACTIONS: Record<CommandId, () => void> = {
   hideShot: () => commands.hideSelectedShot(),
   hideScene: () => commands.hideSelectedScene(),
   showAll: () => commands.showAllHidden(),
-  scenesView: () => commands.toggleScenesView(),
+  scenesView: () => commands.toggleShotList(),
   zoomIn: () => commands.zoomIn(),
   zoomOut: () => commands.zoomOut(),
   zoomFit: () => commands.zoomToFit(),

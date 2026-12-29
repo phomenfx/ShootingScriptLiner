@@ -1,4 +1,4 @@
-/** Moving around: jumping, zoom, layouts, Scenes views and undo. */
+/** Moving around: jumping, zoom, layouts, the Shot list and undo. */
 import { findShot, updateSettings } from "../model/edits";
 import { findFrame } from "../model/frames";
 import { placeOf } from "../model/schedule";
@@ -12,14 +12,14 @@ import {
 } from "../stores/projectStore";
 import { currentSheet, drawing, setStageZoom, stageZoom } from "../stores/drawing";
 import { usePrefsStore } from "../stores/prefsStore";
-import { isOnSet, useSessionStore } from "../stores/sessionStore";
+import { isOnSet } from "../stores/sessionStore";
 import { isFrameSheet } from "../model/sheets";
 import type { ViewerLayoutMode } from "../types/viewerLayout";
 import { scriptFileForExport } from "./exporting";
 import { notify, project, session } from "./shared";
 import { forgetSharedChange } from "./rooms";
 import { closeFrame, drawnFrameId } from "./frames";
-import { followChange } from "./sheets";
+import { followChange, showTab } from "./sheets";
 
 /** Turns the script to a shot's first line. Undefined when it has none. */
 export function turnToShot(shotId: string) {
@@ -83,19 +83,10 @@ export async function jumpToScene(sceneId: string): Promise<boolean> {
   return true;
 }
 
-/** Shows the scenes as a list or a table, opening the Scenes panel if it was closed (or behind Properties in a small window). */
-export function showScenesView(view: "list" | "table"): void {
-  const session = useSessionStore.getState();
-  usePrefsStore.getState().setPanelCollapsed("scenes", false);
-  // The table opens on what the tab is about.
-  if (view === "table" && session.scenesView !== "table" && currentSheet()?.startsWith("setup:")) session.setTableOf("setups");
-  session.setScenesView(view);
-  session.setCompactPanel("scenes");
-}
-
-/** Alt+T: switches the Scenes panel between list and table. */
-export function toggleScenesView(): void {
-  showScenesView(useSessionStore.getState().scenesView === "table" ? "list" : "table");
+/** Alt+T: opens the Shot list with the table used last, or goes back to the tab before it. */
+export function toggleShotList(): void {
+  const { tab, tabBefore } = session();
+  showTab(tab === "shotlist" ? tabBefore : "shotlist");
 }
 
 export function deselect(): void {

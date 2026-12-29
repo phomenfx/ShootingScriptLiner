@@ -433,17 +433,7 @@ div.scene-list-empty p {
   margin: 0 0 0.25rem;
 }
 
-/* The Setups tab's list. */
-.setup-scene {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.setup-time {
-  flex: none;
-  color: var(--color-text-muted);
-}
+/* Setups in the Outliner. */
 .setup-loose {
   display: flex;
   align-items: center;
@@ -481,14 +471,17 @@ div.scene-list-empty p {
   white-space: nowrap;
   color: var(--color-text-muted);
 }
-.setup-shots {
+/* At the end of a row: the days it is on, or the shots in a folded setup. */
+.row-days {
   flex: 0 1 auto;
   max-width: 45%;
+  padding: 0 0.25rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-text-dim);
   font-size: var(--font-size-sm);
+  font-weight: 400;
 }
 
 .scene-tools .pf-segmented {
@@ -500,8 +493,8 @@ div.scene-list-empty p {
   white-space: nowrap;
 }
 
-/* On the schedule's list a scene and a setup have their colors down the side of what is in them, like folders. */
-.schedule-scene,
+/* Scenes hold setups and setups hold shots, like folders: tinted rows, with their colors down the side of what is in them. */
+.scene-block,
 .setup-folder {
   border-left: 3px solid var(--unit);
 }
@@ -510,7 +503,11 @@ div.scene-list-empty p {
   margin-left: 1px;
 }
 
-.schedule-scene .scene-row:not(.selected) {
+.setup-folder.is-dragging {
+  opacity: 0.4;
+}
+
+.scene-block .scene-row:not(.selected) {
   background: color-mix(in srgb, var(--unit) 20%, transparent);
 }
 
@@ -518,10 +515,56 @@ div.scene-list-empty p {
   background: color-mix(in srgb, var(--unit) 12%, transparent);
 }
 
+.scene-block .scene-row:not(.selected):hover {
+  background: color-mix(in srgb, var(--unit) 28%, transparent);
+}
+
+.setup-folder .is-setup:not(.selected):hover {
+  background: color-mix(in srgb, var(--unit) 20%, transparent);
+}
+
+/* A row in a blue looks much like a selected one, so that has lines around it too. */
+.scene-block .scene-row.selected,
 .setup-folder .is-setup.selected {
   box-shadow: inset 0 1px 0 var(--color-accent), inset 0 -1px 0 var(--color-accent);
 }
 
+.setup-folder .is-setup {
+  padding-left: 0.75rem;
+}
+
 .setup-folder .shot-row:not(.is-setup) {
-  padding-left: 2.625rem;
+  padding-left: 2.375rem;
+}
+
+/* Where a shot from another folder would go: in front of a shot, or in a setup. */
+.shot-row.drop-above {
+  box-shadow: inset 0 2px 0 var(--color-accent);
+}
+
+.setup-row.drop-in {
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
+/* In a narrow Outliner the words Scene and Setup give their room to the text, and folders step in less. */
+.outliner {
+  container-type: inline-size;
+}
+
+@container (max-width: 23rem) {
+  .outliner .unit-tag {
+    display: none;
+  }
+
+  .outliner .shot-row {
+    padding-left: 0.75rem;
+  }
+
+  .outliner .setup-folder .is-setup {
+    padding-left: 0.125rem;
+  }
+
+  .outliner .setup-folder .shot-row:not(.is-setup) {
+    padding-left: 1.5rem;
+  }
 }

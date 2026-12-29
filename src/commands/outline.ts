@@ -56,7 +56,7 @@ function selectedShotFound() {
   return null;
 }
 
-/** Ctrl+H: hides the selected shot (or a selected mark's shot), like its eye in the Scenes list. */
+/** Ctrl+H: hides the selected shot (or a selected mark's shot), like its eye in the Outliner. */
 export function hideSelectedShot(): void {
   const selection = session().selection;
   // Several marks: every shot they link to.

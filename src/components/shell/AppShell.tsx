@@ -1,9 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { COLLAPSED_PANEL_WIDTH_PX, panelSides, shellMode, type SidePanel } from "../../lib/panelLayout";
-import { shownTab } from "../../stores/drawing";
 import { usePrefsStore } from "../../stores/prefsStore";
-import { useProjectStore } from "../../stores/projectStore";
-import { isOnSet, useSessionStore } from "../../stores/sessionStore";
+import { hasOutliner, isOnSet, useSessionStore } from "../../stores/sessionStore";
 import { Panel } from "./Panel";
 import { PanelResizer } from "./PanelResizer";
 
@@ -15,11 +13,9 @@ type AppShellProps = {
   scenes: ReactNode;
   /** In place of Properties on the On set tab, which has the whole other side for its takes. */
   shots: ReactNode;
-  /** Header controls for the Scenes panel (the List / Table switch). */
-  scenesActions?: ReactNode;
 };
 
-const TITLES: Record<SidePanel, string> = { properties: "Properties", scenes: "Scenes" };
+const TITLES: Record<SidePanel, string> = { properties: "Properties", scenes: "Outliner" };
 
 function useWindowWidth(): number {
   const [width, setWidth] = useState(() => (typeof window === "undefined" ? 1400 : window.innerWidth));
@@ -36,13 +32,10 @@ function useWindowWidth(): number {
  * can swap sides; the script takes whatever is left. The window never scrolls
  * as a whole; each region scrolls by itself.
  */
-export function AppShell({ topBar, notices, properties, script, scenes, shots, scenesActions }: AppShellProps) {
+export function AppShell({ topBar, notices, properties, script, scenes, shots }: AppShellProps) {
   const panels = usePrefsStore((s) => s.panels);
-  // In table mode the Scenes panel widens over the script, which stays mounted underneath.
-  const table = useSessionStore((s) => s.scenesView === "table");
-  const tableOf = useSessionStore((s) => s.tableOf);
-  const stageTab = useSessionStore((s) => s.tab);
-  const setups = useProjectStore((s) => ["setups", "schedule"].includes(shownTab(s.project, stageTab)));
+  // Without the Outliner the page has its room too.
+  const outliner = useSessionStore(hasOutliner);
   const onSet = useSessionStore(isOnSet);
   const setPanelWidth = usePrefsStore((s) => s.setPanelWidth);
   const resetPanelWidth = usePrefsStore((s) => s.resetPanelWidth);
@@ -55,14 +48,13 @@ export function AppShell({ topBar, notices, properties, script, scenes, shots, s
   const mode = shellMode(windowWidth);
   const compactPanel = useSessionStore((s) => s.compactPanel);
   const setCompactPanel = useSessionStore((s) => s.setCompactPanel);
-  // The shot list table needs the Scenes panel, so it is the open one.
-  const openOne = table ? "scenes" : onSet && compactPanel ? "properties" : compactPanel;
+  const openOne = onSet && compactPanel ? "properties" : compactPanel;
   // Mid-size windows: picking a mark on the script brings its Properties into view.
-  // (Picking shots in the Scenes list keeps the list open, and so does coming back from the table.)
+  // (Picking shots in the Outliner keeps it open.)
   const selectionKey = useSessionStore((s) => (s.selection?.kind === "mark" ? s.selection.ids.join(",") : ""));
   useEffect(() => {
-    if (mode === "compact" && selectionKey && !table) setCompactPanel("properties");
-  }, [selectionKey, mode, setCompactPanel]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (mode === "compact" && selectionKey) setCompactPanel("properties");
+  }, [selectionKey, mode, setCompactPanel]);
   const isCollapsed = (panel: SidePanel) => (mode === "wide" ? panels.collapsed[panel] : openOne !== panel);
   const toggle = (panel: SidePanel) => {
     if (mode === "wide") setPanelCollapsed(panel, !panels.collapsed[panel]);
@@ -75,28 +67,26 @@ export function AppShell({ topBar, notices, properties, script, scenes, shots, s
 
   const sidePanel = (side: "left" | "right") => {
     const panel = sides[side];
-    if (onSet && panel === "scenes") return null;
+    if (!outliner && panel === "scenes") return null;
     const title = onSet ? "Shots" : TITLES[panel];
     const collapsed = isCollapsed(panel);
-    // The shot list table keeps its full-width layout; other open panels slide over.
-    const slides = overlay && !collapsed && !(table && panel === "scenes");
+    const slides = overlay && !collapsed;
     return (
       <div
-        className={`shell-side shell-side-${side}${table && panel === "scenes" ? " shell-side-wide" : ""}${slides ? " is-overlay" : ""}`}
+        className={`shell-side shell-side-${side}${slides ? " is-overlay" : ""}`}
         data-panel={panel}
         data-placement={slides ? "overlay" : panels.placement[panel]}
         style={slides ? ({ "--overlay-width": `${openWidth(panel)}px` } as React.CSSProperties) : undefined}
       >
         <Panel
-          title={panel !== "scenes" ? title : table ? (tableOf === "setups" ? "Setup list" : "Shot list") : setups ? "Setups" : TITLES[panel]}
+          title={title}
           side={side}
-          actions={panel === "scenes" ? scenesActions : undefined}
           collapsed={collapsed}
           onToggleCollapsed={() => toggle(panel)}
         >
           {content[panel]}
         </Panel>
-        {mode === "wide" && !collapsed && !(table && panel === "scenes") && (
+        {mode === "wide" && !collapsed && (
           <PanelResizer
             label={title}
             side={side}
@@ -118,14 +108,14 @@ export function AppShell({ topBar, notices, properties, script, scenes, shots, s
       <main
         className="shell-main"
         style={{
-          gridTemplateColumns: [sides.left, null, sides.right].flatMap((panel) => (!panel ? "minmax(0, 1fr)" : onSet && panel === "scenes" ? [] : `${columnWidth(panel)}px`)).join(" "),
+          gridTemplateColumns: [sides.left, null, sides.right].flatMap((panel) => (!panel ? "minmax(0, 1fr)" : !outliner && panel === "scenes" ? [] : `${columnWidth(panel)}px`)).join(" "),
         }}
       >
         {sidePanel("left")}
-        <section className={`panel shell-script${table ? " is-under-table" : ""}`} aria-label="Page" aria-hidden={table || undefined}>
+        <section className="panel shell-script" aria-label="Page">
           {script}
           {/* A panel sliding over the script closes when the script is tapped. */}
-          {overlay && openOne && !table && (
+          {overlay && openOne && (outliner || openOne !== "scenes") && (
             <button type="button" className="shell-scrim" aria-label={`Close ${onSet ? "Shots" : TITLES[openOne]}`} onClick={() => setCompactPanel(null)} />
           )}
         </section>

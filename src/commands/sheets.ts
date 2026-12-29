@@ -34,7 +34,6 @@ function selectedSetupId(p: Project): string | undefined {
 export function showTab(tab: StageTab): void {
   const p = project();
   const s = session();
-  if (s.scenesView === "table") s.setScenesView("list"); // the table covers the page
   if (shownTab(p, tab) === "setups") {
     const id = openSetupId(p, selectedSetupId(p) ?? s.planId);
     s.setTab(tab);

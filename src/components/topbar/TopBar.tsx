@@ -11,7 +11,7 @@ import { fieldOn } from "../../model/shotFields";
 import { STAGE_TABS } from "../pdf/Stage";
 import { useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
-import { isOnSet, useSessionStore } from "../../stores/sessionStore";
+import { hasOutliner, isOnSet, useSessionStore } from "../../stores/sessionStore";
 import { UI_SCALES, type ColorTheme } from "../../types/appPreferences";
 import { Menu, type MenuEntry } from "./Menu";
 import { ProjectName } from "./ProjectName";
@@ -31,7 +31,7 @@ export function TopBar() {
   const canUndo = useStore(useProjectStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useProjectStore.temporal, (s) => s.futureStates.length > 0);
   const hasSelection = useSessionStore((s) => s.selection !== null);
-  const scenesView = useSessionStore((s) => s.scenesView);
+  const outliner = useSessionStore(hasOutliner);
   const hasClipboard = useSessionStore((s) => !!s.clipboard?.length || !!s.outlineClipboard);
   const hasCopyable = useSessionStore((s) => !!s.selection?.ids.length);
   const markCount = useSessionStore((s) => (s.selection?.kind === "mark" ? s.selection.ids.length : 0));
@@ -40,6 +40,7 @@ export function TopBar() {
   const onScript = sheet === null;
   const stageTab = useSessionStore((s) => (onScript && s.tab !== "onset" ? "script" : s.tab));
   const onSet = useSessionStore(isOnSet);
+  const shotList = useSessionStore((s) => s.tab === "shotlist");
   const setupsOn = useProjectStore((s) => fieldOn(s.project, "setup"));
   const hasFrames = useProjectStore((s) => s.project.scenes.some((scene) => !!scene.frames?.length));
   const openSettings = useSessionStore((s) => s.setSettingsOpen);
@@ -159,9 +160,9 @@ export function TopBar() {
     },
     {
       kind: "check",
-      label: "Scenes panel",
-      checked: !prefs.panels.collapsed.scenes && !onSet,
-      disabled: onSet,
+      label: "Outliner",
+      checked: !prefs.panels.collapsed.scenes && outliner,
+      disabled: !outliner,
       onChange: (shown) => prefs.setPanelCollapsed("scenes", !shown),
     },
     {
@@ -172,10 +173,10 @@ export function TopBar() {
     },
     {
       kind: "check",
-      label: "Shot list table",
-      checked: scenesView === "table",
+      label: "Shot list",
+      checked: shotList,
       shortcut: keysFor("scenesView"),
-      onChange: (on) => commands.showScenesView(on ? "table" : "list"),
+      onChange: commands.toggleShotList,
     },
     {
       kind: "sub",

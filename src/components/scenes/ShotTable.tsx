@@ -1,5 +1,5 @@
 /*
- * The shot list as a table: the Scenes panel widened over the script. Same
+ * The shots as a table, on the Shot list tab. Same
  * shots in the same order, under foldable scene rows. Cells edit in place and
  * take blocks pasted from a spreadsheet.
  */
@@ -356,7 +356,7 @@ export function ShotTable() {
       }}
     >
       <div className="shot-table-bar">
-        {ordered.some((c) => c.id === "setup") && <TableSwitch />}
+        <TableSwitch />
         <label className="scene-search">
           <Search size={14} strokeWidth={1.75} aria-hidden="true" />
           <input placeholder="Search shots" aria-label="Search shots" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setSearch("")} />

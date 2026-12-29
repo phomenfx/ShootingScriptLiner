@@ -1,7 +1,8 @@
 /*
  * The middle of the window: tabs for the script, the setups' plans, the
- * storyboard pages, the schedule and the takes, and the page of the one in front. The script stays
- * mounted behind the others, so it keeps its place, and shows beside the takes.
+ * storyboard pages, the tables and the takes, and the page of the one in front.
+ * The script stays mounted behind the others, so it keeps its place, and shows
+ * beside the takes.
  */
 import type { KeyboardEvent } from "react";
 import * as commands from "../../commands";
@@ -11,7 +12,7 @@ import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore, type StageTab } from "../../stores/sessionStore";
 import { ProjectCheck } from "../ProjectCheck";
 import { TakePanel } from "../onset/TakePanel";
-import { ScheduleTable } from "../schedule/ScheduleTable";
+import { Shotlist } from "../scenes/Shotlist";
 import { ScriptPane } from "./ScriptPane";
 import { SheetViewer } from "./SheetViewer";
 
@@ -19,7 +20,7 @@ export const STAGE_TABS: { id: StageTab; label: string }[] = [
   { id: "script", label: "Script" },
   { id: "setups", label: "Setups" },
   { id: "storyboards", label: "Storyboards" },
-  { id: "schedule", label: "Schedule" },
+  { id: "shotlist", label: "Shot list" },
   { id: "onset", label: "On set" },
 ];
 
@@ -55,7 +56,7 @@ export function Stage() {
         </div>
         {shown !== "script" && (
           <div className="stage-page">
-            {shown === "onset" ? <TakePanel /> : shown === "schedule" ? <ScheduleTable /> : <SheetViewer key={shown} tab={shown} />}
+            {shown === "onset" ? <TakePanel /> : shown === "shotlist" ? <Shotlist /> : <SheetViewer key={shown} tab={shown} />}
           </div>
         )}
       </div>

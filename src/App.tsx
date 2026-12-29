@@ -13,7 +13,7 @@ import { RestorePointsDialog } from "./components/RestorePointsDialog";
 import { NoticeArea } from "./components/NoticeArea";
 import { SetList } from "./components/onset/SetList";
 import { ScheduleDrag } from "./components/schedule/ScheduleDrag";
-import { ScenePanel, ScenesViewSwitch } from "./components/scenes/ScenePanel";
+import { ScenePanel } from "./components/scenes/ScenePanel";
 import { Stage } from "./components/pdf/Stage";
 import { PropertiesPanel } from "./components/properties/PropertiesPanel";
 import { SettingsDialog } from "./components/settings/SettingsDialog";
@@ -38,7 +38,6 @@ function App() {
           script={<Stage />}
           scenes={<ScenePanel />}
           shots={<SetList />}
-          scenesActions={<ScenesViewSwitch />}
         />
       </ScheduleDrag>
       <SettingsDialog />

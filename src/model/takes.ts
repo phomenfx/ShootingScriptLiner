@@ -10,9 +10,10 @@ import { setupColor } from "./colors";
 import { findShot, updateShot, type Edit, type FoundShot } from "./edits";
 import { sceneNumber } from "./numbering";
 import { blockName, dayPlans, daysOf, everyTime, itemId, placeOf, putOnDay } from "./schedule";
-import { listUnits, shotText } from "./scheduleTable";
+import { listOutline } from "./outline";
+import { shotText } from "./scheduleTable";
 import { EXTRA_FIELDS, fieldOn } from "./shotFields";
-import { shotIdLabel } from "./shotList";
+import { shotIdLabel, type ListedShot } from "./shotList";
 import type { OnSetValues, Project, Shot, Take, TakeCamera } from "./types";
 
 export const RATINGS = [
@@ -184,13 +185,16 @@ export type SetRow = {
 /** A day's setups with their shots under them, loose shots and time blocks. Without a day: what is on none. */
 export function setRows(project: Project, dayId: string | undefined): SetRow[] {
   if (!dayId) {
-    return listUnits(project, "", true).flatMap(({ units }) =>
-      units.flatMap(({ kind, id, name, about, color, shots }): SetRow[] => {
-        const own = shots.map((unit) => findShot(project, unit.id)!.shot);
-        if (kind === "shot") return [{ kind, id, name, about, color, shot: findShot(project, id)!.shot }];
-        return [{ kind, id, name, about, color, shots: own }, ...shots.map((unit, i): SetRow => ({ ...unit, kind: "shot", shots: undefined, shot: own[i], inSetup: true }))];
-      })
-    );
+    return listOutline(project, "", { unplaced: true }).flatMap(({ scene, setups, loose }): SetRow[] => {
+      const shotRow = ({ shot, id: name }: ListedShot): SetRow => ({ kind: "shot", id: shot.id, name, about: shotText(shot), color: shot.color, shot });
+      return [
+        ...setups.flatMap(({ setup, shots }): SetRow[] => [
+          { kind: "setup", id: setup.id, name: setup.name, about: setup.description ?? "", color: setupColor(project, scene, setup), shots: shots.map(({ shot }) => shot) },
+          ...shots.map((item) => ({ ...shotRow(item), inSetup: true })),
+        ]),
+        ...loose.map(shotRow),
+      ];
+    });
   }
   const timed = fieldOn(project, "estimatedMinutes");
   const plan = dayPlans(project).find(({ day }) => day.id === dayId);

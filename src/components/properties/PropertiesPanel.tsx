@@ -161,7 +161,7 @@ function PropertiesBody() {
         {project.scenes.length === 0 ? (
           <ul className="pf-tips">
             <li>Import your script PDF from the File menu.</li>
-            <li>Add a scene, then its shots, in the Scenes panel.</li>
+            <li>Add a scene, then its shots, in the Outliner.</li>
             <li>Pick the Line tool and drag down the page to line a shot.</li>
             <li>Select a line here to link it to a shot.</li>
           </ul>

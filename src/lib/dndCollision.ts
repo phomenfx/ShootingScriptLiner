@@ -5,36 +5,25 @@ import {
 } from "@dnd-kit/core";
 
 /**
- * Scenes and shots share one DndContext. Without filtering, dragging a shot
- * often "hits" the parent scene block instead of another shot row.
+ * Scenes, setups and shots share one DndContext. Without filtering, dragging a
+ * shot often "hits" the folder it is in instead of another shot row.
  */
 export const outlinerCollisionDetection: CollisionDetection = (args) => {
-  const activeType = args.active.data.current?.type;
+  const active = args.active.data.current;
+  const only = (type: string, sceneId?: string) => ({
+    ...args,
+    droppableContainers: args.droppableContainers.filter(({ data }) => data.current?.type === type && (!sceneId || data.current.sceneId === sceneId)),
+  });
 
-  if (activeType === "shot") {
-    const shotContainers = args.droppableContainers.filter(
-      (container) => container.data.current?.type === "shot"
-    );
-    const shotHits = pointerWithin({ ...args, droppableContainers: shotContainers });
-    if (shotHits.length > 0) return shotHits;
-
-    return closestCenter({
-      ...args,
-      droppableContainers: args.droppableContainers.filter(
-        (container) => container.data.current?.type === "scene-drop"
-      ),
-    });
+  if (active?.type === "shot") {
+    for (const type of ["shot", "setup"]) {
+      const hits = pointerWithin(only(type));
+      if (hits.length > 0) return hits;
+    }
+    return closestCenter(only("scene-drop"));
   }
-  if (activeType === "scene") {
-    return closestCenter({
-      ...args,
-      droppableContainers: args.droppableContainers.filter(
-        (container) => container.data.current?.type === "scene"
-      ),
-    });
-  }
-
-  return closestCenter(args);
+  // A setup belongs to its scene, so it only moves among that scene's.
+  return closestCenter(active?.type === "setup" ? only("setup", active.sceneId) : only("scene"));
 };
 
 /** On the schedule a day is dropped on a day, and anything else on the row under the pointer, or the day or list it is over. */

@@ -11,12 +11,15 @@ import { fieldOn } from "../model/shotFields";
 import type { Project } from "../model/types";
 import { applyIntoLastStep, useProjectStore } from "./projectStore";
 import { usePrefsStore } from "./prefsStore";
-import { useSessionStore, type StageTab } from "./sessionStore";
+import { useSessionStore, type StageTab, type TableOf } from "./sessionStore";
 
 type Where = { tab: StageTab; planId: string | null; boardId: string | null; boardView: "frames" | "pages"; frameId: string | null };
 
 /** The tab in front. Setups turned off in Settings have no tab. */
 export const shownTab = (project: Project, tab: StageTab): StageTab => (tab === "setups" && !fieldOn(project, "setup") ? "script" : tab);
+
+/** The table on the Shot list tab. Without setups there is no table of them. */
+export const shownTable = (project: Project, tableOf: TableOf): TableOf => (tableOf === "setups" && !fieldOn(project, "setup") ? "shots" : tableOf);
 
 /** The script shows on a tab of its own, and beside the takes. */
 export const showsScript = (tab: StageTab): boolean => tab === "script" || tab === "onset";
@@ -41,8 +44,8 @@ function refFor(project: Project, { tab, planId, boardId, ...board }: Where): Sh
     // With all frames showing there is no page to draw on, and nothing is drawn.
     return frameSheet(openFrameId(project, board) ?? "");
   }
-  // The schedule has no page to draw on.
-  if (shown === "schedule") return boardSheet("");
+  // A table has no page to draw on.
+  if (shown === "shotlist") return boardSheet("");
   return null;
 }
 
@@ -107,13 +110,13 @@ const zoomTab = () => {
 /** Zoom of the tab in front, in percent. Each tab keeps its own. */
 export const stageZoom = (): number => {
   const tab = zoomTab();
-  if (tab === "schedule") return usePrefsStore.getState().tableZoom * 100;
+  if (tab === "shotlist") return usePrefsStore.getState().tableZoom * 100;
   return tab ? useSessionStore.getState().sheetZoom[tab] : usePrefsStore.getState().viewerZoomPercent;
 };
 
 export function setStageZoom(percent: number): void {
   const tab = zoomTab();
-  if (tab === "schedule") usePrefsStore.getState().setTableZoom(percent / 100);
+  if (tab === "shotlist") usePrefsStore.getState().setTableZoom(percent / 100);
   else if (tab) useSessionStore.getState().setSheetZoom(tab, percent);
   else usePrefsStore.getState().setViewerZoomPercent(percent);
 }

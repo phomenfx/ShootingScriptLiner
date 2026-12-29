@@ -192,26 +192,6 @@ body.panel-resizing iframe {
   background-color: var(--color-scrollbar-hover);
 }
 
-/* Table mode: the Scenes panel spans the script column; the script waits underneath, unchanged. */
-.shell-script.is-under-table {
-  grid-row: 1;
-  grid-column: 2;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.shell-side-left.shell-side-wide {
-  grid-row: 1;
-  grid-column: 1 / 3;
-  z-index: 2;
-}
-
-.shell-side-right.shell-side-wide {
-  grid-row: 1;
-  grid-column: 2 / 4;
-  z-index: 2;
-}
-
 /* Narrow windows: the open side panel slides over the script. */
 .shell-script {
   position: relative;

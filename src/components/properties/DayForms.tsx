@@ -41,7 +41,7 @@ export function DayPicker({ project, ids, asScene, label = "Day" }: { project: P
   );
 }
 
-/** Takes the picked row off its day, or shots, setups or a scene off all of theirs. On the Schedule tab it is in place of deleting them. */
+/** Takes the picked row off its day, or shots, setups or a scene off all of theirs. On the schedule it is in place of deleting them. */
 export function RemoveButton({ project, ids }: { project: Project; ids: string[] }) {
   const items = usePickedItems(project, ids) ?? everyTime(project, ids);
   const on = items.length > 0;

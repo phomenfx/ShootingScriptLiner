@@ -1,9 +1,12 @@
-/* Pieces the shot list and the setups table share: a cell, column widths, zoom, and the switch between the two. */
+/* Pieces the tables on the Shot list tab share: a cell, column widths, zoom, and the switch between them. */
 import { ArrowDown, Check, Circle, Minus, Plus, RotateCcw, Star, X } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import type { CellValue, TableColumn } from "../../model/shotTable";
 import { TABLE_ZOOM_MAX, TABLE_ZOOM_MIN, usePrefsStore } from "../../stores/prefsStore";
-import { useSessionStore } from "../../stores/sessionStore";
+import { fieldOn } from "../../model/shotFields";
+import { shownTable } from "../../stores/drawing";
+import { useProjectStore } from "../../stores/projectStore";
+import { useSessionStore, type TableOf } from "../../stores/sessionStore";
 
 type GridCellProps<Row> = {
   /** The row and column, for finding the cell on the page. */
@@ -139,15 +142,23 @@ export function TableZoom() {
   );
 }
 
-/** Shots or setups: what the table lists. */
+const TABLES: { value: TableOf; label: string }[] = [
+  { value: "shots", label: "Shots" },
+  { value: "setups", label: "Setups" },
+  { value: "schedule", label: "Schedule" },
+];
+
+/** What the table lists: shots, setups or shooting days. */
 export function TableSwitch() {
-  const tableOf = useSessionStore((s) => s.tableOf);
+  const setupsOn = useProjectStore((s) => fieldOn(s.project, "setup"));
+  const chosen = useSessionStore((s) => s.tableOf);
+  const tableOf = useProjectStore((s) => shownTable(s.project, chosen));
   const setTableOf = useSessionStore((s) => s.setTableOf);
   return (
     <div className="table-of" role="group" aria-label="Table of">
-      {(["shots", "setups"] as const).map((of) => (
-        <button key={of} type="button" className={tableOf === of ? "on" : undefined} aria-pressed={tableOf === of} onClick={() => setTableOf(of)}>
-          {of === "shots" ? "Shots" : "Setups"}
+      {TABLES.filter(({ value }) => value !== "setups" || setupsOn).map(({ value, label }) => (
+        <button key={value} type="button" className={tableOf === value ? "on" : undefined} aria-pressed={tableOf === value} onClick={() => setTableOf(value)}>
+          {label}
         </button>
       ))}
     </div>

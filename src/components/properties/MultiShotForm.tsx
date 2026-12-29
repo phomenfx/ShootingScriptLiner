@@ -1,5 +1,5 @@
 /*
- * Several shots selected in the Scenes list (Ctrl- or Shift-click): change
+ * Several shots selected in the Outliner (Ctrl- or Shift-click): change
  * status, priority, day, shot type or visibility for all of them at once.
  */
 import * as commands from "../../commands";

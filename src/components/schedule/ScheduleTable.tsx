@@ -1,5 +1,5 @@
 /*
- * The Schedule tab: every day with what is shot on it, in order. Rows are
+ * The schedule: every day with what is shot on it, in order. Rows are
  * neighbors of one setup, shots without a setup, time blocks, and scenes that
  * were put on the day as one.
  */
@@ -22,7 +22,7 @@ import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { boardLinks, setupLinks } from "../boardMenus";
 import { openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
-import { ChoiceMark, GridCell, TableZoom, useColumnWidths } from "../scenes/GridParts";
+import { ChoiceMark, GridCell, TableSwitch, TableZoom, useColumnWidths } from "../scenes/GridParts";
 import { useGridCells } from "../scenes/useGridCells";
 import type { Dragged, DropPlace } from "./ScheduleDrag";
 import { UnitFold } from "./UnitFold";
@@ -295,14 +295,19 @@ export function ScheduleTable() {
 
   if (plans.length === 0)
     return (
-      <div className="pdf-viewer">
-        <div className="pdf-placeholder-inner">
-          <p className="pdf-placeholder-title">No days yet</p>
-          <p>Add a day, then drag setups onto it from the list, or pick a day in their Properties.</p>
-          <div className="pdf-placeholder-actions">
-            <button type="button" onClick={commands.newDay}>
-              Add a day
-            </button>
+      <div className="shot-table">
+        <div className="shot-table-bar">
+          <TableSwitch />
+        </div>
+        <div className="pdf-viewer">
+          <div className="pdf-placeholder-inner">
+            <p className="pdf-placeholder-title">No days yet</p>
+            <p>Add a day, then drag scenes, setups or shots onto it from the Outliner.</p>
+            <div className="pdf-placeholder-actions">
+              <button type="button" onClick={commands.newDay}>
+                Add a day
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -314,11 +319,13 @@ export function ScheduleTable() {
   return (
     <div className="shot-table schedule-table">
       <div className="shot-table-bar" role="toolbar" aria-label="Schedule">
-        <button type="button" className="tool-btn" onClick={commands.newDay}>
-          <Plus size={13} strokeWidth={2} /> Day
+        <TableSwitch />
+        <span className="shot-table-spacer" />
+        <button type="button" className="tool-btn icon" title="Fold all days" aria-label="Fold all days" disabled={plans.every(({ day }) => folded.includes(day.id))} onClick={() => setFoldedDays(plans.map(({ day }) => day.id))}>
+          <ChevronsDownUp size={15} strokeWidth={1.75} />
         </button>
-        <button type="button" className="tool-btn" title="Sets time aside after what is selected, for lunch or a company move" onClick={addBlockHere}>
-          <Plus size={13} strokeWidth={2} /> Time block
+        <button type="button" className="tool-btn icon" title="Open all days" aria-label="Open all days" disabled={folded.length === 0} onClick={() => setFoldedDays([])}>
+          <ChevronsUpDown size={15} strokeWidth={1.75} />
         </button>
         <button type="button" className="tool-btn icon" title="Move up" aria-label="Move up" disabled={!up} onClick={() => up && step(up)}>
           <ArrowUp size={15} strokeWidth={1.75} />
@@ -326,12 +333,11 @@ export function ScheduleTable() {
         <button type="button" className="tool-btn icon" title="Move down" aria-label="Move down" disabled={!down} onClick={() => down && step(down)}>
           <ArrowDown size={15} strokeWidth={1.75} />
         </button>
-        <span className="shot-table-spacer" />
-        <button type="button" className="tool-btn icon" title="Fold all days" aria-label="Fold all days" disabled={plans.every(({ day }) => folded.includes(day.id))} onClick={() => setFoldedDays(plans.map(({ day }) => day.id))}>
-          <ChevronsDownUp size={15} strokeWidth={1.75} />
+        <button type="button" className="tool-btn" onClick={commands.newDay}>
+          <Plus size={13} strokeWidth={2} /> Day
         </button>
-        <button type="button" className="tool-btn icon" title="Open all days" aria-label="Open all days" disabled={folded.length === 0} onClick={() => setFoldedDays([])}>
-          <ChevronsUpDown size={15} strokeWidth={1.75} />
+        <button type="button" className="tool-btn" title="Sets time aside after what is selected, for lunch or a company move" onClick={addBlockHere}>
+          <Plus size={13} strokeWidth={2} /> Time block
         </button>
       </div>
 

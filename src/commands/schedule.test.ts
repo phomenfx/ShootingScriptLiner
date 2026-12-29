@@ -10,17 +10,21 @@ import * as commands from ".";
 
 const session = () => useSessionStore.getState();
 const project = () => useProjectStore.getState().project;
+const openSchedule = () => {
+  commands.showTab("shotlist");
+  session().setTableOf("schedule");
+};
 const days = () => (project().days ?? []).map((day) => day.items.map(itemId).join(" "));
 const shots = () => project().scenes.flatMap((scene) => scene.shots).length;
 
-/** Scene k with a and b in setup x and c alone, all on one day. The Schedule tab is in front. */
+/** Scene k with a and b in setup x and c alone, all on one day. The schedule is in front. */
 beforeEach(() => {
   const scene = { ...createScene(), id: "k" };
   const start = freshProject();
   const edits = [addScene(scene), ...["a", "b", "c"].map((id) => addShot("k", { ...createShot(start), id })), addSetup("k", { ...createSetup("1-1"), id: "x" }), linkShots(["a", "b"], "x")];
   replaceProject(edits.reduce((p, edit) => edit(p), start));
   session().clearSelection();
-  session().setTab("schedule");
+  openSchedule();
   commands.setDay(["a", "b", "c"], "new");
 });
 
@@ -104,5 +108,26 @@ describe("something scheduled again", () => {
     session().select("shot", "c");
     commands.deleteSelection();
     expect(days()).toEqual(["a b", ""]);
+  });
+});
+
+describe("the key for the Shot list", () => {
+  it("opens the table used last, and goes back to the tab before it with the same shot", () => {
+    commands.showTab("storyboards");
+    session().select("shot", "b");
+    commands.toggleShotList();
+    expect([session().tab, session().tableOf]).toEqual(["shotlist", "schedule"]);
+    commands.toggleShotList();
+    expect(session().tab).toBe("storyboards");
+    expect(session().selection).toEqual({ kind: "shot", ids: ["b"] });
+  });
+
+  it("lets go of a day when the table changes, and keeps a setup", () => {
+    session().select("day", project().days![0]!.id);
+    session().setTableOf("shots");
+    expect(session().selection).toBeNull();
+    session().select("setup", "x");
+    session().setTableOf("schedule");
+    expect(session().selection).toEqual({ kind: "setup", ids: ["x"] });
   });
 });

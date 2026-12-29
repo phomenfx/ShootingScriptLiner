@@ -96,7 +96,7 @@ function shotItems(project: Project, shotId: string | undefined): ContextMenuIte
   return [
     "separator",
     { label: `Select shot ${label}`, onSelect: () => useSessionStore.getState().select("shot", found.shot.id) },
-    // The same as the shot's eye in the Scenes list: all its lines, notes and shapes hide.
+    // The same as the shot's eye in the Outliner: all its lines, notes and shapes hide.
     { label: `Hide shot ${label}`, shortcut: keysFor("hideShot"), onSelect: commands.hideSelectedShot },
     { label: `Hide scene ${scene}`, shortcut: keysFor("hideScene"), onSelect: commands.hideSelectedScene },
     { label: `Go to start of scene ${scene}`, onSelect: () => void commands.jumpToScene(found.scene.id) },

@@ -1,20 +1,17 @@
 /*
- * The Schedule tab's rows: what each cell shows and changes, and the setups and
- * loose shots listed beside it.
+ * The schedule's rows: what each cell shows and changes.
  */
 import { effectiveSetup, effectiveShot } from "./captions";
-import { setupColor } from "./colors";
 import { updateShot, type Edit } from "./edits";
 import { riggingOf } from "./gearList";
 import { sceneNumber } from "./numbering";
 import { formatEighths, sceneLength } from "./pageLength";
-import { blockName, placeOf, sceneItems, setupItems, shareOut, shotTimes, updateBlock, type DayRow } from "./schedule";
+import { blockName, shareOut, shotTimes, updateBlock, type DayRow } from "./schedule";
 import { setSetupInfo } from "./setupTable";
-import { setupOf, shotsOf } from "./setups";
 import { fieldOn } from "./shotFields";
-import { listScenes, listSetups, sceneHeading, shotIdLabel } from "./shotList";
+import { sceneHeading, shotIdLabel } from "./shotList";
 import { formatClock, formatMinutes, parseMinutes, TABLE_COLUMNS, type TableColumn } from "./shotTable";
-import type { Project, Scene, Shot } from "./types";
+import type { Project, Shot } from "./types";
 
 export type DayColumn = TableColumn<DayRow>;
 
@@ -142,36 +139,6 @@ const COLUMNS: DayColumn[] = [
 
 /** The columns in use in this project. Without estimates there are no start times. */
 export const dayColumns = (project: Project): DayColumn[] => COLUMNS.filter((c) => (c.id === "start" || c.id === "minutes" ? fieldOn(project, "estimatedMinutes") : !c.cycles || fieldOn(project, c.id)));
-
-/* ---------- what there is to schedule ---------- */
-
-/** A setup with its shots, or a shot without one, as listed beside the schedule. `items` stand for it on a day. */
-export type Unit = { kind: "setup" | "shot"; id: string; items: string[]; name: string; about: string; color: string; shots: Unit[] };
-export type SceneUnits = { scene: Scene; number: string; units: Unit[]; items: string[] };
-
-/** Every scene with its setups and then its loose shots, or those that match a search. With `unplaced`, only what is on no day. */
-export function listUnits(project: Project, search = "", unplaced = false): SceneUnits[] {
-  const setups = new Map(listSetups(project, search).map((listed) => [listed.scene.id, listed.setups]));
-  const shots = new Map(listScenes(project, search).map((listed) => [listed.scene.id, listed.shots]));
-  const isLeft = (id: string) => !unplaced || !placeOf(project, id);
-  return project.scenes.flatMap((scene, sceneIndex): SceneUnits[] => {
-    if (!setups.has(scene.id) && !shots.has(scene.id)) return [];
-    const shotUnit = (shot: Shot): Unit => ({ kind: "shot", id: shot.id, items: [shot.id], name: shotIdLabel(project, sceneIndex, scene.shots.indexOf(shot)), about: shotText(shot), color: shot.color, shots: [] });
-    const found = (shots.get(scene.id) ?? []).map(({ shot }) => shot);
-    const matching = new Set((setups.get(scene.id) ?? []).map(({ setup }) => setup.id));
-    const units = [
-      // A setup is listed when it matches, with all its shots, or else for those of its shots that do.
-      ...(scene.setups ?? []).flatMap((setup): Unit[] => {
-        const own = matching.has(setup.id) ? shotsOf(scene, setup.id) : found.filter((shot) => shot.setupId === setup.id);
-        if (own.length === 0 && !matching.has(setup.id)) return [];
-        return [{ kind: "setup", id: setup.id, items: setupItems(scene, setup).filter(isLeft), name: setup.name, about: setup.description ?? "", color: setupColor(project, scene, setup), shots: own.filter((shot) => isLeft(shot.id)).map(shotUnit) }];
-      }),
-      ...found.filter((shot) => !setupOf(scene, shot) && isLeft(shot.id)).map(shotUnit),
-    ].filter((unit) => unit.items.length > 0);
-    if (units.length === 0 && (unplaced || search.trim())) return [];
-    return [{ scene, number: sceneNumber(project, sceneIndex), units, items: unplaced ? units.flatMap((unit) => unit.items) : sceneItems(scene) }];
-  });
-}
 
 /** What a loose shot's row says of it: WS Anna. */
 export const looseText = (row: DayRow): string => (row.setup || row.rows ? "" : shotText(row.shots[0]));

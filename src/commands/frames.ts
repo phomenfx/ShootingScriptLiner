@@ -71,7 +71,6 @@ export function closeFrame(): void {
 /** Brings a frame into view: among the others, or in place of the one being drawn on. */
 export function showFrame(frameId: string): void {
   const s = session();
-  if (s.scenesView === "table") s.setScenesView("list"); // the table covers the page
   if (drawnFrameId()) return openFrame(frameId);
   s.setTab("storyboards");
   s.setBoardView("frames");

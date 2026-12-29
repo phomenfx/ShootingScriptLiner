@@ -1,5 +1,5 @@
 /*
- * Copying, pasting and duplicating shots and scenes in the Scenes list.
+ * Copying, pasting and duplicating shots and scenes in the Outliner.
  * Copies take the shot or scene settings only. Lines and notes stay where they
  * are on the script, linked to the original.
  */

@@ -11,7 +11,6 @@ import { project, session } from "./shared";
 import { jumpToScene, jumpToShot } from "./view";
 
 function showPage(page: number): void {
-  if (session().scenesView === "table") session().setScenesView("list"); // the table covers the page
   session().setTab("script");
   session().setViewerPage(page);
   session().setActivePage(page);
@@ -34,12 +33,10 @@ export function goTo(to: Place): void {
       return session().select("shot", to.id);
     }
     case "setup":
-      if (session().scenesView === "table") session().setScenesView("list");
       return void (findSetup(p, to.id) && showSetup(to.id));
     case "frame":
       return void (findFrame(p, to.id) && showFrame(to.id));
     case "board":
-      if (session().scenesView === "table") session().setScenesView("list");
       session().setTab("storyboards");
       session().setBoardView("pages");
       return session().setBoardId(to.id);
@@ -70,7 +67,6 @@ export const openSearch = (): void => session().setSearchOpen(true);
 
 /** Looks for the same words in the script's own text. */
 export function findOnScript(query: string): void {
-  if (session().scenesView === "table") session().setScenesView("list");
   session().setTab("script");
   session().setFind({ open: true });
   void setFindQuery(query);

@@ -20,7 +20,7 @@ export function useAnnotationKeyboard(_pageNum: number) {
         return;
       }
 
-      if (["schedule", "onset"].includes(useSessionStore.getState().tab)) return; // nothing to draw on
+      if (["shotlist", "onset"].includes(useSessionStore.getState().tab)) return; // nothing to draw on
       const tool = toolForKey(e.key, toolKeybinds);
       // The script has no eraser.
       if (tool === "eraser" && !currentSheet()) return;

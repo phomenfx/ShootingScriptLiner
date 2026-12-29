@@ -32,8 +32,8 @@ export function SetList() {
     const takes = row.shot && counts.get(row.shot.id);
     return (
       <>
-        {row.start !== undefined && <span className="setup-shots">{formatClock(row.start)}</span>}
-        {takes && <span className="setup-shots">{plural(takes, "take")}</span>}
+        {row.start !== undefined && <span className="row-days">{formatClock(row.start)}</span>}
+        {takes && <span className="row-days">{plural(takes, "take")}</span>}
         {row.shot && row.shot.status !== "planned" && <ChoiceMark field="status" value={row.shot.status} title={choiceLabel("status", row.shot.status, project.settings.lists)} />}
       </>
     );
@@ -89,7 +89,7 @@ export function SetList() {
         <div role="row" tabIndex={0} aria-selected={sound} className={sound ? "shot-row setup-row onset-sound selected" : "shot-row setup-row onset-sound"} onClick={commands.showSound} onKeyDown={(e) => e.key === "Enter" && commands.showSound()}>
           <span className="setup-name">Sound only</span>
           <span className="setup-about">Room tone, wild lines</span>
-          {recordings > 0 && <span className="setup-shots">{recordings}</span>}
+          {recordings > 0 && <span className="row-days">{recordings}</span>}
         </div>
       </div>
     </div>
