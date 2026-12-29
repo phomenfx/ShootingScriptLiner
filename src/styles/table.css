@@ -408,7 +408,7 @@
 
 /* Scenes hold setups and setups hold shots, like folders: tinted rows, with their colors down the side of what is in them. */
 .schedule-table .is-scene:not(.selected) td {
-  background-color: color-mix(in srgb, var(--scene) 20%, var(--color-card));
+  background-color: color-mix(in srgb, var(--row-tint, var(--scene)) 20%, var(--color-card));
 }
 
 .schedule-table .is-scene td {
@@ -417,7 +417,7 @@
 }
 
 .schedule-table .is-setup:not(.selected) td {
-  background-color: color-mix(in srgb, var(--unit) 10%, var(--color-card));
+  background-color: color-mix(in srgb, var(--row-tint, var(--unit)) 10%, var(--color-card));
 }
 
 /* A row in a blue looks much like a selected one, so that has lines around it too. */

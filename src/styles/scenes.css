@@ -524,6 +524,11 @@ div.scene-list-empty p {
   white-space: nowrap;
 }
 
+/* With row colors off the rows are gray. What is down their side keeps its color. */
+.plain-rows {
+  --row-tint: var(--color-text-muted);
+}
+
 /* Scenes hold setups and setups hold shots, like folders: tinted rows, with their colors down the side of what is in them. */
 .scene-block,
 .setup-folder {
@@ -539,19 +544,19 @@ div.scene-list-empty p {
 }
 
 .scene-block .scene-row:not(.selected) {
-  background: color-mix(in srgb, var(--unit) 20%, transparent);
+  background: color-mix(in srgb, var(--row-tint, var(--unit)) 20%, transparent);
 }
 
 .setup-folder .is-setup:not(.selected) {
-  background: color-mix(in srgb, var(--unit) 12%, transparent);
+  background: color-mix(in srgb, var(--row-tint, var(--unit)) 12%, transparent);
 }
 
 .scene-block .scene-row:not(.selected):hover {
-  background: color-mix(in srgb, var(--unit) 28%, transparent);
+  background: color-mix(in srgb, var(--row-tint, var(--unit)) 28%, transparent);
 }
 
 .setup-folder .is-setup:not(.selected):hover {
-  background: color-mix(in srgb, var(--unit) 20%, transparent);
+  background: color-mix(in srgb, var(--row-tint, var(--unit)) 20%, transparent);
 }
 
 /* A row in a blue looks much like a selected one, so that has lines around it too. */

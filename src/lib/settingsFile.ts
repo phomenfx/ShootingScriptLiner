@@ -35,7 +35,7 @@ export const SETTINGS_FILE_NAME = "shooting-script-liner-settings.jsonc";
 export type FileSettings = Pick<
   PrefsValues,
   | "colorTheme" | "uiScale" | "lengthUnit" | "viewerLayoutMode" | "viewerZoomPercent" | "showActionBar" | "actionBarSwatches"
-  | "alignmentGuides" | "rulers" | "rulerUnit" | "toolHints"
+  | "alignmentGuides" | "rulers" | "rulerUnit" | "toolHints" | "rowColors"
   | "confirmDeletes" | "lineHitTolerancePx" | "touchFingers" | "autosave" | "autosaveSeconds" | "restorePoints"
   | "maxMountedPdfPages" | "tableZoom" | "toolKeybinds" | "shortcuts" | "suggestionDefaults" | "coveragePatterns" | "fieldsOffDefaults" | "linedPdf" | "shotListPdf"
 >;
@@ -147,6 +147,7 @@ const ENTRIES: Entry[] = [
   plain("view.actionBarSwatches", "actionBarSwatches", 'Where the action bar\'s color swatches open: "above" or "below"', oneOf(["above", "below"])),
   plain("view.alignmentGuides", "alignmentGuides", "Show guides, with a gentle pull, when a dragged mark lines up with another: true or false", bool),
   plain("view.toolHints", "toolHints", "Show a line of help under the script for the tool in use: true or false", bool),
+  plain("view.rowColors", "rowColors", "Tint scene and setup rows with their color in the lists: true or false", bool),
   plain("view.rulers", "rulers", "Show rulers beside the script, and the guide lines dragged out of them: true or false", bool),
   plain("view.rulerUnit", "rulerUnit", 'What the rulers measure in: "in" (inches), "cm" (centimeters), "mm" (millimeters) or "pt" (points)', oneOf(["in", "cm", "mm", "pt"])),
 
@@ -374,7 +375,7 @@ export function fileSettingsOf(p: PrefsValues): FileSettings {
   return {
     colorTheme: p.colorTheme, uiScale: p.uiScale, lengthUnit: p.lengthUnit, viewerLayoutMode: p.viewerLayoutMode,
     viewerZoomPercent: p.viewerZoomPercent, showActionBar: p.showActionBar, actionBarSwatches: p.actionBarSwatches,
-    alignmentGuides: p.alignmentGuides, rulers: p.rulers, rulerUnit: p.rulerUnit, toolHints: p.toolHints,
+    alignmentGuides: p.alignmentGuides, rulers: p.rulers, rulerUnit: p.rulerUnit, toolHints: p.toolHints, rowColors: p.rowColors,
     confirmDeletes: p.confirmDeletes, lineHitTolerancePx: p.lineHitTolerancePx, touchFingers: p.touchFingers,
     autosave: p.autosave, autosaveSeconds: p.autosaveSeconds, restorePoints: p.restorePoints, maxMountedPdfPages: p.maxMountedPdfPages,
     tableZoom: p.tableZoom, toolKeybinds: p.toolKeybinds, shortcuts: p.shortcuts,

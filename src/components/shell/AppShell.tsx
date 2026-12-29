@@ -41,6 +41,7 @@ function useHeight() {
  */
 export function AppShell({ topBar, notices, properties, script, scenes, scenesTools, takes, shots }: AppShellProps) {
   const panels = usePrefsStore((s) => s.panels);
+  const rowColors = usePrefsStore((s) => s.rowColors);
   // Without the Outliner the page has its room too.
   const outliner = useSessionStore(hasOutliner);
   const onSet = useSessionStore(isOnSet);
@@ -126,7 +127,7 @@ export function AppShell({ topBar, notices, properties, script, scenes, scenesTo
   };
 
   return (
-    <div className="app-shell" data-shell={mode === "upright" && !upright ? "wide" : mode}>
+    <div className={rowColors ? "app-shell" : "app-shell plain-rows"} data-shell={mode === "upright" && !upright ? "wide" : mode}>
       <div className="shell-top">
         {topBar}
         {notices}

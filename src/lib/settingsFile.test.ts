@@ -6,7 +6,7 @@ import { readSettingsFile, stripJsonComments, writeSettingsFile, type FileSettin
 
 const base: FileSettings = {
   colorTheme: "dark", uiScale: 100, lengthUnit: "pt", viewerLayoutMode: "spread", viewerZoomPercent: 100,
-  showActionBar: true, actionBarSwatches: "above", alignmentGuides: false, rulers: false, rulerUnit: "in", toolHints: true, confirmDeletes: true, lineHitTolerancePx: 12, touchFingers: "auto",
+  showActionBar: true, actionBarSwatches: "above", alignmentGuides: false, rulers: false, rulerUnit: "in", toolHints: true, rowColors: true, confirmDeletes: true, lineHitTolerancePx: 12, touchFingers: "auto",
   autosave: true, autosaveSeconds: 3, restorePoints: 5, maxMountedPdfPages: 10, tableZoom: 1,
   toolKeybinds: { ...DEFAULT_TOOL_KEYBINDS }, shortcuts: {}, suggestionDefaults: {}, coveragePatterns: null, fieldsOffDefaults: [],
   linedPdf: DEFAULT_PDF_OPTIONS, shotListPdf: DEFAULT_SHOT_LIST_PDF,

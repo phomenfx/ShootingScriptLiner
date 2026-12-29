@@ -181,6 +181,13 @@ export function TopBar() {
       onChange: commands.toggleTableView,
     },
     {
+      kind: "check",
+      label: "Row colors",
+      hint: "Tints scenes and setups with their color in the Outliner, the schedule and On set",
+      checked: prefs.rowColors,
+      onChange: prefs.setRowColors,
+    },
+    {
       kind: "sub",
       label: "Guides",
       entries: [

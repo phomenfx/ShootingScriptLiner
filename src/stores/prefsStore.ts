@@ -73,6 +73,8 @@ export type PrefsValues = {
   rulers: boolean;
   /** One line under the script on what the tool in use can do. */
   toolHints: boolean;
+  /** Scene and setup rows have a tint of their color in the lists. */
+  rowColors: boolean;
   /** What the rulers measure in (forms use `lengthUnit`). */
   rulerUnit: RulerUnit;
   /** Side panel widths, collapse state and order. */
@@ -142,6 +144,7 @@ type PrefsState = PrefsValues & {
   setAlignmentGuides: (on: boolean) => void;
   setRulers: (on: boolean) => void;
   setToolHints: (on: boolean) => void;
+  setRowColors: (on: boolean) => void;
   setRulerUnit: (unit: RulerUnit) => void;
   setPanelWidth: (panel: SidePanel, px: number) => void;
   resetPanelWidth: (panel: SidePanel) => void;
@@ -259,6 +262,7 @@ export const usePrefsStore = create<PrefsState>()(
       alignmentGuides: false,
       rulers: false,
       toolHints: true,
+      rowColors: true,
       rulerUnit: "in",
       panels: defaultPanelPrefs(),
       foldedGroups: {},
@@ -342,6 +346,7 @@ export const usePrefsStore = create<PrefsState>()(
       setAlignmentGuides: (alignmentGuides) => set({ alignmentGuides }),
       setRulers: (rulers) => set({ rulers }),
       setToolHints: (toolHints) => set({ toolHints }),
+      setRowColors: (rowColors) => set({ rowColors }),
       setRulerUnit: (rulerUnit) => set({ rulerUnit }),
       setPanelWidth: (panel, px) =>
         set((s) => ({
@@ -429,6 +434,7 @@ export const usePrefsStore = create<PrefsState>()(
           alignmentGuides: s.alignmentGuides === true,
           rulers: s.rulers === true,
           toolHints: s.toolHints !== false,
+          rowColors: s.rowColors !== false,
           rulerUnit: isRulerUnit(s.rulerUnit) ? s.rulerUnit : "in",
           autosave: s.autosave !== false,
           autosaveSeconds: typeof s.autosaveSeconds === "number" && s.autosaveSeconds > 0 ? s.autosaveSeconds : 3,
@@ -465,6 +471,7 @@ export const usePrefsStore = create<PrefsState>()(
         alignmentGuides,
         rulers,
         toolHints,
+        rowColors,
         rulerUnit,
         panels,
         foldedGroups,
@@ -501,6 +508,7 @@ export const usePrefsStore = create<PrefsState>()(
         alignmentGuides,
         rulers,
         toolHints,
+        rowColors,
         rulerUnit,
         panels,
         foldedGroups,

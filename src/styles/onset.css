@@ -19,7 +19,7 @@
 .onset-list .is-setup {
   margin-left: 1px;
   border-left: 3px solid var(--unit);
-  background: color-mix(in srgb, var(--unit) 12%, transparent);
+  background: color-mix(in srgb, var(--row-tint, var(--unit)) 12%, transparent);
 }
 
 .onset-list .in-setup {
