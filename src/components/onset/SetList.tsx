@@ -1,5 +1,5 @@
 /* In place of the Outliner on the On set tab: what is shot on a day, in order, and the sound recorded with no shot. */
-import { Plus } from "lucide-react";
+import { AudioLines, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import * as commands from "../../commands";
 import { choiceLabel } from "../../model/registry";
@@ -83,14 +83,18 @@ export function SetList() {
           <Plus size={13} strokeWidth={2} /> Shot
         </button>
       </div>
+      {/* Always in view, over the shots: room tone and the like can be recorded at any time. */}
+      <div role="button" tabIndex={0} aria-pressed={sound} title="Sound recorded with no shot" className={sound ? "shot-row setup-row onset-sound selected" : "shot-row setup-row onset-sound"} onClick={commands.showSound} onKeyDown={(e) => e.key === "Enter" && commands.showSound()}>
+        <AudioLines size={14} strokeWidth={1.75} />
+        <span className="setup-name">
+          Sound<span className="onset-sound-only"> only</span>
+        </span>
+        <span className="setup-about">Room tone, wild lines</span>
+        {recordings > 0 && <span className="row-days">{recordings}</span>}
+      </div>
       <div className="scene-list onset-list" ref={list} role="grid" aria-label="Shots of the day">
         {rows.length === 0 && <p className="scene-list-empty">{dayId ? "Nothing is on this day." : project.scenes.length === 0 ? "No shots yet. Add scenes and shots in the Script tab." : "Everything is on a day."}</p>}
         {rows.map(line)}
-        <div role="row" tabIndex={0} aria-selected={sound} className={sound ? "shot-row setup-row onset-sound selected" : "shot-row setup-row onset-sound"} onClick={commands.showSound} onKeyDown={(e) => e.key === "Enter" && commands.showSound()}>
-          <span className="setup-name">Sound only</span>
-          <span className="setup-about">Room tone, wild lines</span>
-          {recordings > 0 && <span className="row-days">{recordings}</span>}
-        </div>
       </div>
     </div>
   );

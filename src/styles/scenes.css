@@ -599,7 +599,7 @@ div.scene-list-empty p {
 
 /* The shortest: only numbers and status. */
 @container (max-width: 9rem) {
-  .scene-panel :is(.scene-heading, .shot-fields, .setup-about, .row-days, .revision-chip, .scene-search, .tool-btn.icon),
+  .scene-panel :is(.onset-sound-only, .scene-heading, .shot-fields, .setup-about, .row-days, .revision-chip, .scene-search, .tool-btn.icon),
   .scene-panel .status-planned {
     display: none;
   }
