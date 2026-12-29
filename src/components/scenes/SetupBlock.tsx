@@ -42,6 +42,7 @@ export function SetupBlock({ listed: { setup, shots, items }, scene, project, fo
         aria-selected={selected}
         data-setup-id={id}
         className={["shot-row setup-row is-setup", selected && "selected", drag.over && "drop-in"].filter(Boolean).join(" ")}
+        onPointerDown={drag.onPointerDown}
         onClick={pick}
         onKeyDown={(e) => {
           if (e.target !== e.currentTarget) return;

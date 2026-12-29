@@ -571,7 +571,7 @@ div.scene-list-empty p {
 
 /* The short list: number, shot type, subject and status. The rest is in the right-click menu and in a wider one. */
 @container (max-width: 17.5rem) {
-  .scene-panel :is(.drag-handle, .eye, .shot-additionalInfo, .on-hover),
+  .scene-panel :is(.drag-handle svg, .eye, .shot-additionalInfo, .on-hover),
   .scene-panel .slot[class*="priority-"],
   .onset-shots :is(.of-setup, .row-days) {
     display: none;
@@ -579,6 +579,22 @@ div.scene-list-empty p {
 
   .outliner .setup-folder .shot-row:not(.is-setup) {
     padding-left: 1rem;
+  }
+
+  /* The grip takes no room: it lies over a shot's dot, and over a scene's or setup's number. */
+  .outliner :is(.scene-row, .shot-row) {
+    position: relative;
+  }
+
+  .outliner .drag-handle {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 1.75rem;
+    height: auto;
+  }
+
+  .outliner :is(.scene-row, .is-setup) > .drag-handle {
+    left: 1.75rem;
   }
 
   /* A shot's word is a dot in its color, as in the Outliner. */

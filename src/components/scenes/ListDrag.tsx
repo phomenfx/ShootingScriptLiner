@@ -7,7 +7,7 @@ import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, useSensor, useS
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type PointerEvent, type ReactNode } from "react";
 import { applyLinking } from "../../commands";
 import { outlinerCollisionDetection } from "../../lib/dndCollision";
 import { moveScene } from "../../model/edits";
@@ -29,7 +29,7 @@ type RowDrag = Omit<ListRow, "type"> & {
   disabled: boolean;
 };
 
-/** Makes a row one that can be dragged, by its grip. */
+/** Makes a row one that can be dragged: by its grip, or with a mouse from anywhere on it. A finger on the rest of it scrolls. */
 export function useRowDrag({ toDay, disabled, ...row }: RowDrag) {
   const { type, id, label } = row;
   const sortable = useSortable({
@@ -42,10 +42,15 @@ export function useRowDrag({ toDay, disabled, ...row }: RowDrag) {
       <GripVertical size={13} strokeWidth={1.75} />
     </span>
   );
+  const onPointerDown = (e: PointerEvent) => {
+    if (e.pointerType === "mouse" && !(e.target as Element).closest("input")) sortable.listeners?.onPointerDown(e);
+  };
   return {
     ref: sortable.setNodeRef,
     style: { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition },
     grip,
+    /** For the row itself. */
+    onPointerDown,
     dragging: sortable.isDragging,
     /** Something from another folder would go here. Rows of the same one move aside instead. */
     over: sortable.isOver && sortable.activeIndex < 0,

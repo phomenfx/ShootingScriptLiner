@@ -291,6 +291,7 @@ export function ShotRow({
         drag.dragging ? "is-dragging" : "",
         drag.over ? "drop-above" : "",
       ].join(" ")}
+      onPointerDown={drag.onPointerDown}
       onClick={onRowClick}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
@@ -439,6 +440,7 @@ export function SceneBlock({
         aria-selected={selected}
         className={`scene-row ${selected ? "selected" : ""}`}
         data-scene-id={scene.id}
+        onPointerDown={drag.onPointerDown}
         onClick={onSelect}
         onKeyDown={(e) => {
           if (e.target !== e.currentTarget) return;
