@@ -1,4 +1,4 @@
-/* The left panel on the On set tab: what is shot on a day, in order, and the sound recorded with no shot. */
+/* The list on the On set tab, where the Outliner is on the others: what is shot on a day, in order, and the sound recorded with no shot. */
 import { Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import * as commands from "../../commands";

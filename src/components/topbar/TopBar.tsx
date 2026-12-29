@@ -154,15 +154,16 @@ export function TopBar() {
     SEPARATOR,
     {
       kind: "check",
-      label: onSet ? "Shots panel" : "Properties panel",
-      checked: !prefs.panels.collapsed.properties,
+      label: "Properties panel",
+      checked: !prefs.panels.collapsed.properties && !onSet,
+      disabled: onSet,
       onChange: (shown) => prefs.setPanelCollapsed("properties", !shown),
     },
     {
       kind: "check",
-      label: "Outliner",
-      checked: !prefs.panels.collapsed.scenes && outliner,
-      disabled: !outliner,
+      label: onSet ? "Shots panel" : "Outliner",
+      checked: !prefs.panels.collapsed.scenes && (outliner || onSet),
+      disabled: !outliner && !onSet,
       onChange: (shown) => prefs.setPanelCollapsed("scenes", !shown),
     },
     {

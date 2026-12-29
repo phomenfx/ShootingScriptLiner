@@ -4,14 +4,15 @@
  * The script stays mounted behind the others, so it keeps its place, and shows
  * beside the takes.
  */
-import type { KeyboardEvent } from "react";
+import type { CSSProperties, KeyboardEvent } from "react";
 import * as commands from "../../commands";
 import { fieldOn } from "../../model/shotFields";
 import { shownTab, showsScript, SheetContext } from "../../stores/drawing";
+import { usePrefsStore } from "../../stores/prefsStore";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore, type StageTab } from "../../stores/sessionStore";
 import { ProjectCheck } from "../ProjectCheck";
-import { TakePanel } from "../onset/TakePanel";
+import { TakesSide } from "../onset/TakesSide";
 import { TableView } from "../scenes/TableView";
 import { ScriptPane } from "./ScriptPane";
 import { SheetViewer } from "./SheetViewer";
@@ -28,6 +29,7 @@ export function Stage() {
   const tab = useSessionStore((s) => s.tab);
   const setupsOn = useProjectStore((s) => fieldOn(s.project, "setup"));
   const shown = useProjectStore((s) => shownTab(s.project, tab));
+  const { takesShare, swapSides } = usePrefsStore((s) => s.panels);
   const tabs = STAGE_TABS.filter((t) => t.id !== "setups" || setupsOn);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -48,17 +50,14 @@ export function Stage() {
           </button>
         ))}
       </div>
-      <div className={shown === "onset" ? "stage-body is-split" : "stage-body"}>
+      <div className={["stage-body", shown === "onset" && "is-split", swapSides && "is-swapped"].filter(Boolean).join(" ")} style={{ "--takes": `${takesShare * 100}%` } as CSSProperties}>
         <div className={showsScript(shown) ? "stage-page" : "stage-page is-behind"} aria-hidden={!showsScript(shown) || undefined}>
           <SheetContext.Provider value={null}>
             <ScriptPane />
           </SheetContext.Provider>
         </div>
-        {shown !== "script" && (
-          <div className="stage-page">
-            {shown === "onset" ? <TakePanel /> : shown === "table" ? <TableView /> : <SheetViewer key={shown} tab={shown} />}
-          </div>
-        )}
+        {shown === "onset" && <TakesSide />}
+        {shown !== "script" && shown !== "onset" && <div className="stage-page">{shown === "table" ? <TableView /> : <SheetViewer key={shown} tab={shown} />}</div>}
       </div>
       <ProjectCheck />
     </div>

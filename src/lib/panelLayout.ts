@@ -9,11 +9,17 @@ export type PanelPrefs = {
   widthPx: Record<SidePanel, number>;
   collapsed: Record<SidePanel, boolean>;
   placement: Record<SidePanel, PanelPlacement>;
-  /** Off: Properties left, Scenes right. On: the other way round. */
+  /** Off: Properties left, Outliner right. On: the other way round. */
   swapSides: boolean;
+  /** How much of the On set tab the takes have beside the script, 0 to 1. */
+  takesShare: number;
 };
 
 export const DEFAULT_PANEL_WIDTH_PX: Record<SidePanel, number> = { properties: 300, scenes: 320 };
+/** The takes start with the most room, for their table and two columns of fields. */
+export const DEFAULT_TAKES_SHARE = 0.6;
+export const MIN_TAKES_SHARE = 0.3;
+export const MAX_TAKES_SHARE = 0.75;
 export const MIN_PANEL_WIDTH_PX = 240;
 export const MAX_PANEL_WIDTH_PX = 640;
 /** One side panel may take at most this share of the window. */
@@ -38,6 +44,7 @@ export function defaultPanelPrefs(): PanelPrefs {
     collapsed: { properties: false, scenes: false },
     placement: { properties: "docked", scenes: "docked" },
     swapSides: false,
+    takesShare: DEFAULT_TAKES_SHARE,
   };
 }
 
@@ -49,6 +56,10 @@ export function clampPanelWidthPx(panel: SidePanel, value: number, viewportWidth
     max = Math.max(MIN_PANEL_WIDTH_PX, Math.min(max, viewportWidth * MAX_PANEL_WIDTH_RATIO));
   }
   return Math.round(Math.max(MIN_PANEL_WIDTH_PX, Math.min(max, n)));
+}
+
+export function clampTakesShare(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(MIN_TAKES_SHARE, Math.min(MAX_TAKES_SHARE, value)) : DEFAULT_TAKES_SHARE;
 }
 
 /** Which panel is on which side. */

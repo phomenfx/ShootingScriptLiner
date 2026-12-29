@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PANEL_WIDTH_PX,
+  DEFAULT_TAKES_SHARE,
   MAX_PANEL_WIDTH_PX,
+  MAX_TAKES_SHARE,
   MIN_PANEL_WIDTH_PX,
+  MIN_TAKES_SHARE,
   clampPanelWidthPx,
+  clampTakesShare,
   draggedPanelWidthPx,
   panelSides,
 } from "./panelLayout";
@@ -21,7 +25,11 @@ describe("panelLayout", () => {
     expect(clampPanelWidthPx("scenes", 600, 500)).toBe(MIN_PANEL_WIDTH_PX);
   });
 
-  it("puts Properties left and Scenes right unless swapped", () => {
+  it("keeps room for both the takes and the script", () => {
+    expect([0.5, 0, 2, undefined, Number.NaN, "wide"].map(clampTakesShare)).toEqual([0.5, MIN_TAKES_SHARE, MAX_TAKES_SHARE, ...Array<number>(3).fill(DEFAULT_TAKES_SHARE)]);
+  });
+
+  it("puts Properties left and the Outliner right unless swapped", () => {
     expect(panelSides(false)).toEqual({ left: "properties", right: "scenes" });
     expect(panelSides(true)).toEqual({ left: "scenes", right: "properties" });
   });

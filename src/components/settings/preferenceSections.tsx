@@ -79,7 +79,7 @@ export const appearanceSection = ({ prefs }: SettingsParts): Section => ({
           value={prefs.panels.swapSides ? "scenes" : "properties"}
           options={[
             { value: "properties", label: "Properties left" },
-            { value: "scenes", label: "Scenes left" },
+            { value: "scenes", label: "Outliner left" },
           ]}
           onChange={(left) => prefs.setSwapSides(left === "scenes")}
         />

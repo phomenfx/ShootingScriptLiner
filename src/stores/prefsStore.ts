@@ -22,7 +22,9 @@ import {
 } from "../lib/appPreferences";
 import {
   clampPanelWidthPx,
+  clampTakesShare,
   DEFAULT_PANEL_WIDTH_PX,
+  DEFAULT_TAKES_SHARE,
   defaultPanelPrefs,
   type PanelPrefs,
   type SidePanel,
@@ -133,6 +135,8 @@ type PrefsState = PrefsValues & {
   resetPanelWidth: (panel: SidePanel) => void;
   setPanelCollapsed: (panel: SidePanel, collapsed: boolean) => void;
   setSwapSides: (swap: boolean) => void;
+  /** How much room the takes have beside the script. Without a value, as much as at first. */
+  setTakesShare: (share?: number) => void;
   setGroupFolded: (group: string, folded: boolean) => void;
   setTableColumnHidden: (column: string, hidden: boolean) => void;
   showAllTableColumns: () => void;
@@ -276,7 +280,7 @@ export const usePrefsStore = create<PrefsState>()(
       },
       setConfirmDeletes: (confirmDeletes) => set({ confirmDeletes }),
       resetPanelWidths: () =>
-        set((s) => ({ panels: { ...s.panels, widthPx: { ...DEFAULT_PANEL_WIDTH_PX } } })),
+        set((s) => ({ panels: { ...s.panels, widthPx: { ...DEFAULT_PANEL_WIDTH_PX }, takesShare: DEFAULT_TAKES_SHARE } })),
       setViewerLayoutMode: (viewerLayoutMode) => set({ viewerLayoutMode }),
       setToolKeybind: (tool, key) => get().setShortcut(toolShortcutId(tool), key),
       setShortcut: (id, combo) => {
@@ -341,6 +345,7 @@ export const usePrefsStore = create<PrefsState>()(
           panels: { ...s.panels, collapsed: { ...s.panels.collapsed, [panel]: collapsed } },
         })),
       setSwapSides: (swapSides) => set((s) => ({ panels: { ...s.panels, swapSides } })),
+      setTakesShare: (share) => set((s) => ({ panels: { ...s.panels, takesShare: clampTakesShare(share) } })),
       setGroupFolded: (group, folded) =>
         set((s) => {
           const foldedGroups = { ...s.foldedGroups };
@@ -418,6 +423,7 @@ export const usePrefsStore = create<PrefsState>()(
             collapsed: { ...d.collapsed, ...s.panels?.collapsed },
             placement: { ...d.placement, ...s.panels?.placement },
             swapSides: s.panels?.swapSides ?? d.swapSides,
+            takesShare: clampTakesShare(s.panels?.takesShare),
           },
         };
       },

@@ -1,5 +1,5 @@
 /*
- * The right half of the On set tab: the shot that is up, its takes, and the
+ * Beside the script on the On set tab: the shot that is up, its takes, and the
  * fields it is filmed with. Or the day's sound with no shot.
  */
 import { Check, Plus, Square, Timer, Trash2 } from "lucide-react";

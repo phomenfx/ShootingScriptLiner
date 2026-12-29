@@ -11,7 +11,7 @@ type AppShellProps = {
   properties: ReactNode;
   script: ReactNode;
   scenes: ReactNode;
-  /** In place of Properties on the On set tab, which has the whole other side for its takes. */
+  /** In place of the Outliner on the On set tab. Its takes, beside the script, are in place of Properties. */
   shots: ReactNode;
 };
 
@@ -41,14 +41,15 @@ export function AppShell({ topBar, notices, properties, script, scenes, shots }:
   const resetPanelWidth = usePrefsStore((s) => s.resetPanelWidth);
   const setPanelCollapsed = usePrefsStore((s) => s.setPanelCollapsed);
 
-  const content: Record<SidePanel, ReactNode> = { properties: onSet ? shots : properties, scenes };
+  const content: Record<SidePanel, ReactNode> = { properties, scenes: onSet ? shots : scenes };
+  const isThere = (panel: SidePanel) => (panel === "scenes" ? outliner || onSet : !onSet);
   const sides = panelSides(panels.swapSides);
   const windowWidth = useWindowWidth();
   // Wide: each panel opens and folds by itself. Narrower: one at a time; narrowest: it slides over the script.
   const mode = shellMode(windowWidth);
   const compactPanel = useSessionStore((s) => s.compactPanel);
   const setCompactPanel = useSessionStore((s) => s.setCompactPanel);
-  const openOne = onSet && compactPanel ? "properties" : compactPanel;
+  const openOne = onSet && compactPanel ? "scenes" : compactPanel;
   // Mid-size windows: picking a mark on the script brings its Properties into view.
   // (Picking shots in the Outliner keeps it open.)
   const selectionKey = useSessionStore((s) => (s.selection?.kind === "mark" ? s.selection.ids.join(",") : ""));
@@ -67,7 +68,7 @@ export function AppShell({ topBar, notices, properties, script, scenes, shots }:
 
   const sidePanel = (side: "left" | "right") => {
     const panel = sides[side];
-    if (!outliner && panel === "scenes") return null;
+    if (!isThere(panel)) return null;
     const title = onSet ? "Shots" : TITLES[panel];
     const collapsed = isCollapsed(panel);
     const slides = overlay && !collapsed;
@@ -108,14 +109,14 @@ export function AppShell({ topBar, notices, properties, script, scenes, shots }:
       <main
         className="shell-main"
         style={{
-          gridTemplateColumns: [sides.left, null, sides.right].flatMap((panel) => (!panel ? "minmax(0, 1fr)" : !outliner && panel === "scenes" ? [] : `${columnWidth(panel)}px`)).join(" "),
+          gridTemplateColumns: [sides.left, null, sides.right].flatMap((panel) => (!panel ? "minmax(0, 1fr)" : isThere(panel) ? `${columnWidth(panel)}px` : [])).join(" "),
         }}
       >
         {sidePanel("left")}
         <section className="panel shell-script" aria-label="Page">
           {script}
           {/* A panel sliding over the script closes when the script is tapped. */}
-          {overlay && openOne && (outliner || openOne !== "scenes") && (
+          {overlay && openOne && isThere(openOne) && (
             <button type="button" className="shell-scrim" aria-label={`Close ${onSet ? "Shots" : TITLES[openOne]}`} onClick={() => setCompactPanel(null)} />
           )}
         </section>

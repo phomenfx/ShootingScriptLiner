@@ -1,10 +1,14 @@
-/* The On set tab: the shots of the day, the script, and the takes with the shot's fields */
+/* The On set tab: the takes with the shot's fields, the script, and the shots of the day */
 
-/* ---------- the script beside the takes ---------- */
+/* ---------- the takes beside the script ---------- */
 
 .stage-body.is-split {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: var(--takes) minmax(0, 1fr);
+}
+
+.stage-body.is-split.is-swapped {
+  grid-template-columns: minmax(0, 1fr) var(--takes);
 }
 
 .is-split .stage-page {
@@ -13,8 +17,26 @@
   min-height: 0;
 }
 
+/* The takes are where Properties is on the other tabs. */
 .is-split .stage-page + .stage-page {
+  order: -1;
+  border-right: 1px solid var(--color-border);
+}
+
+.is-split .panel-resizer {
+  right: calc(-1 * var(--panel-gap));
+}
+
+.is-split.is-swapped .stage-page + .stage-page {
+  order: 0;
+  border-right: 0;
   border-left: 1px solid var(--color-border);
+}
+
+/* Clear of the script's scrollbar. */
+.is-split.is-swapped .panel-resizer {
+  right: auto;
+  left: 0;
 }
 
 /* The lines of the shots that aren't up. */
@@ -224,15 +246,37 @@
   }
 }
 
+/* The status and the button go under the shot's name. */
+@container (max-width: 28rem) {
+  .take-head {
+    flex-wrap: wrap;
+  }
+
+  .take-head > .setup-about {
+    flex: 1 1 60%;
+  }
+
+  .take-head > .pf-input {
+    flex: 1;
+  }
+}
+
 /* In a narrow window the script is over the takes. */
 @media (max-width: 900px) {
-  .stage-body.is-split {
+  .stage-body.is-split,
+  .stage-body.is-split.is-swapped {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
   }
 
-  .is-split .stage-page + .stage-page {
+  .is-split .stage-page + .stage-page,
+  .is-split.is-swapped .stage-page + .stage-page {
+    order: 0;
+    border-width: 1px 0 0;
     border-top: 1px solid var(--color-border);
-    border-left: 0;
+  }
+
+  .is-split .panel-resizer {
+    display: none;
   }
 }

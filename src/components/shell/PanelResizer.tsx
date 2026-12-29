@@ -9,14 +9,16 @@ type PanelResizerProps = {
   label: string;
   side: "left" | "right";
   widthPx: number;
+  min?: number;
+  max?: number;
   onResize: (widthPx: number) => void;
   onReset: () => void;
 };
 
 const KEY_STEP_PX = 16;
 
-/** The inner edge of a side panel: drag to resize, double-click to reset, arrow keys to nudge. */
-export function PanelResizer({ label, side, widthPx, onResize, onReset }: PanelResizerProps) {
+/** The inner edge of a side panel, or of the takes: drag to resize, double-click to reset, arrow keys to nudge. */
+export function PanelResizer({ label, side, widthPx, min = MIN_PANEL_WIDTH_PX, max = MAX_PANEL_WIDTH_PX, onResize, onReset }: PanelResizerProps) {
   const drag = useRef<{ startX: number; startWidth: number } | null>(null);
   const lastClickAt = useRef(0);
 
@@ -48,8 +50,8 @@ export function PanelResizer({ label, side, widthPx, onResize, onReset }: PanelR
       aria-orientation="vertical"
       aria-label={`Resize ${label}`}
       aria-valuenow={widthPx}
-      aria-valuemin={MIN_PANEL_WIDTH_PX}
-      aria-valuemax={MAX_PANEL_WIDTH_PX}
+      aria-valuemin={min}
+      aria-valuemax={max}
       title="Drag to resize. Double-click to reset."
       onPointerDown={(e) => {
         if (e.button !== 0) return;
