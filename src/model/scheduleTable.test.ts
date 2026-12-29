@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createProject, createScene } from "./defaults";
 import type { Edit } from "./edits";
 import { addToDay, dayPlans, itemId, putOnDay, rowOf, shotRows, takeOffDays } from "./schedule";
-import { dayColumns, rowName, setRowMinutes } from "./scheduleTable";
+import { dayColumns, dayColumnUsual, MIXED, rowName, setRowMinutes } from "./scheduleTable";
 import type { Project, Shot } from "./types";
 
 const shot = (id: string, setupId?: string, more: Partial<Shot> = {}): Shot => ({ id, color: "#000000", visible: true, status: "planned", priority: "nice", ...(setupId ? { setupId } : {}), ...more });
@@ -29,7 +29,7 @@ function sample(): Project {
 const run = (project: Project, ...edits: Edit[]) => edits.reduce((p, edit) => edit(p), project);
 const cells = (project: Project, id: string) => {
   const row = rowOf(project, id)!;
-  return Object.fromEntries(dayColumns(project).map((column) => [column.id, column.read(project, row.scene!, row).text]));
+  return Object.fromEntries(dayColumns(project).filter((column) => dayColumnUsual(column.id)).map((column) => [column.id, column.read(project, row.scene!, row).text]));
 };
 const write = (id: string, columnId: string, text: string) => (project: Project) => dayColumns(project).find((column) => column.id === columnId)!.write!(project, rowOf(project, id)!, text)(project);
 const times = (project: Project) => ({ setup: project.scenes[0]!.setups![0]!.minutes, shots: project.scenes[0]!.shots.map((one) => one.estimatedMinutes) });
@@ -53,7 +53,53 @@ describe("cells", () => {
   it("leave times out when estimates are not used", () => {
     const project = sample();
     const off = { ...project, settings: { ...project.settings, fieldsOff: ["estimatedMinutes" as const] } };
-    expect(dayColumns(off).map((column) => column.id)).toEqual(["setup", "description", "status", "priority", "pages"]);
+    expect(dayColumns(off).map((column) => column.id).filter(dayColumnUsual)).toEqual(["setup", "description", "status", "priority", "pages"]);
+  });
+});
+
+describe("the shot list's other columns", () => {
+  const read = (project: Project, id: string, columnId: string) => {
+    const row = rowOf(project, id)!;
+    return dayColumns(project).find((column) => column.id === columnId)!.read(project, row.scene!, row);
+  };
+  const shots = (project: Project) => project.scenes[0]!.shots;
+
+  it("are the ones the schedule doesn't have already", () => {
+    const ids = dayColumns(sample()).map((column) => column.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toEqual(expect.arrayContaining(["type", "cast", "camera", "props"]));
+    expect(ids).not.toEqual(expect.arrayContaining(["subject"]));
+    expect(ids.at(-1)).toBe("minutes");
+  });
+
+  it("read and write the setup's own value in its row, which its shots follow", () => {
+    const project = sample();
+    expect(read(project, "a", "system")).toMatchObject({ text: "Dolly", inherited: false });
+    const next = write("a", "system", "Crane")(project);
+    expect(next.scenes[0]!.setups![0]!.defaults.system).toEqual(["Crane"]);
+    expect(shots(next)[0]).toBe(shots(project)[0]);
+    expect(read(next, `shot:${"a"}`, "system")).toMatchObject({ text: "Crane", inherited: true, from: "setup 1-1" });
+  });
+
+  it("say what a setup's shots share or how they differ, and set it for all of them", () => {
+    const project = run(sample(), write("shot:a", "type", "WS"), write("shot:a", "cast", "Ana; Ben"), write("shot:b", "cast", "Ben; Cleo"));
+    expect(read(project, "a", "type")).toEqual({ text: MIXED, inherited: true });
+    expect(read(project, "a", "cast")).toMatchObject({ text: "Ana; Ben; Cleo", inherited: true });
+    const same = write("a", "type", "CU")(project);
+    expect(shots(same).map((one) => one.type)).toEqual(["CU", "CU", "CU"]);
+    expect(read(same, "a", "type").text).toBe("CU");
+  });
+
+  it("lose nothing when a cell whose shots differ is left empty", () => {
+    const project = run(sample(), write("shot:a", "type", "WS"), write("shot:b", "type", "CU"));
+    expect(write("a", "type", " ")(project)).toBe(project);
+    expect(shots(write("a", "type", "")(write("a", "type", "MS")(project)))[0]).not.toHaveProperty("type");
+  });
+
+  it("are empty for time blocks", () => {
+    const project = sample();
+    const row = rowOf(project, "lunch")!;
+    expect(dayColumns(project).filter((column) => !dayColumnUsual(column.id)).map((column) => column.read(project, row.scene!, row).text).join("")).toBe("");
   });
 });
 

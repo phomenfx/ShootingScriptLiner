@@ -2,8 +2,7 @@
  * The setups as a table, in place of the shots: under their scenes in script
  * order, or as one list in the order they will be shot.
  */
-import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Columns3, Plus, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Search } from "lucide-react";
 import { useMemo } from "react";
 import * as commands from "../../commands";
 import { setupColor } from "../../model/colors";
@@ -20,7 +19,7 @@ import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { setupLinks } from "../boardMenus";
 import { openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
-import { GridCell, TableSwitch, TableZoom, useColumnHeads, useColumnOrder } from "./GridParts";
+import { ColumnsMenu, GridCell, TableSwitch, TableZoom, useColumnHeads, useColumnOrder } from "./GridParts";
 import { useGridCells } from "./useGridCells";
 
 const session = () => useSessionStore.getState();
@@ -54,14 +53,14 @@ export function SetupTable() {
   const order = useSessionStore((s) => s.setupOrder);
   const setOrder = useSessionStore((s) => s.setSetupOrder);
   const shown = usePrefsStore((s) => s.setupColumnsShown);
-  const setShown = usePrefsStore((s) => s.setSetupColumnShown);
+  const setShown = (id: string, on: boolean) => usePrefsStore.getState().setColumnShown("setups", id, on);
   const zoom = usePrefsStore((s) => s.tableZoom);
   const columnOrder = useColumnOrder("setups");
 
   const shooting = order === "shooting";
   const all = useMemo(() => orderColumns(setupColumns(project, shooting), columnOrder), [project, shooting, columnOrder]);
-  const isShown = (c: SetupColumn) => setupColumnFixed(c.id) || (shown[c.id] ?? setupColumnUsual(c.id));
-  const columns = all.filter(isShown);
+  const isShown = (id: string) => setupColumnFixed(id) || (shown[id] ?? setupColumnUsual(id));
+  const columns = all.filter((c) => isShown(c.id));
   const { widthOf, handle, headProps, headItems } = useColumnHeads("setups", all, columns);
   const needle = search.trim().toLowerCase();
   const matches = ({ scene, setup }: FoundSetup) => !needle || columns.some((c) => c.read(project, scene, setup).text.toLowerCase().includes(needle));
@@ -236,21 +235,7 @@ export function SetupTable() {
           </select>
         </label>
         <span className="shot-table-spacer" />
-        <Dropdown.Root modal={false}>
-          <Dropdown.Trigger className="tool-btn">
-            <Columns3 size={14} strokeWidth={1.75} /> Columns · {columns.length}
-          </Dropdown.Trigger>
-          <Dropdown.Portal>
-            <Dropdown.Content className="menu" align="end" sideOffset={4}>
-              {all.filter((c) => !setupColumnFixed(c.id)).map((c) => (
-                <Dropdown.CheckboxItem key={c.id} className="menu-item" checked={isShown(c)} onSelect={(e) => e.preventDefault()} onCheckedChange={(on) => setShown(c.id, on)}>
-                  <span className="menu-mark">{isShown(c) ? "✓" : ""}</span>
-                  <span className="menu-text">{c.label}</span>
-                </Dropdown.CheckboxItem>
-              ))}
-            </Dropdown.Content>
-          </Dropdown.Portal>
-        </Dropdown.Root>
+        <ColumnsMenu columns={all.filter((c) => !setupColumnFixed(c.id))} isShown={isShown} onShow={setShown} count={columns.length} />
         <button type="button" className="tool-btn" disabled={!targetScene} onClick={() => addSetup(targetScene)}>
           <Plus size={13} strokeWidth={2} /> Setup
         </button>

@@ -5,7 +5,7 @@
  */
 import { sceneNumber } from "../../model/numbering";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Columns3, Plus, Search, Square, SquareCheck, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Search, X } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, type RefObject } from "react";
 import * as commands from "../../commands";
 import { boardLinks } from "../boardMenus";
@@ -36,7 +36,7 @@ import type { Scene, Shot } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
-import { ChoiceMark, GridCell, TableSwitch, TableZoom, useColumnHeads, useColumnOrder } from "./GridParts";
+import { CheckCell, ChoiceMark, ColumnsMenu, GridCell, TableSwitch, TableZoom, useColumnHeads, useColumnOrder } from "./GridParts";
 import { KeepPlace } from "./KeepPlace";
 import { setupMenu } from "./setupMenu";
 import { useGridCells, type Cell } from "./useGridCells";
@@ -303,32 +303,7 @@ export function ShotTable() {
           </Dropdown.Portal>
         </Dropdown.Root>
         <span className="shot-table-spacer" />
-        <Dropdown.Root modal={false}>
-          <Dropdown.Trigger className="tool-btn">
-            <Columns3 size={14} strokeWidth={1.75} /> Columns · {columns.length}
-          </Dropdown.Trigger>
-          <Dropdown.Portal>
-            <Dropdown.Content className="menu" align="end" sideOffset={4}>
-              {ordered.filter((c) => c.id !== "shot").map((c) => (
-                <Dropdown.CheckboxItem
-                  key={c.id}
-                  className="menu-item"
-                  checked={!hidden.includes(c.id)}
-                  onSelect={(e) => e.preventDefault()}
-                  onCheckedChange={(on) => setColumnHidden(c.id, !on)}
-                >
-                  <span className="menu-mark">{hidden.includes(c.id) ? "" : "✓"}</span>
-                  <span className="menu-text">{c.label}</span>
-                </Dropdown.CheckboxItem>
-              ))}
-              <Dropdown.Separator className="menu-separator" />
-              <Dropdown.Item className="menu-item" onSelect={() => session().setSettingsOpen(true, "columns")}>
-                <span className="menu-mark" />
-                <span className="menu-text">Add or turn off columns…</span>
-              </Dropdown.Item>
-            </Dropdown.Content>
-          </Dropdown.Portal>
-        </Dropdown.Root>
+        <ColumnsMenu columns={ordered.filter((c) => c.id !== "shot")} isShown={(id) => !hidden.includes(id)} onShow={(id, on) => setColumnHidden(id, !on)} count={columns.length} />
         <button type="button" className="tool-btn" onClick={() => session().setImportOpen(true)}>
           Import…
         </button>
@@ -508,12 +483,7 @@ function shotCell(column: TableColumn, shot: Shot, text: string): React.ReactNod
         {text}
       </>
     );
-  if (column.cycles === "check") {
-    const checked = text === "Yes";
-    const Icon = checked ? SquareCheck : Square;
-    // Text that is neither yes nor no is shown as it is.
-    return text && !checked ? text : <Icon className={checked ? "table-check is-on" : "table-check"} size={14} strokeWidth={1.75} role="img" aria-label={checked ? "Yes" : "No"} />;
-  }
+  if (column.cycles === "check") return <CheckCell text={text} />;
   if (!column.cycles) return undefined;
   return (
     <ChoiceMark field={column.cycles} value={shot[column.cycles]}>

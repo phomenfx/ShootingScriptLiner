@@ -85,6 +85,8 @@ export type PrefsValues = {
   columnOrders: Partial<Record<Exclude<TableOf, "shots">, string[]>>;
   /** Setups table columns switched from how they start: shown or hidden. */
   setupColumnsShown: Record<string, boolean>;
+  /** The same for the schedule. */
+  scheduleColumnsShown: Record<string, boolean>;
   /** Shot list table zoom, 1 = 100%. */
   tableZoom: number;
   /** Export shot list PDF choices. */
@@ -148,7 +150,7 @@ type PrefsState = PrefsValues & {
   setTableColumnOrder: (table: TableOf, order: string[]) => void;
   /** A width in rem, or null for the column's normal width. */
   setTableColumnWidth: (column: string, width: number | null) => void;
-  setSetupColumnShown: (column: string, shown: boolean) => void;
+  setColumnShown: (table: "setups" | "schedule", column: string, shown: boolean) => void;
   setTableZoom: (zoom: number) => void;
   setShotListPdf: (options: ShotListPdfOptions) => void;
   setLinedPdf: (options: PdfExportOptions) => void;
@@ -258,6 +260,7 @@ export const usePrefsStore = create<PrefsState>()(
       columnOrders: {},
       tableColumnWidths: {},
       setupColumnsShown: {},
+      scheduleColumnsShown: {},
       tableZoom: 1,
       shotListPdf: DEFAULT_SHOT_LIST_PDF,
       linedPdf: DEFAULT_PDF_OPTIONS,
@@ -383,7 +386,8 @@ export const usePrefsStore = create<PrefsState>()(
           else tableColumnWidths[column] = width;
           return { tableColumnWidths };
         }),
-      setSetupColumnShown: (column, shown) => set((s) => ({ setupColumnsShown: { ...s.setupColumnsShown, [column]: shown } })),
+      setColumnShown: (table, column, shown) =>
+        set((s) => (table === "setups" ? { setupColumnsShown: { ...s.setupColumnsShown, [column]: shown } } : { scheduleColumnsShown: { ...s.scheduleColumnsShown, [column]: shown } })),
       setTableZoom: (zoom) => set({ tableZoom: clampTableZoom(zoom) }),
       setShotListPdf: (shotListPdf) => set({ shotListPdf }),
       setLinedPdf: (linedPdf) => set({ linedPdf }),
@@ -408,6 +412,7 @@ export const usePrefsStore = create<PrefsState>()(
           columnOrders: s.columnOrders && typeof s.columnOrders === "object" ? s.columnOrders : {},
           tableColumnWidths: s.tableColumnWidths && typeof s.tableColumnWidths === "object" ? s.tableColumnWidths : {},
           setupColumnsShown: s.setupColumnsShown && typeof s.setupColumnsShown === "object" ? s.setupColumnsShown : {},
+          scheduleColumnsShown: s.scheduleColumnsShown && typeof s.scheduleColumnsShown === "object" ? s.scheduleColumnsShown : {},
           tableZoom: typeof s.tableZoom === "number" ? clampTableZoom(s.tableZoom) : 1,
           shotListPdf: { ...DEFAULT_SHOT_LIST_PDF, ...(s.shotListPdf && typeof s.shotListPdf === "object" ? s.shotListPdf : {}) },
           linedPdf: { ...DEFAULT_PDF_OPTIONS, ...(s.linedPdf && typeof s.linedPdf === "object" ? s.linedPdf : {}) },
@@ -458,6 +463,7 @@ export const usePrefsStore = create<PrefsState>()(
         columnOrders,
         tableColumnWidths,
         setupColumnsShown,
+        scheduleColumnsShown,
         tableZoom,
         shotListPdf,
         linedPdf,
@@ -492,6 +498,7 @@ export const usePrefsStore = create<PrefsState>()(
         columnOrders,
         tableColumnWidths,
         setupColumnsShown,
+        scheduleColumnsShown,
         tableZoom,
         shotListPdf,
         linedPdf,

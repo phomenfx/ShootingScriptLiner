@@ -1,5 +1,6 @@
 /* Pieces the tables on the Table view tab share: a cell, column widths, zoom, and the switch between them. */
-import { ArrowDown, Check, Circle, Minus, Plus, RotateCcw, Star, X } from "lucide-react";
+import * as Dropdown from "@radix-ui/react-dropdown-menu";
+import { ArrowDown, Check, Circle, Columns3, Minus, Plus, RotateCcw, Square, SquareCheck, Star, X } from "lucide-react";
 import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { fullOrder, moveColumn, type CellValue, type TableColumn } from "../../model/shotTable";
 import { TABLE_ZOOM_MAX, TABLE_ZOOM_MIN, usePrefsStore } from "../../stores/prefsStore";
@@ -78,6 +79,48 @@ export function ChoiceMark({ field, value, title, children }: { field: "status" 
       <Icon size={12} strokeWidth={2} />
       {children}
     </span>
+  );
+}
+
+/** What a checkbox column shows. Text that is neither yes nor no is shown as it is. */
+export function CheckCell({ text }: { text: string }) {
+  const checked = text === "Yes";
+  const Icon = checked ? SquareCheck : Square;
+  return text && !checked ? text : <Icon className={checked ? "table-check is-on" : "table-check"} size={14} strokeWidth={1.75} role="img" aria-label={checked ? "Yes" : "No"} />;
+}
+
+type ColumnsMenuProps = {
+  /** Those that can be hidden. */
+  columns: { id: string; label: string }[];
+  isShown: (id: string) => boolean;
+  onShow: (id: string, shown: boolean) => void;
+  /** How many the table has now. */
+  count: number;
+};
+
+/** The button that picks which columns a table has. */
+export function ColumnsMenu({ columns, isShown, onShow, count }: ColumnsMenuProps) {
+  return (
+    <Dropdown.Root modal={false}>
+      <Dropdown.Trigger className="tool-btn">
+        <Columns3 size={14} strokeWidth={1.75} /> Columns · {count}
+      </Dropdown.Trigger>
+      <Dropdown.Portal>
+        <Dropdown.Content className="menu" align="end" sideOffset={4}>
+          {columns.map(({ id, label }) => (
+            <Dropdown.CheckboxItem key={id} className="menu-item" checked={isShown(id)} onSelect={(e) => e.preventDefault()} onCheckedChange={(on) => onShow(id, on)}>
+              <span className="menu-mark">{isShown(id) ? "✓" : ""}</span>
+              <span className="menu-text">{label}</span>
+            </Dropdown.CheckboxItem>
+          ))}
+          <Dropdown.Separator className="menu-separator" />
+          <Dropdown.Item className="menu-item" onSelect={() => useSessionStore.getState().setSettingsOpen(true, "columns")}>
+            <span className="menu-mark" />
+            <span className="menu-text">Add or turn off columns…</span>
+          </Dropdown.Item>
+        </Dropdown.Content>
+      </Dropdown.Portal>
+    </Dropdown.Root>
   );
 }
 

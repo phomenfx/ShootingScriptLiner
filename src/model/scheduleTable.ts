@@ -5,11 +5,11 @@ import { updateShot, type Edit } from "./edits";
 import { sceneNumber } from "./numbering";
 import { formatEighths, sceneLength } from "./pageLength";
 import { blockName, isAgain, setOwnMinutes, shareOut, shotTimes, takesFirstTime, updateBlock, type DayRow } from "./schedule";
-import { setSetupInfo } from "./setupTable";
+import { setSetupInfo, setupColumns } from "./setupTable";
 import { fieldOn } from "./shotFields";
 import { sceneHeading, shotIdLabel } from "./shotList";
-import { formatClock, formatMinutes, parseMinutes, TABLE_COLUMNS, type TableColumn } from "./shotTable";
-import type { Project, Shot } from "./types";
+import { formatClock, formatMinutes, joined, parseMinutes, projectColumns, TABLE_COLUMNS, type CellValue, type TableColumn } from "./shotTable";
+import type { Project, Scene, Shot } from "./types";
 
 export type DayColumn = TableColumn<DayRow> & { /** It has this many parts, each as wide as it says. */ count?: number };
 
@@ -56,24 +56,51 @@ const setEstimates =
 /** Said of a setup whose shots differ. */
 export const MIXED = "Mixed";
 
-/** The shot list's Status or Priority. A setup's row says what its shots share, and sets it for all of them. */
-const choiceColumn = (field: "status" | "priority"): DayColumn => {
-  const { label, read, write } = TABLE_COLUMNS.find((column) => column.id === field)!;
-  return {
-    id: field,
-    label,
-    width: field === "status" ? 6.25 : 7.75,
-    cycles: field,
-    read: (project, scene, row) => {
-      const values = new Set(row.rows ? [] : row.shots.map((shot) => read(project, scene, shot).text));
-      return { text: values.size > 1 ? MIXED : ([...values][0] ?? "") };
-    },
-    write: (project, row, text) => {
-      const edits = row.rows ? [] : row.shots.map((shot) => write!(project, shot, text));
+/** The shots a row's cell is about. A scene's row leaves them to the rows in it. */
+const cellShots = (row: DayRow): Shot[] => (row.rows ? [] : row.shots);
+
+/** What a row's shots say in a column: what they share, everything in their lists, or that they differ. */
+function sharedValue(column: TableColumn, project: Project, scene: Scene, shots: Shot[]): CellValue {
+  const values = shots.map((shot) => column.read(project, scene, shot));
+  const [first] = values;
+  if (!first) return { text: "" };
+  if (values.every(({ text }) => text === first.text)) return { ...first, inherited: values.every(({ inherited }) => inherited) };
+  if (column.cycles) return { text: MIXED };
+  return values.some(({ chips }) => chips) ? { text: joined([...new Set(values.flatMap(({ chips }) => chips ?? []))]), inherited: true, from: "its shots" } : { text: MIXED, inherited: true };
+}
+
+/** A column of the shot list. A setup's row says what its shots share, and sets it for all of them. */
+const shotColumn = (column: TableColumn): DayColumn => ({
+  id: column.id,
+  label: column.label,
+  width: column.width,
+  readOnly: column.readOnly,
+  cycles: column.cycles,
+  read: (project, scene, row) => sharedValue(column, project, scene, cellShots(row)),
+  write:
+    column.write &&
+    ((project, row, text) => {
+      const shots = cellShots(row);
+      // Where they differ, only something typed replaces it: leaving the cell empty changes nothing.
+      if (!text.trim() && new Set(shots.map((shot) => column.read(project, row.scene!, shot).text)).size > 1) return (now) => now;
+      const edits = shots.map((shot) => column.write!(project, shot, text));
       return (now) => edits.reduce((p, edit) => edit(p), now);
-    },
+    }),
+});
+
+/** The same for a value setups give their shots: a setup's row has the setup's own. */
+function shotOrSetupColumn(column: TableColumn, project: Project): DayColumn {
+  const ofShots = shotColumn(column);
+  const ofSetup = setupColumns(project).find(({ id }) => id === column.id);
+  if (!ofSetup) return ofShots;
+  return {
+    ...ofShots,
+    read: (now, scene, row) => (row.setup && !row.rows ? ofSetup.read(now, scene, row.setup) : ofShots.read(now, scene, row)),
+    write: (now, row, text) => (row.setup && !row.rows ? ofSetup.write!(now, row.setup, text) : ofShots.write!(now, row, text)),
   };
-};
+}
+
+const choiceColumn = (field: "status" | "priority"): DayColumn => ({ ...shotColumn(TABLE_COLUMNS.find(({ id }) => id === field)!), width: field === "status" ? 6.25 : 7.75 });
 
 /** Each stays as wide as it is set, as in the shot list. */
 const COLUMNS: DayColumn[] = [
@@ -127,8 +154,21 @@ const COLUMNS: DayColumn[] = [
   },
 ];
 
-/** The columns in use in this project. Without estimates there are no start times. */
-export const dayColumns = (project: Project): DayColumn[] => COLUMNS.filter((c) => (c.id === "start" || c.id === "minutes" ? fieldOn(project, "estimatedMinutes") : !c.cycles || fieldOn(project, c.id)));
+/** Those always there, and those that start out shown. */
+const FIXED = ["start", "setup", "description"];
+const USUAL = ["status", "priority", "pages", "minutes", "calls"];
+export const dayColumnFixed = (id: string) => FIXED.includes(id);
+export const dayColumnUsual = (id: string) => dayColumnFixed(id) || USUAL.includes(id);
+
+/** What the schedule already says in a column of its own. */
+const SAID = ["shot", "setup", "date", "estimatedMinutes", "status", "priority", "subject", "pages", "eighths", "lines"];
+
+/** Every column this project's schedule can show: its own, with the shot list's others before the time. Without estimates there are no start times. */
+export function dayColumns(project: Project): DayColumn[] {
+  const own = COLUMNS.filter((c) => (c.id === "start" || c.id === "minutes" ? fieldOn(project, "estimatedMinutes") : !c.cycles || fieldOn(project, c.id)));
+  const others = projectColumns(project).filter(({ id }) => !SAID.includes(id)).map((column) => shotOrSetupColumn(column, project));
+  return [...own.filter(({ id }) => id !== "minutes"), ...others, ...own.filter(({ id }) => id === "minutes")];
+}
 
 /** Who is needed when, as wide as the day with the most people needs. */
 export const callsColumn = (people: number): DayColumn => ({

@@ -5,14 +5,14 @@
  */
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Minus, Plus } from "lucide-react";
-import { useCallback, useEffect, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import * as commands from "../../commands";
 import { sceneColor, setupColor } from "../../model/colors";
 import { formatExcelDate } from "../../lib/dateFormat";
 import { castTimes, dayCast, filmedShots, setCastIn, type CastCall, type CastTime } from "../../model/dayCast";
 import type { Edit } from "../../model/edits";
 import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, isBefore, itemId, moveDay, moveRow, rowOf, shotRows, type DayPlan, type DayRow } from "../../model/schedule";
-import { callsColumn, dayColumns, looseText, MIXED, rowName, type DayColumn } from "../../model/scheduleTable";
+import { callsColumn, dayColumnFixed, dayColumns, dayColumnUsual, looseText, MIXED, rowName, type DayColumn } from "../../model/scheduleTable";
 import { choiceEntries } from "../../model/registry";
 import { formatClock, formatMinutes, orderColumns, pasteRows } from "../../model/shotTable";
 import { firstToFilm } from "../../model/takes";
@@ -23,7 +23,7 @@ import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { boardLinks, setupLinks } from "../boardMenus";
 import { openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
-import { ChoiceMark, GridCell, TableSwitch, TableZoom, useColumnHeads, useColumnOrder } from "../scenes/GridParts";
+import { CheckCell, ChoiceMark, ColumnsMenu, GridCell, TableSwitch, TableZoom, useColumnHeads, useColumnOrder } from "../scenes/GridParts";
 import { useGridCells } from "../scenes/useGridCells";
 import type { Dragged, DropPlace } from "./ScheduleDrag";
 import { UnitFold } from "./UnitFold";
@@ -62,6 +62,9 @@ export function ScheduleTable() {
   const zoom = usePrefsStore((s) => s.tableZoom);
   const hints = usePrefsStore((s) => s.toolHints);
   const columnOrder = useColumnOrder("schedule");
+  const shown = usePrefsStore((s) => s.scheduleColumnsShown);
+  const setShown = (id: string, on: boolean) => usePrefsStore.getState().setColumnShown("schedule", id, on);
+  const isShown = (id: string) => dayColumnFixed(id) || (shown[id] ?? dayColumnUsual(id));
   /** A time block just added, whose reason is typed next. */
   const [added, setAdded] = useState<string | null>(null);
 
@@ -69,8 +72,10 @@ export function ScheduleTable() {
   const plans = dayPlans(project);
   const casts = new Map(plans.map((plan) => [plan.day.id, fieldOn(project, "cast") ? dayCast(plan) : []]));
   const people = Math.max(0, ...[...casts.values()].map((cast) => cast.length));
-  const columns = orderColumns([...dayColumns(project), ...(people > 0 ? [callsColumn(people)] : [])], columnOrder);
-  const { widthOf, handle, headProps, headItems } = useColumnHeads("schedule", columns, columns);
+  const all = useMemo(() => orderColumns([...dayColumns(project), ...(people > 0 ? [callsColumn(people)] : [])], columnOrder), [project, people, columnOrder]);
+  const columns = all.filter((column) => isShown(column.id));
+  const hasCalls = columns.some((column) => column.id === "calls");
+  const { widthOf, handle, headProps, headItems } = useColumnHeads("schedule", all, columns);
   const [reasonFrom, reasonTo] = reasonSpan(columns);
   const isSpanned = (columnId: string) => {
     const at = columns.findIndex((column) => column.id === columnId);
@@ -99,6 +104,7 @@ export function ScheduleTable() {
   /** What is picked, or the folded row it is in. */
   const isPicked = (row: DayRow) => isOne(row) || (!isOpen(row) && holdsPicked(row));
 
+  const toggleCheck = (row: DayRow, column: DayColumn) => step(column.write!(project, row, column.read(project, row.scene!, row).text === "Yes" ? "" : "Yes"));
   const { active, activate, startEdit, gridRef, gridProps, cellProps } = useGridCells<DayRow>({
     project,
     rowIds: rows.map((row) => row.id),
@@ -115,6 +121,7 @@ export function ScheduleTable() {
     },
     fixed: (row) => !!row.rows,
     step,
+    cycle: (row, column) => (column.cycles === "check" ? toggleCheck(row, column) : startEdit({ rowId: row.id, columnId: column.id })),
     openMenu: ({ rowId, columnId }, x, y) => {
       const row = rowAt(rowId);
       const items = row ? choiceItems(project, row, columns.find((column) => column.id === columnId)!) : [];
@@ -242,7 +249,8 @@ export function ScheduleTable() {
             onEditKey={(e) => (isReason && e.key === "Enter" ? gridRef.current?.focus({ preventScroll: true }) : props.onEditKey(e))}
             onClick={() => {
               activate(cell);
-              if (column.cycles) startEdit(cell);
+              if (column.cycles === "check") toggleCheck(row, column);
+              else if (column.cycles) startEdit(cell);
             }}
             onDoubleClick={() => startEdit(cell)}
             onContextMenu={(e) => rowMenu(e, plan, row, column.id)}
@@ -268,7 +276,7 @@ export function ScheduleTable() {
     const Fold = isFolded ? ChevronRight : ChevronDown;
     const start = clockMinutes(day.call ?? DAY_START);
     const cast = casts.get(day.id)!;
-    const called = !isFolded && cast.length > 0;
+    const called = !isFolded && hasCalls && cast.length > 0;
     // The names are over their bars, and what is said of the day is on the wider side of them.
     const callsAt = columns.findIndex((column) => column.id === "calls");
     const wide = (from: number, to?: number) => columns.slice(from, to).reduce((n, column) => n + widthOf(column), 0);
@@ -375,6 +383,7 @@ export function ScheduleTable() {
         <button type="button" className="tool-btn icon" title="Move down" aria-label="Move down" disabled={!down} onClick={() => down && step(down)}>
           <ArrowDown size={15} strokeWidth={1.75} />
         </button>
+        <ColumnsMenu columns={all.filter((c) => !dayColumnFixed(c.id))} isShown={isShown} onShow={setShown} count={columns.length} />
         <button type="button" className="tool-btn" onClick={commands.newDay}>
           <Plus size={13} strokeWidth={2} /> Day
         </button>
@@ -393,7 +402,7 @@ export function ScheduleTable() {
           <thead>
             <tr>
               {columns.map((c, i) => (
-                <th key={c.id} scope="col" {...headProps(c)} title={i === 0 ? undefined : "Drag to move this column"} onContextMenu={(e) => openContextMenu(e, headItems(c))}>
+                <th key={c.id} scope="col" {...headProps(c)} title={i === 0 ? undefined : "Drag to move this column"} onContextMenu={(e) => openContextMenu(e, [...headItems(c), ...(dayColumnFixed(c.id) ? [] : ["separator" as const, { label: `Hide column "${c.label}"`, onSelect: () => setShown(c.id, false) }])])}>
                   {c.label}
                   {handle(c)}
                 </th>
@@ -417,7 +426,7 @@ export function ScheduleTable() {
         </table>
       </div>
 
-      {hints && <p className="script-hint">Click a row to select it, or drag it to another time or day. Right-click to add something there.{people > 0 && " Double-click under a name to change who is needed."}</p>}
+      {hints && <p className="script-hint">Click a row to select it, or drag it to another time or day. Right-click to add something there.{hasCalls && " Double-click under a name to change who is needed."}</p>}
       <div className="shot-table-foot">
         <span>{[plural(plans.length, "day"), countText(plans.flatMap((plan) => plan.rows))].filter(Boolean).join(" · ")}</span>
         <TableZoom />
@@ -472,6 +481,10 @@ function cellOf(project: Project, row: DayRow, column: DayColumn, width: number)
         <ChevronDown size={12} strokeWidth={1.75} aria-hidden="true" />
       </span>
     );
+  }
+  if (column.cycles === "check" && !row.rows && row.shots.length > 0) {
+    const { text } = column.read(project, row.scene!, row);
+    return text === MIXED ? <span className="table-scene-meta">{text}</span> : <CheckCell text={text} />;
   }
   return column.id === "description" ? looseText(row) || undefined : undefined;
 }
