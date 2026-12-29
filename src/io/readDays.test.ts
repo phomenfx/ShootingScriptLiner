@@ -195,3 +195,12 @@ describe("opening an older project", () => {
     expect(readProjectJson(JSON.stringify(raw)).project.marks[0]).toMatchObject({ own: { date: "2026-04-01" } });
   });
 });
+
+describe("a day's cast", () => {
+  it("comes back as it was saved, without what can't be read", () => {
+    const cast = [{ name: "Ana", call: "09:30" }, { name: "Ben", on: false, note: "from a newer app" }];
+    const day = { id: "one", items: [], cast: [...cast, { name: "ana", call: "10:00" }, { name: " " }, "Cleo", { name: "Dev", call: "soon", on: "yes" }] };
+    expect(reopen(project([], { days: [day as never] })).project.days![0]!.cast).toEqual([...cast, { name: "Dev" }]);
+    expect(reopen(project([], { days: [{ id: "one", items: [], cast: "Ana" as never }] })).project.days![0]).not.toHaveProperty("cast");
+  });
+});

@@ -217,6 +217,15 @@ export type TimeBlock = { id: string; reason: string; minutes: number };
 /** What is on a day: a shot, a setup or scene that has no shots yet, or a time block. `withScene` when its scene was put there as one, which shows it in the scene's row. What is on the schedule again, such as a pickup, has an `id` of its own there; one of them never does. It takes as long as the first time unless it has its own `minutes`. */
 export type DayItem = (({ shotId: string } | { setupId: string } | { sceneId: string }) & { withScene?: true; id?: string; minutes?: number }) | TimeBlock;
 
+/** What a day says of someone in the cast. Who is in its shots is needed without being listed. */
+export type DayCast = {
+  name: string;
+  /** As "07:30". Missing: when the day starts. */
+  call?: string;
+  /** Added or left out by hand. Missing: needed when a shot of the day has them. */
+  on?: boolean;
+};
+
 /** One shooting day. */
 export type ShootDay = {
   id: string;
@@ -224,6 +233,7 @@ export type ShootDay = {
   date?: string;
   /** When it starts, as "07:30". Missing: DAY_START. */
   call?: string;
+  cast?: DayCast[];
   notes?: string;
   /** In the order they are shot. */
   items: DayItem[];

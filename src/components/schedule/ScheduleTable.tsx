@@ -9,9 +9,10 @@ import { useCallback, useEffect, useState, type CSSProperties, type KeyboardEven
 import * as commands from "../../commands";
 import { sceneColor, setupColor } from "../../model/colors";
 import { formatExcelDate } from "../../lib/dateFormat";
+import { castTimes, dayCast, type CastCall, type CastTime } from "../../model/dayCast";
 import type { Edit } from "../../model/edits";
 import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, isBefore, itemId, moveDay, moveRow, rowOf, shotRows, type DayPlan, type DayRow } from "../../model/schedule";
-import { dayColumns, looseText, MIXED, rowName, type DayColumn } from "../../model/scheduleTable";
+import { callsColumn, dayColumns, looseText, MIXED, rowName, type DayColumn } from "../../model/scheduleTable";
 import { choiceEntries } from "../../model/registry";
 import { formatClock, formatMinutes, pasteRows } from "../../model/shotTable";
 import { firstToFilm } from "../../model/takes";
@@ -31,7 +32,7 @@ import { UnitTag } from "./UnitTag";
 const session = () => useSessionStore.getState();
 const step = commands.applySchedule;
 /** Columns the reason of a time block takes the place of. */
-const isSpanned = (columnId: string) => columnId !== "start" && columnId !== "minutes";
+const isSpanned = (columnId: string) => !["start", "minutes", "calls"].includes(columnId);
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** Setups and loose shots of some rows: "9 setups · 2 shots". */
@@ -57,7 +58,9 @@ export function ScheduleTable() {
 
   const timed = fieldOn(project, "estimatedMinutes");
   const plans = dayPlans(project);
-  const columns = dayColumns(project);
+  const casts = new Map(plans.map((plan) => [plan.day.id, fieldOn(project, "cast") ? dayCast(plan) : []]));
+  const people = Math.max(0, ...[...casts.values()].map((cast) => cast.length));
+  const columns = [...dayColumns(project), ...(people > 0 ? [callsColumn(people)] : [])];
   /** A scene or setup shot in parts has a row for each, open while anything in that row is. */
   const isOpen = (row: DayRow) => holdsRows(row) && row.items.some((item) => (row.rows ? !foldedScenes.includes(itemId(item)) : openSetups.includes(itemId(item))));
   const setOpen = (row: DayRow, open: boolean) => {
@@ -205,7 +208,7 @@ export function ScheduleTable() {
 
   const blockSpan = columns.filter((c) => isSpanned(c.id)).length;
 
-  const itemRow = (plan: DayPlan, row: DayRow, scene?: Scene) => (
+  const itemRow = (plan: DayPlan, row: DayRow, does: CastTime[], scene?: Scene) => (
     <ItemRow key={row.id} project={project} row={row} scene={scene} open={isOpen(row)} selected={isPicked(row)}>
       {columns.map((column, i) => {
         const isReason = !!row.block && column.id === "description";
@@ -230,7 +233,9 @@ export function ScheduleTable() {
             onDoubleClick={() => startEdit(cell)}
             onContextMenu={(e) => rowMenu(e, plan, row, column.id)}
           >
-            {column.id === "setup" && holdsRows(row) ? (
+            {column.id === "calls" ? (
+              <CastBars cast={casts.get(plan.day.id)!} does={does} />
+            ) : column.id === "setup" && holdsRows(row) ? (
               <>
                 <UnitFold className="table-fold" name={rowName(project, row).toLowerCase()} folded={!isOpen(row)} onFold={(fold) => setOpen(row, !fold)} />
                 {cellOf(project, row, column, widthOf(column))}
@@ -248,6 +253,8 @@ export function ScheduleTable() {
     const isFolded = folded.includes(day.id);
     const Fold = isFolded ? ChevronRight : ChevronDown;
     const start = clockMinutes(day.call ?? DAY_START);
+    const cast = casts.get(day.id)!;
+    const called = !isFolded && cast.length > 0;
     return (
       <DayHead project={project} day={day} selected={selectedDay === day} onContextMenu={(e) => dayMenu(e, day)}>
         <th className="pin" scope="row">
@@ -261,10 +268,22 @@ export function ScheduleTable() {
           </button>
           {dayName(project, day)}
         </th>
-        <td colSpan={columns.length - 1}>
+        <td colSpan={columns.length - (called ? 2 : 1)}>
           <span className="table-slug">{day.date ? formatExcelDate(day.date, "ddd, mmm d") || day.date : "No date"}</span>
-          <span className="table-scene-meta">{[timed && (own.length > 0 ? `${formatClock(start)} to ${formatClock(end)}` : `Call ${formatClock(start)}`), countText(own)].filter(Boolean).join(" · ")}</span>
+          <span className="table-scene-meta">{[timed && (own.length > 0 ? `${formatClock(start)} to ${formatClock(end)}` : `Call ${formatClock(start)}`), countText(own), !called && cast.map((one) => one.name).join(", ")].filter(Boolean).join(" · ")}</span>
         </td>
+        {called && (
+          <td className="day-calls">
+            <span className="day-people">
+              {cast.map(({ name, call, own }) => (
+                <span key={name} title={`${name}, ${formatClock(clockMinutes(call))}`}>
+                  <span>{name}</span>
+                  <span className={own ? undefined : "table-scene-meta"}>{formatClock(clockMinutes(call))}</span>
+                </span>
+              ))}
+            </span>
+          </td>
+        )}
       </DayHead>
     );
   };
@@ -342,7 +361,7 @@ export function ScheduleTable() {
       </div>
 
       <div className="shot-table-scroll" aria-label="Schedule" {...gridProps} onKeyDown={onKeyDown}>
-        <table style={{ width: `${columns.reduce((n, c) => n + widthOf(c), 0)}rem`, zoom }}>
+        <table style={{ width: `${columns.reduce((n, c) => n + widthOf(c), 0)}rem`, zoom, "--people": people } as CSSProperties}>
           <colgroup>
             {columns.map((c) => (
               <col key={c.id} style={{ width: `${widthOf(c)}rem` }} />
@@ -358,17 +377,20 @@ export function ScheduleTable() {
               ))}
             </tr>
           </thead>
-          {plans.map((plan) => (
-            <DayBody key={plan.day.id} day={plan.day}>
-              {headRow(plan)}
-              {!folded.includes(plan.day.id) && (
-                <>
-                  {plan.parts.flatMap((part) => withRows(part).map((row) => itemRow(plan, row, part.rows && part.scene)))}
-                  {wrapRow(plan)}
-                </>
-              )}
-            </DayBody>
-          ))}
+          {plans.map((plan) => {
+            const does = castTimes(plan, casts.get(plan.day.id)!, timed);
+            return (
+              <DayBody key={plan.day.id} day={plan.day}>
+                {headRow(plan)}
+                {!folded.includes(plan.day.id) && (
+                  <>
+                    {plan.parts.flatMap((part) => withRows(part).map((row) => itemRow(plan, row, does(row), part.rows && part.scene)))}
+                    {wrapRow(plan)}
+                  </>
+                )}
+              </DayBody>
+            );
+          })}
         </table>
       </div>
 
@@ -429,6 +451,17 @@ function cellOf(project: Project, row: DayRow, column: DayColumn, width: number)
     );
   }
   return column.id === "description" ? looseText(row) || undefined : undefined;
+}
+
+/** A bar for each of the day's cast: bright while they are in a shot, gray while they wait. */
+function CastBars({ cast, does }: { cast: CastCall[]; does: CastTime[] }) {
+  return (
+    <span className="day-people">
+      {cast.map(({ name }, i) => (
+        <span key={name} className={does[i] && `cast-${does[i]}`} title={does[i] && `${name} ${does[i] === "in" ? "is in this" : "waits"}`} />
+      ))}
+    </span>
+  );
 }
 
 /** What a Status or Priority cell offers. Nothing in rows without shots of their own. */

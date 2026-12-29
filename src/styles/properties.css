@@ -568,6 +568,19 @@ textarea.pf-grows {
   width: 100%;
 }
 
+.pf-cast {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem auto;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.pf-cast > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .pf-camera-name {
   flex: none;
   width: 3.25rem;

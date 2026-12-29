@@ -13,7 +13,7 @@ import { sceneHeading, shotIdLabel } from "./shotList";
 import { formatClock, formatMinutes, parseMinutes, TABLE_COLUMNS, type TableColumn } from "./shotTable";
 import type { Project, Shot } from "./types";
 
-export type DayColumn = TableColumn<DayRow>;
+export type DayColumn = TableColumn<DayRow> & { /** It has this many parts, each as wide as it says. */ count?: number };
 
 export const shotText = (shot: Shot | undefined) => [shot?.type, shot?.subject].filter(Boolean).join(" ");
 
@@ -142,6 +142,16 @@ const COLUMNS: DayColumn[] = [
 
 /** The columns in use in this project. Without estimates there are no start times. */
 export const dayColumns = (project: Project): DayColumn[] => COLUMNS.filter((c) => (c.id === "start" || c.id === "minutes" ? fieldOn(project, "estimatedMinutes") : !c.cycles || fieldOn(project, c.id)));
+
+/** Who is needed when, as wide as the day with the most people needs. */
+export const callsColumn = (people: number): DayColumn => ({
+  id: "calls",
+  label: "Call times",
+  width: 4.25,
+  count: people,
+  readOnly: true,
+  read: (_p, _s, row) => ({ text: [...new Set(row.shots.flatMap((shot) => shot.cast ?? []))].join(", ") }),
+});
 
 /** What a loose shot's row says of it: WS Anna. */
 export const looseText = (row: DayRow): string => (row.setup || row.rows ? "" : shotText(row.shots[0]));

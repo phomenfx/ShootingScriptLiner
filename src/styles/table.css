@@ -346,6 +346,54 @@
   margin-left: 0.75rem;
 }
 
+/* Call times: the cast side by side in the day's heading, with a bar for each under it. */
+.schedule-table :is(td, th).day-calls,
+.schedule-table td:has(> .day-people) {
+  padding: 0;
+}
+
+.day-people {
+  display: flex;
+  height: 100%;
+}
+
+.day-people > span {
+  flex: none;
+  width: calc(100% / var(--people));
+  min-width: 0;
+  text-align: center;
+}
+
+.schedule-table .day-calls {
+  height: 2.5rem;
+}
+
+.day-calls .day-people {
+  align-items: center;
+}
+
+.day-calls .day-people > span > :last-child {
+  font-weight: 400;
+}
+
+.day-calls .day-people > span > span {
+  display: block;
+  overflow: hidden;
+  padding: 0 0.125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-sm);
+  line-height: 1.25;
+}
+
+.day-people > .cast-in {
+  background: linear-gradient(var(--color-accent), var(--color-accent)) center / 0.625rem 100% no-repeat;
+}
+
+.day-people > .cast-waits {
+  background: linear-gradient(var(--color-border-input), var(--color-border-input)) center / 0.625rem 100% no-repeat;
+}
+
 /* Scenes hold setups and setups hold shots, like folders: tinted rows, with their colors down the side of what is in them. */
 .schedule-table .is-scene:not(.selected) td {
   background-color: color-mix(in srgb, var(--scene) 20%, var(--color-card));
@@ -373,7 +421,11 @@
   background-size: 3px 100%;
 }
 
-.schedule-table .table-shot .table-fold {
+.schedule-table .table-scene th.pin {
+  display: table-cell;
+}
+
+.schedule-table .table-fold {
   display: inline-grid;
   margin: 0 0.25rem 0 -0.1875rem;
   vertical-align: text-bottom;

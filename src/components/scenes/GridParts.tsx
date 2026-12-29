@@ -84,9 +84,10 @@ export function ChoiceMark({ field, value, title, children }: { field: "status" 
 export function useColumnWidths(keyOf: (id: string) => string = (id) => id) {
   const widths = usePrefsStore((s) => s.tableColumnWidths);
   const zoom = usePrefsStore((s) => s.tableZoom);
-  type Column = { id: string; width: number };
-  const widthOf = (c: Column) => widths[keyOf(c.id)] ?? c.width;
-  const setWidth = (c: Column, width: number | null) => usePrefsStore.getState().setTableColumnWidth(keyOf(c.id), width);
+  /** One with several parts keeps the width of a part, so it grows when there are more. */
+  type Column = { id: string; width: number; count?: number };
+  const widthOf = (c: Column) => (widths[keyOf(c.id)] ?? c.width) * (c.count ?? 1);
+  const setWidth = (c: Column, width: number | null) => usePrefsStore.getState().setTableColumnWidth(keyOf(c.id), width && width / (c.count ?? 1));
 
   /** Dragging a header's right edge sets that column's width; a double-click puts it back. */
   const startResize = (e: React.PointerEvent<HTMLElement>, c: Column) => {
@@ -97,7 +98,7 @@ export function useColumnWidths(keyOf: (id: string) => string = (id) => id) {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const startX = e.clientX;
     const start = widthOf(c);
-    const onMove = (ev: PointerEvent) => setWidth(c, Math.max(2, Math.round((start + (ev.clientX - startX) / (rem * zoom)) * 8) / 8));
+    const onMove = (ev: PointerEvent) => setWidth(c, Math.max(2 * (c.count ?? 1), Math.round((start + (ev.clientX - startX) / (rem * zoom)) * 8) / 8));
     const onUp = () => {
       handle.removeEventListener("pointermove", onMove);
       handle.removeEventListener("pointerup", onUp);

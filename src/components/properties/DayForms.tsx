@@ -1,12 +1,16 @@
 /** The schedule in Properties: the day something is on, and the forms of a day and of a time block. */
+import { X } from "lucide-react";
 import * as commands from "../../commands";
+import { castList } from "../../commands/coveragePatterns";
 import { formatExcelDate } from "../../lib/dateFormat";
-import { DAY_START, dayName, dayTitle, everyTime, isAgain, isBlock, itemId, placeOf, rowOf, setDayValue, setOwnMinutes, setupItems, takesFirstTime, targetOf, updateBlock } from "../../model/schedule";
+import { addCast, dayCast, removeCast, setCastCall } from "../../model/dayCast";
+import { DAY_START, dayName, dayPlans, dayTitle, everyTime, isAgain, isBlock, itemId, placeOf, rowOf, setDayValue, setOwnMinutes, setupItems, takesFirstTime, targetOf, updateBlock } from "../../model/schedule";
 import { findSetup } from "../../model/setups";
 import { fieldOn } from "../../model/shotFields";
 import type { Project, ShootDay, TimeBlock } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
 import { onSchedule, useSessionStore } from "../../stores/sessionStore";
+import { rememberTyped, TagInput } from "./ListFields";
 import { CommitInput, Field, Footer, FooterButton, Group, Lockable, NumberInput, Select, TextInput } from "./parts";
 
 const apply = useProjectStore.getState().apply;
@@ -99,6 +103,7 @@ export function DayInspector({ project, day }: { project: Project; day: ShootDay
             <TextInput label="Notes" multiline value={day.notes ?? ""} onChange={set("notes")} />
           </Field>
         </Group>
+        {fieldOn(project, "cast") && <CastGroup project={project} day={day} />}
       </div>
       <Footer>
         <FooterButton danger onClick={() => void commands.removeDay(day.id)}>
@@ -106,6 +111,34 @@ export function DayInspector({ project, day }: { project: Project; day: ShootDay
         </FooterButton>
       </Footer>
     </>
+  );
+}
+
+/** Who is needed that day and when. Those in its shots are there already. */
+function CastGroup({ project, day }: { project: Project; day: ShootDay }) {
+  const cast = dayCast(dayPlans(project).find((plan) => plan.day === day)!);
+  const there = new Set(cast.map(({ name }) => name.toLowerCase()));
+  const add = (names: string[]) => {
+    apply((p) => names.reduce((now, name) => addCast(day.id, name)(now), p));
+    rememberTyped("cast", names);
+  };
+  return (
+    <Group name="dayCast" title="Cast">
+      <div className="pf-field pf-wide">
+        {cast.map(({ name, call, own }) => (
+          <div className="pf-cast" key={name}>
+            <span title={name}>{name}</span>
+            <Lockable locked={!own} what="the day's call" onToggle={() => apply(setCastCall(day.id, name, own ? undefined : call))}>
+              <TextInput label={`Call time of ${name}`} type="time" value={call} onChange={(value) => apply(setCastCall(day.id, name, value || undefined))} />
+            </Lockable>
+            <button type="button" className="pf-icon-btn" title="Remove from this day" aria-label={`Remove ${name} from this day`} onClick={() => apply(removeCast(day.id, name))}>
+              <X size={13} strokeWidth={1.75} />
+            </button>
+          </div>
+        ))}
+        <TagInput values={[]} label="Add cast" suggestions={castList().filter((name) => !there.has(name.toLowerCase()))} onChange={add} />
+      </div>
+    </Group>
   );
 }
 
