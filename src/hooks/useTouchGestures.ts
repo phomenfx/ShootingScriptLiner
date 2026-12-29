@@ -55,6 +55,8 @@ export function useTouchGestures(rootRef: RefObject<HTMLElement | null>) {
     let pinch: { dist: number; zoom: number; midX: number; midY: number; startMidX: number; startMidY: number } | null = null;
 
     const scroller = () => root.querySelector<HTMLElement>(".pdf-canvas-wrap");
+    /** Sideways is for turning pages then, not for scrolling the room beside the page. */
+    const fitsAcross = (wrap: HTMLElement) => ((wrap.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0) <= wrap.clientWidth + 1;
     const onLayer = (target: EventTarget | null) => target instanceof Element && !!target.closest(".annotation-layer");
     const fingersScroll = () => {
       const mode = usePrefsStore.getState().touchFingers;
@@ -126,7 +128,7 @@ export function useTouchGestures(rootRef: RefObject<HTMLElement | null>) {
         const info = pinchInfo();
         const wrap = scroller();
         if (wrap) {
-          wrap.scrollLeft -= info.midX - pinch.midX;
+          if (!fitsAcross(wrap)) wrap.scrollLeft -= info.midX - pinch.midX;
           wrap.scrollTop -= info.midY - pinch.midY;
         }
         pinch.midX = info.midX;
@@ -137,7 +139,7 @@ export function useTouchGestures(rootRef: RefObject<HTMLElement | null>) {
       if (t.state === "pan") {
         const wrap = scroller();
         if (wrap) {
-          wrap.scrollLeft -= dx;
+          if (!fitsAcross(wrap)) wrap.scrollLeft -= dx;
           wrap.scrollTop -= dy;
         }
         return;
@@ -150,7 +152,7 @@ export function useTouchGestures(rootRef: RefObject<HTMLElement | null>) {
       if (!currentSheet() && usePrefsStore.getState().viewerLayoutMode === "scroll") return false;
       if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return false;
       const wrap = scroller();
-      if (wrap && wrap.scrollWidth > wrap.clientWidth + 1) return false; // zoomed in: sideways is scrolling
+      if (wrap && !fitsAcross(wrap)) return false; // zoomed in: sideways is scrolling
       // Swipe left for the next page, right for the previous, as with paper.
       const button = root.querySelector<HTMLButtonElement>(`button[title="${dx < 0 ? "Next page" : "Previous page"}"]`);
       if (!button || button.disabled) return false;
