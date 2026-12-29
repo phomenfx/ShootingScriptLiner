@@ -6,7 +6,7 @@ import { updateShot, type Edit } from "./edits";
 import { riggingOf } from "./gearList";
 import { sceneNumber } from "./numbering";
 import { formatEighths, sceneLength } from "./pageLength";
-import { blockName, shareOut, shotTimes, updateBlock, type DayRow } from "./schedule";
+import { blockName, isAgain, setOwnMinutes, shareOut, shotTimes, takesFirstTime, updateBlock, type DayRow } from "./schedule";
 import { setSetupInfo } from "./setupTable";
 import { fieldOn } from "./shotFields";
 import { sceneHeading, shotIdLabel } from "./shotList";
@@ -29,7 +29,8 @@ export function rowName(project: Project, row: DayRow): string {
 
 /**
  * Gives a row its time. Part of a setup takes it as its shots' estimates, and
- * the setup's own time changes by as much, so its other parts keep theirs.
+ * the setup's own time changes by as much, so its other parts keep theirs. What
+ * is on the schedule again has a time of its own.
  */
 export const setRowMinutes = (row: DayRow, minutes: number | undefined): Edit => {
   const { block, scene, shots } = row;
@@ -37,6 +38,7 @@ export const setRowMinutes = (row: DayRow, minutes: number | undefined): Edit =>
   const part = row.part || !!row.parent;
   if (row.rows) return (project) => project;
   if (block) return minutes === undefined ? (project) => project : updateBlock(block.id, (now) => ({ ...now, minutes }));
+  if (isAgain(row)) return setOwnMinutes(row, minutes);
   if (setup && !part) return setSetupInfo(setup.id, "minutes", minutes);
   if (!setup || !scene) return shots[0] ? setEstimates([[shots[0].id, minutes]]) : (project) => project;
   const times = shotTimes(scene, setup);
@@ -130,6 +132,7 @@ const COLUMNS: DayColumn[] = [
     width: 4.25,
     read: (_p, _s, row) => {
       const text = formatMinutes(row.minutes);
+      if (isAgain(row)) return { text, inherited: takesFirstTime(row), from: "the first time" };
       if (row.parent) return { text, inherited: row.minutes !== row.shots[0]!.estimatedMinutes, from: "its setup's time" };
       return { text, inherited: !row.part && row.shots.length > 0 && !!row.setup && row.setup.minutes === undefined, from: "its shots' estimates" };
     },

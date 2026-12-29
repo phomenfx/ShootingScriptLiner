@@ -441,12 +441,18 @@ textarea.pf-grows {
 }
 
 .pf-lockable > .pf-input,
+.pf-lockable > .pf-number,
 .pf-lockable > .pf-chips {
   padding-right: 1.625rem;
 }
 
+.pf-lockable > .pf-number {
+  flex: 1;
+}
+
 /* A value that comes from somewhere else (a scene, setup or shot) is gray. */
 .is-locked .pf-input,
+.is-locked .pf-number input,
 .is-locked .pf-chip {
   color: var(--color-text-dim);
 }

@@ -13,7 +13,7 @@ import { renameSetup, setSetupInfo } from "../../model/setupTable";
 import * as edits from "../../model/edits";
 import { framesOf } from "../../model/frames";
 import { placeOf, rowOf, sceneItems, setupItems } from "../../model/schedule";
-import { DayPicker, RemoveButton } from "./DayForms";
+import { DayPicker, RemoveButton, TimeField } from "./DayForms";
 import { FrameChips } from "./FrameForm";
 import { describeLength, formatEighths, formatPageRange, sceneLength, shotLength } from "../../model/pageLength";
 import { shotIdLabel } from "../../model/shotList";
@@ -22,7 +22,7 @@ import type { CameraRow, CustomField, LineMark, MarkOwn, Project, Scene, Setup, 
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { onSchedule, useSessionStore, type SetupTab } from "../../stores/sessionStore";
-import { ColorField, CommitInput, Field, Footer, FooterButton, Group, Lockable, LockButton, NumberInput, Select, TextInput } from "./parts";
+import { ColorField, CommitInput, Field, Footer, FooterButton, Group, Lockable, LockButton, Select, TextInput } from "./parts";
 import { RoomFields } from "./RoomFields";
 import { formField, groupIds, INDICATORS, TIMES, type FieldValue, type MarkField } from "./shotFormFields";
 import { cameraLabel, CameraRows, FieldInput } from "./shotInputs";
@@ -341,9 +341,13 @@ export function ShotInspector({ project, found, asTab, mark, markId }: ShotInspe
     <Group name="shot-schedule" title="Schedule & Notes">
       {field("date")}
       {on("estimatedMinutes") && (
-        <Field label="Est. time" hint={setup?.minutes !== undefined ? `Setup ${setup.name} has its own time, which counts instead.` : undefined}>
-          <NumberInput label="Estimated time in minutes" value={shot.estimatedMinutes} min={0} max={9999} unit="min" allowEmpty onChange={(estimatedMinutes) => patch({ estimatedMinutes })} />
-        </Field>
+        <TimeField
+          project={project}
+          id={shot.id}
+          minutes={shot.estimatedMinutes}
+          hint={setup?.minutes !== undefined ? `Setup ${setup.name} has its own time, which counts instead.` : undefined}
+          onChange={(estimatedMinutes) => patch({ estimatedMinutes })}
+        />
       )}
       {on("status") && (
         <Field label="Status">
@@ -610,9 +614,7 @@ export function SetupInspector({ project, scene, setup }: { project: Project; sc
   const part = schedule && picked?.part && picked.setup === setup ? picked : undefined;
   const items = setupItems(scene, setup);
   const time = fieldOn(project, "estimatedMinutes") && (
-    <Field label="Est. time" hint="Counts once for the whole setup, in place of its shots' estimates.">
-      <NumberInput label="Setup time in minutes" value={setup.minutes} min={0} max={9999} unit="min" allowEmpty onChange={(value) => apply(setSetupInfo(setup.id, "minutes", value))} />
-    </Field>
+    <TimeField project={project} id={setup.id} minutes={setup.minutes} hint="Counts once for the whole setup, in place of its shots' estimates." onChange={(value) => apply(setSetupInfo(setup.id, "minutes", value))} />
   );
   const day = fieldOn(project, "date") && (
     <Field label="Day">

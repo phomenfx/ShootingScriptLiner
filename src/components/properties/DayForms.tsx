@@ -1,12 +1,13 @@
 /** The schedule in Properties: the day something is on, and the forms of a day and of a time block. */
 import * as commands from "../../commands";
 import { formatExcelDate } from "../../lib/dateFormat";
-import { DAY_START, dayName, dayTitle, everyTime, isBlock, itemId, placeOf, rowOf, setDayValue, targetOf, updateBlock } from "../../model/schedule";
+import { DAY_START, dayName, dayTitle, everyTime, isAgain, isBlock, itemId, placeOf, rowOf, setDayValue, setOwnMinutes, setupItems, takesFirstTime, targetOf, updateBlock } from "../../model/schedule";
+import { findSetup } from "../../model/setups";
 import { fieldOn } from "../../model/shotFields";
 import type { Project, ShootDay, TimeBlock } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
 import { onSchedule, useSessionStore } from "../../stores/sessionStore";
-import { CommitInput, Field, Footer, FooterButton, Group, NumberInput, Select, TextInput } from "./parts";
+import { CommitInput, Field, Footer, FooterButton, Group, Lockable, NumberInput, Select, TextInput } from "./parts";
 
 const apply = useProjectStore.getState().apply;
 
@@ -39,6 +40,34 @@ export function DayPicker({ project, ids, asScene, label = "Day" }: { project: P
       onChange={(next) => next !== "mixed" && (picked ? commands.setDay(picked, next || undefined, asScene) : commands.setOnlyDay(ids, next || undefined, asScene))}
     />
   );
+}
+
+/** The estimated time of a shot or setup, or of the picked row when that is on the schedule again, which can take its own. */
+export function TimeField({ project, id, minutes, hint, onChange }: { project: Project; id: string; minutes?: number; hint?: string; onChange: (minutes: number | undefined) => void }) {
+  const picked = usePickedItems(project, setupOrShot(project, id));
+  const row = picked && rowOf(project, useSessionStore.getState().dayRow);
+  if (!row || !isAgain(row)) {
+    return (
+      <Field label="Est. time" hint={hint}>
+        <NumberInput label="Estimated time in minutes" value={minutes} min={0} max={9999} unit="min" allowEmpty onChange={onChange} />
+      </Field>
+    );
+  }
+  const follows = takesFirstTime(row);
+  const set = (value: number | undefined) => apply(setOwnMinutes(row, value));
+  return (
+    <Field label="Est. time" hint="Only for this time on the schedule.">
+      <Lockable locked={follows} what="the first time" onToggle={() => set(follows ? (row.minutes ?? 0) : undefined)}>
+        <NumberInput label="Estimated time in minutes, this time" value={row.minutes} min={0} max={9999} unit="min" allowEmpty onChange={set} />
+      </Lockable>
+    </Field>
+  );
+}
+
+/** A shot, or what stands for a setup on a day. */
+function setupOrShot(project: Project, id: string): string[] {
+  const found = findSetup(project, id);
+  return found ? setupItems(found.scene, found.setup) : [id];
 }
 
 /** Takes the picked row off its day, or shots, setups or a scene off all of theirs. On the schedule it is in place of deleting them. */

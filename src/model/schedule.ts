@@ -173,6 +173,15 @@ export function shotTimes(scene: Scene, setup: Setup): Map<string, number | unde
   return new Map(shots.map((shot, i) => [shot.id, shares[i]]));
 }
 
+/** How long an item takes when that isn't what its shot or setup says. */
+const ownMinutes = (item: DayItem): number | undefined => (isBlock(item) ? undefined : item.minutes);
+
+/** Whether a row's time is its own to set: it is on the schedule again, such as a pickup, or has kept a time from when it was. */
+export const isAgain = (row: DayRow): boolean => !row.rows && row.items.some((item) => !isBlock(item) && (item.id !== undefined || item.minutes !== undefined));
+
+/** Whether such a row still takes as long as the first time. */
+export const takesFirstTime = (row: DayRow): boolean => row.items.every((item) => ownMinutes(item) === undefined);
+
 const added = (times: (number | undefined)[]): number | undefined => (times.some((time) => time !== undefined) ? times.reduce<number>((sum, time) => sum + (time ?? 0), 0) : undefined);
 
 export function clockMinutes(time: string): number {
@@ -253,7 +262,7 @@ export function dayPlans(project: Project): DayPlan[] {
     }
     for (const row of rows) {
       const { scene, setup, block } = row;
-      row.minutes = block ? block.minutes : row.shots.length > 0 ? added(row.shots.map((shot) => timeOf(scene!, setup, shot))) : setup?.minutes;
+      row.minutes = block ? block.minutes : row.shots.length > 0 ? added(row.shots.map((shot, i) => ownMinutes(row.items[i]!) ?? timeOf(scene!, setup, shot))) : (ownMinutes(row.items[0]!) ?? setup?.minutes);
       row.part = !!setup && row.shots.length > 0 && row.shots.length < shotsOf(scene!, setup.id).length;
       row.start = end;
       end += row.minutes ?? 0;
@@ -282,7 +291,7 @@ export function shotRows({ setup, ...parent }: DayRow): DayRow[] {
   const times = shotTimes(parent.scene!, setup);
   let next = parent.start;
   return parent.shots.map((shot, i) => {
-    const [start, minutes] = [next, times.get(shot.id)];
+    const [start, minutes] = [next, ownMinutes(parent.items[i]!) ?? times.get(shot.id)];
     next += minutes ?? 0;
     return { id: SHOT_ROW + itemId(parent.items[i]!), items: [parent.items[i]!], scene: parent.scene, sceneIndex: parent.sceneIndex, shots: [shot], part: false, minutes, start, parent: { setup, ...parent } };
   });
@@ -381,6 +390,24 @@ function markWithScene(item: DayItem, on: boolean): DayItem {
   return on ? { ...rest, withScene: true } : rest;
 }
 
+function withMinutes(item: DayItem, minutes: number | undefined): DayItem {
+  if (isBlock(item) || item.minutes === minutes) return item;
+  const { minutes: _before, ...rest } = item;
+  return minutes === undefined ? rest : { ...rest, minutes };
+}
+
+/** Gives a row that is on the schedule again its own time, shared out among its shots. Without one it takes as long as the first time. */
+export const setOwnMinutes =
+  (row: DayRow, minutes: number | undefined): Edit =>
+  (project) => {
+    const place = placeOf(project, itemId(row.items[0]!));
+    if (!place) return project;
+    const now = row.setup && row.shots.length > 0 ? shotRows(row).map((one) => one.minutes ?? 0) : [row.minutes ?? 0];
+    const shares = minutes === undefined ? [] : shareOut(minutes, now);
+    const next = new Map(row.items.map((item, i) => [itemId(item), shares[i]]));
+    return updateDay(place.day.id, (day) => ({ ...day, items: day.items.map((item) => (next.has(itemId(item)) ? withMinutes(item, next.get(itemId(item))) : item)) }))(project);
+  };
+
 /** Whether an item goes in its scene's row: right beside what is in it, or, when it was in it already, with only time blocks between. */
 function joinsScene(project: Project, item: DayItem, above: DayItem[], below: DayItem[]): boolean {
   const scene = sceneWith(project, targetOf(item));
@@ -404,7 +431,7 @@ export const putOnDay =
 export const addToDay =
   (ids: string[], dayId: string, before?: string, asScene = false): Edit =>
   (project) => {
-    const again = (item: DayItem): DayItem => ({ ...markWithScene(item, false), id: newId() });
+    const again = (item: DayItem): DayItem => ({ ...withMinutes(markWithScene(item, false), undefined), id: newId() });
     const items = ids.flatMap((id) => itemFor(project, id) ?? []);
     return placeItems(items.map((item) => (placeOf(project, itemId(item)) ? again(item) : item)), dayId, before, asScene)(project);
   };

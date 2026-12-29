@@ -133,6 +133,14 @@ describe("saving days", () => {
   });
 });
 
+describe("a time of its own", () => {
+  it("is kept when it is a number, and dropped when it isn't", () => {
+    const items = [{ shotId: "a" }, { shotId: "a", id: "again", minutes: 15 }, { shotId: "a", id: "third", minutes: "long" }];
+    const { project: back } = reopen({ ...project([scene("s1", undefined, [shot("a")])]), days: [{ id: "one", items }] } as unknown as Project);
+    expect(back.days![0]!.items).toEqual([{ shotId: "a" }, { shotId: "a", id: "again", minutes: 15 }, { shotId: "a", id: "third" }]);
+  });
+});
+
 describe("the test project", () => {
   it("opens, saves and opens again the same", async () => {
     const zip = readFileSync("src/test/test_assets/test_project.zip");

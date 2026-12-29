@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createProject, createScene } from "./defaults";
 import type { Edit } from "./edits";
-import { putOnDay, rowOf, shotRows } from "./schedule";
+import { addToDay, dayPlans, itemId, putOnDay, rowOf, shotRows, takeOffDays } from "./schedule";
 import { dayColumns, rowName, setRowMinutes } from "./scheduleTable";
 import type { Project, Shot } from "./types";
 
@@ -92,6 +92,48 @@ describe("a row's time", () => {
     const loose = { ...split, scenes: [{ ...split.scenes[0]!, setups: [setup] }, split.scenes[1]!] };
     expect(times(set(loose, "b", 20))).toEqual({ setup: undefined, shots: [30, 20, 10] });
     expect(times(set(loose, "b", undefined))).toEqual({ setup: undefined, shots: [30, undefined, 10] });
+  });
+});
+
+describe("the time of what is on the schedule again", () => {
+  const minutesCell = (project: Project, id: string) => dayColumns(project).find((column) => column.id === "minutes")!.read(project, rowOf(project, id)!.scene!, rowOf(project, id)!);
+  /** The setup and the loose shot, on day two as well. */
+  const again = () => {
+    const project = run(sample(), addToDay(["a", "b", "c"], "two"));
+    const [setup, loose] = dayPlans(project)[1]!.rows.map((row) => itemId(row.items[0]!)) as [string, string];
+    return { project, setup, loose };
+  };
+
+  it("is that of the first time until it gets its own", () => {
+    const { project, setup, loose } = again();
+    expect(minutesCell(project, setup)).toMatchObject({ text: "40m", inherited: true });
+    expect(minutesCell(project, loose)).toMatchObject({ text: "10m", inherited: true });
+    const longer = run(project, write("a", "minutes", "60"));
+    expect(minutesCell(longer, setup).text).toBe("1h");
+
+    const own = run(project, write(setup, "minutes", "20"), write(loose, "minutes", "5"));
+    expect(minutesCell(own, setup)).toMatchObject({ text: "20m", inherited: false });
+    expect(shotRows(rowOf(own, setup)!).map((row) => row.minutes)).toEqual([15, 5]);
+    expect(dayPlans(own)[1]!.shooting).toBe(25);
+    // The first time, the setup and its shots are as they were.
+    expect(own.scenes).toBe(project.scenes);
+    expect(minutesCell(own, "a").text).toBe("40m");
+    expect(run(own, write(setup, "minutes", ""), write(loose, "minutes", "")).days).toEqual(project.days);
+  });
+
+  it("can be its own for one shot of a setup", () => {
+    const { project, setup } = again();
+    const own = run(project, write(`shot:${setup}`, "minutes", "12"));
+    expect(shotRows(rowOf(own, setup)!).map((row) => row.minutes)).toEqual([12, 10]);
+    expect(minutesCell(own, setup)).toMatchObject({ text: "22m", inherited: false });
+  });
+
+  it("stays when the first time is taken off, and isn't handed on", () => {
+    const { project, loose } = again();
+    const own = run(project, write(loose, "minutes", "5"), takeOffDays(["c"]));
+    expect(minutesCell(own, "c")).toMatchObject({ text: "5m", inherited: false });
+    const third = run(own, addToDay(["c"], "one"));
+    expect(dayPlans(third)[0]!.rows.at(-1)!.minutes).toBe(10);
   });
 });
 

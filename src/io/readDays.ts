@@ -13,7 +13,11 @@ import { type Raw, Skip, isRecord, need, nonEmpty, num, optString } from "./read
 
 function readItem(raw: unknown): DayItem {
   if (!isRecord(raw)) throw new Skip("it is not a record");
-  if (nonEmpty(raw.shotId) || nonEmpty(raw.setupId) || nonEmpty(raw.sceneId)) return raw as DayItem;
+  if (nonEmpty(raw.shotId) || nonEmpty(raw.setupId) || nonEmpty(raw.sceneId)) {
+    const { minutes, ...item } = raw;
+    const own = num(minutes);
+    return (own !== undefined && own >= 0 ? { ...item, minutes: own } : item) as DayItem;
+  }
   return { ...raw, id: need(nonEmpty(raw.id), "it has no id"), reason: optString(raw.reason) ?? "", minutes: Math.max(0, num(raw.minutes) ?? 0) };
 }
 
@@ -52,7 +56,7 @@ export function readDays(raw: unknown, scenes: Scene[], notices: string[]): Shoo
         const ids = isBlock(item) ? [item.id] : need(standFor.get(targetOf(item)), "what it stands for is not in the project");
         if (!isBlock(item) && nonEmpty(item.id) && !seen.has(item.id!)) {
           seen.add(item.id!);
-          const { shotId: _shot, setupId: _setup, sceneId: _scene, ...rest } = item as Raw;
+          const { shotId: _shot, setupId: _setup, sceneId: _scene, minutes: _minutes, ...rest } = item as Raw;
           day.items.push(...ids.map((one): DayItem => (one === targetOf(item) ? item : { ...rest, ...(shotIds.has(one) ? { shotId: one } : { setupId: one }), id: newId() })));
           return;
         }

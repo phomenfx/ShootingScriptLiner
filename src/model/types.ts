@@ -214,8 +214,8 @@ export type Scene = {
 /** Time on a day that isn't a shot: lunch, a company move, a rehearsal. */
 export type TimeBlock = { id: string; reason: string; minutes: number };
 
-/** What is on a day: a shot, a setup or scene that has no shots yet, or a time block. `withScene` when its scene was put there as one, which shows it in the scene's row. What is on the schedule again, such as a pickup, has an `id` of its own there; one of them never does. */
-export type DayItem = (({ shotId: string } | { setupId: string } | { sceneId: string }) & { withScene?: true; id?: string }) | TimeBlock;
+/** What is on a day: a shot, a setup or scene that has no shots yet, or a time block. `withScene` when its scene was put there as one, which shows it in the scene's row. What is on the schedule again, such as a pickup, has an `id` of its own there; one of them never does. It takes as long as the first time unless it has its own `minutes`. */
+export type DayItem = (({ shotId: string } | { setupId: string } | { sceneId: string }) & { withScene?: true; id?: string; minutes?: number }) | TimeBlock;
 
 /** One shooting day. */
 export type ShootDay = {
