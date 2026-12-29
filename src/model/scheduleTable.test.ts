@@ -37,9 +37,9 @@ const times = (project: Project) => ({ setup: project.scenes[0]!.setups![0]!.min
 describe("cells", () => {
   it("say what a setup, a loose shot and a time block are", () => {
     const project = sample();
-    expect(cells(project, "a")).toEqual({ start: "8:00 AM", setup: "1-1", description: "Master", pages: "", gear: "Dolly", minutes: "40m", status: "Planned", priority: "Nice to have" });
+    expect(cells(project, "a")).toEqual({ start: "8:00 AM", setup: "1-1", description: "Master", pages: "", minutes: "40m", status: "Planned", priority: "Nice to have" });
     expect(cells(project, "c")).toMatchObject({ start: "9:10 AM", setup: "1C", description: "Anna", minutes: "10m" });
-    expect(cells(project, "lunch")).toMatchObject({ start: "8:40 AM", setup: "", description: "", gear: "", minutes: "30m" });
+    expect(cells(project, "lunch")).toMatchObject({ start: "8:40 AM", setup: "", description: "", minutes: "30m" });
     expect(["a", "c", "lunch"].map((id) => rowName(project, rowOf(project, id)!))).toEqual(["Setup 1-1", "Shot 1C", "Time block"]);
   });
 
@@ -53,14 +53,14 @@ describe("cells", () => {
   it("leave times out when estimates are not used", () => {
     const project = sample();
     const off = { ...project, settings: { ...project.settings, fieldsOff: ["estimatedMinutes" as const] } };
-    expect(dayColumns(off).map((column) => column.id)).toEqual(["setup", "description", "status", "priority", "pages", "gear"]);
+    expect(dayColumns(off).map((column) => column.id)).toEqual(["setup", "description", "status", "priority", "pages"]);
   });
 });
 
 describe("a scene's row", () => {
   it("has its number, heading and time, and nothing to type over", () => {
     const project = run(sample(), putOnDay(["a", "b", "c"], "one", undefined, true));
-    expect(cells(project, "scene:a")).toMatchObject({ start: "8:30 AM", setup: "1", description: "INT. KITCHEN - DAY", gear: "", minutes: "50m" });
+    expect(cells(project, "scene:a")).toMatchObject({ start: "8:30 AM", setup: "1", description: "INT. KITCHEN - DAY", minutes: "50m" });
     expect(rowName(project, rowOf(project, "scene:a")!)).toBe("Scene 1");
     expect(run(project, write("scene:a", "description", "Other"), write("scene:a", "minutes", "5"))).toBe(project);
   });

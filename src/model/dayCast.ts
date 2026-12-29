@@ -2,14 +2,17 @@
  * Who is needed on a shooting day: the cast of its shots, and who was added by
  * hand. Each comes when the day starts unless they have a call time of their own.
  */
-import type { Edit } from "./edits";
-import { clockMinutes, DAY_START, itemId, shotRows, updateDay, type DayPlan, type DayRow } from "./schedule";
-import type { DayCast, ShootDay } from "./types";
+import { updateShot, type Edit } from "./edits";
+import { clockMinutes, DAY_START, dayPlans, itemId, shotRows, updateDay, type DayPlan, type DayRow } from "./schedule";
+import type { DayCast, ShootDay, Shot } from "./types";
 
 export type CastCall = { name: string; call: string; /** The call time is theirs, not the day's. */ own: boolean };
 
 const key = (name: string) => name.trim().toLowerCase();
-const inShots = ({ shots }: DayRow): string[] => shots.flatMap((shot) => (shot.status === "cut" ? [] : (shot.cast ?? [])));
+const inShots = (row: DayRow): string[] => filmedShots(row).flatMap((shot) => shot.cast ?? []);
+
+/** The shots of a row that aren't cut. */
+export const filmedShots = ({ shots }: DayRow): Shot[] => shots.filter((shot) => shot.status !== "cut");
 
 /** Everyone on a day, in the order they are first needed, then those only added by hand. */
 export function dayCast({ day, rows }: DayPlan): CastCall[] {
@@ -65,3 +68,20 @@ export const addCast = (dayId: string, name: string): Edit => setCast(dayId, nam
 
 /** Leaves someone out of a day, even when a shot has them. */
 export const removeCast = (dayId: string, name: string): Edit => setCast(dayId, name, ({ name: known }) => ({ name: known, on: false }));
+
+/** Puts someone in every shot of a row, or takes them out of all of them. They stay on the day until they are removed from it. */
+export const setCastIn =
+  (dayId: string, name: string, row: DayRow, needed: boolean): Edit =>
+  (project) => {
+    const next = filmedShots(row).reduce(
+      (p, shot) =>
+        updateShot(shot.id, ({ cast: before = [], ...rest }) => {
+          const others = before.filter((one) => key(one) !== key(name));
+          const cast = !needed ? others : others.length < before.length ? before : [...before, name];
+          return cast.length > 0 ? { ...rest, cast } : rest;
+        })(p),
+      project
+    );
+    const plan = dayPlans(next).find(({ day }) => day.id === dayId);
+    return !plan || dayCast(plan).some((one) => key(one.name) === key(name)) ? next : addCast(dayId, name)(next);
+  };

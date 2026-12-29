@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState, type CSSProperties, type KeyboardEven
 import * as commands from "../../commands";
 import { sceneColor, setupColor } from "../../model/colors";
 import { formatExcelDate } from "../../lib/dateFormat";
-import { castTimes, dayCast, type CastCall, type CastTime } from "../../model/dayCast";
+import { castTimes, dayCast, filmedShots, setCastIn, type CastCall, type CastTime } from "../../model/dayCast";
 import type { Edit } from "../../model/edits";
 import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, isBefore, itemId, moveDay, moveRow, rowOf, shotRows, type DayPlan, type DayRow } from "../../model/schedule";
 import { callsColumn, dayColumns, looseText, MIXED, rowName, type DayColumn } from "../../model/scheduleTable";
@@ -248,7 +248,7 @@ export function ScheduleTable() {
             onContextMenu={(e) => rowMenu(e, plan, row, column.id)}
           >
             {column.id === "calls" ? (
-              <CastBars cast={casts.get(plan.day.id)!} does={does} />
+              <CastBars cast={casts.get(plan.day.id)!} does={does} fixed={filmedShots(row).length === 0} onToggle={(name, needed) => step(setCastIn(plan.day.id, name, row, needed))} />
             ) : column.id === "setup" && holdsRows(row) ? (
               <>
                 <UnitFold className="table-fold" name={rowName(project, row).toLowerCase()} folded={!isOpen(row)} onFold={(fold) => setOpen(row, !fold)} />
@@ -417,7 +417,7 @@ export function ScheduleTable() {
         </table>
       </div>
 
-      {hints && <p className="script-hint">Click a row to select it, or drag it to another time or day. Right-click to add something there.</p>}
+      {hints && <p className="script-hint">Click a row to select it, or drag it to another time or day. Right-click to add something there.{people > 0 && " Double-click under a name to change who is needed."}</p>}
       <div className="shot-table-foot">
         <span>{[plural(plans.length, "day"), countText(plans.flatMap((plan) => plan.rows))].filter(Boolean).join(" · ")}</span>
         <TableZoom />
@@ -476,12 +476,19 @@ function cellOf(project: Project, row: DayRow, column: DayColumn, width: number)
   return column.id === "description" ? looseText(row) || undefined : undefined;
 }
 
-/** A bar for each of the day's cast: bright while they are in a shot, gray while they wait. */
-function CastBars({ cast, does }: { cast: CastCall[]; does: CastTime[] }) {
+type CastBarsProps = { cast: CastCall[]; does: CastTime[]; /** The row has no shots to be in. */ fixed: boolean; onToggle: (name: string, needed: boolean) => void };
+
+/** A bar for each of the day's cast: bright while they are in a shot, gray while they wait. A double-click puts them in the row's shots, or takes them out. */
+function CastBars({ cast, does, fixed, onToggle }: CastBarsProps) {
   return (
     <span className="day-people">
       {cast.map(({ name }, i) => (
-        <span key={name} className={does[i] && `cast-${does[i]}`} title={does[i] && `${name} ${does[i] === "in" ? "is in this" : "waits"}`} />
+        <span
+          key={name}
+          className={[does[i] && `cast-${does[i]}`, !fixed && "cast-set"].filter(Boolean).join(" ")}
+          title={fixed ? does[i] && `${name} waits` : `${name} is ${does[i] === "in" ? "" : "not "}needed. Double-click to change.`}
+          onDoubleClick={fixed ? undefined : () => onToggle(name, does[i] !== "in")}
+        />
       ))}
     </span>
   );

@@ -394,6 +394,11 @@
   background: linear-gradient(var(--color-border-input), var(--color-border-input)) center / 0.625rem 100% no-repeat;
 }
 
+/* Where a double-click changes who is needed. */
+.day-people > .cast-set:hover {
+  background-color: color-mix(in srgb, var(--color-text) 10%, transparent);
+}
+
 /* Scenes hold setups and setups hold shots, like folders: tinted rows, with their colors down the side of what is in them. */
 .schedule-table .is-scene:not(.selected) td {
   background-color: color-mix(in srgb, var(--scene) 20%, var(--color-card));

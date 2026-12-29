@@ -1,9 +1,7 @@
 /*
  * The schedule's rows: what each cell shows and changes.
  */
-import { effectiveSetup, effectiveShot } from "./captions";
 import { updateShot, type Edit } from "./edits";
-import { riggingOf } from "./gearList";
 import { sceneNumber } from "./numbering";
 import { formatEighths, sceneLength } from "./pageLength";
 import { blockName, isAgain, setOwnMinutes, shareOut, shotTimes, takesFirstTime, updateBlock, type DayRow } from "./schedule";
@@ -113,17 +111,6 @@ const COLUMNS: DayColumn[] = [
       // Said once, by the scene's row or by what has none.
       const { eighths, lineCount } = sceneLength(project, row.inScene || row.parent ? [] : row.shots.map((shot) => shot.id));
       return { text: lineCount > 0 ? formatEighths(eighths) : "" };
-    },
-  },
-  {
-    id: "gear",
-    label: "Gear",
-    width: 5.5,
-    readOnly: true,
-    read: (project, _s, { scene, setup, shots, rows }) => {
-      if (rows) return { text: "" };
-      const values = scene ? (shots.length > 0 ? shots.map((shot) => effectiveShot(scene, shot)) : setup ? [effectiveSetup(scene, setup.defaults)] : []) : [];
-      return { text: riggingOf(project, values).join(", ") };
     },
   },
   {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addCast, castTimes, dayCast, removeCast, setCastCall } from "./dayCast";
+import { addCast, castTimes, dayCast, removeCast, setCastCall, setCastIn } from "./dayCast";
 import { createProject, createScene } from "./defaults";
 import { dayPlans, shotRows } from "./schedule";
 import type { Project, ShootDay, Shot } from "./types";
@@ -48,6 +48,31 @@ describe("a day's cast", () => {
     const away = { ...own, days: [{ ...own.days![0]!, items: [{ shotId: "a" }] }] };
     expect(names(away)).toEqual(["Ana"]);
     expect(away.days[0]!.cast).toEqual([{ name: "Ben", call: "09:30" }]);
+  });
+});
+
+describe("putting someone in a row's shots", () => {
+  const cast = (p: Project) => p.scenes[0]!.shots.map((one) => one.cast?.join("+") ?? "");
+
+  it("does so for every shot of a setup that isn't cut, once each", () => {
+    const setup = plan(project()).rows[2]!;
+    expect(cast(setCastIn("day", "Ben", setup, true)(project()))).toEqual(["Ana", "Ben", "ana +Ben", "Cleo"]);
+    expect(cast(setCastIn("day", "Ana", setup, false)(project()))).toEqual(["Ana", "Ben", "", "Cleo"]);
+    expect(cast(setCastIn("day", "Ana", plan(project()).rows[3]!, true)(project()))[3]).toBe("Cleo");
+  });
+
+  it("does so for a whole scene from the scene's row", () => {
+    const items = [{ shotId: "a", withScene: true as const }, { shotId: "b", withScene: true as const }, { shotId: "c", withScene: true as const }];
+    const scene = plan(project({ items })).parts[0]!;
+    expect(scene.rows).toHaveLength(2);
+    expect(cast(setCastIn("day", "Finn", scene, true)(project({ items })))).toEqual(["Ana+Finn", "Ben+Finn", "ana +Finn", "Cleo"]);
+  });
+
+  it("keeps them on the day after their last shot, to put them in another", () => {
+    const out = setCastIn("day", "Ben", plan(project()).rows[2]!, false)(project());
+    expect(names(out)).toEqual(["Ana", "Ben"]);
+    expect(cast(out)).toEqual(["Ana", "", "ana ", "Cleo"]);
+    expect(names(removeCast("day", "Ben")(out))).toEqual(["Ana"]);
   });
 });
 
