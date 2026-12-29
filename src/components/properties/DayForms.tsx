@@ -1,17 +1,27 @@
 /** The schedule in Properties: the day something is on, and the forms of a day and of a time block. */
 import * as commands from "../../commands";
 import { formatExcelDate } from "../../lib/dateFormat";
-import { DAY_START, dayName, dayTitle, isBlock, placeOf, setDayValue, updateBlock } from "../../model/schedule";
+import { DAY_START, dayName, dayTitle, everyTime, isBlock, itemId, placeOf, rowOf, setDayValue, targetOf, updateBlock } from "../../model/schedule";
 import { fieldOn } from "../../model/shotFields";
 import type { Project, ShootDay, TimeBlock } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
+import { onSchedule, useSessionStore } from "../../stores/sessionStore";
 import { CommitInput, Field, Footer, FooterButton, Group, NumberInput, Select, TextInput } from "./parts";
 
 const apply = useProjectStore.getState().apply;
 
-/** Puts items on a day. Those on different days show as that until one is picked. */
+/** The items of the row picked on the schedule, when it is of these shots or setups. What is there more than once is changed row by row. */
+export function usePickedItems(project: Project, ids: string[]): string[] | undefined {
+  const schedule = useSessionStore(onSchedule);
+  const row = rowOf(project, useSessionStore((s) => s.dayRow));
+  const items = row?.items.filter((item) => ids.includes(targetOf(item))) ?? [];
+  return schedule && items.length > 0 ? items.map(itemId) : undefined;
+}
+
+/** Puts shots, setups or a scene on a day. Those on different days show as that until one is picked. */
 export function DayPicker({ project, ids, asScene, label = "Day" }: { project: Project; ids: string[]; /** They are a scene. */ asScene?: boolean; label?: string }) {
-  const places = ids.map((id) => placeOf(project, id));
+  const picked = usePickedItems(project, ids);
+  const places = (picked ?? ids.flatMap((id) => (placeOf(project, id) ? everyTime(project, [id]) : [id]))).map((id) => placeOf(project, id));
   const on = new Set(places.map((place) => place?.day.id ?? ""));
   const value = on.size > 1 ? "mixed" : ([...on][0] ?? "");
   // A time block is always on a day.
@@ -26,16 +36,17 @@ export function DayPicker({ project, ids, asScene, label = "Day" }: { project: P
         ...(project.days ?? []).map((day) => ({ value: day.id, label: dayTitle(project, day) })),
         { value: "new", label: "New day" },
       ]}
-      onChange={(next) => next !== "mixed" && commands.setDay(ids, next || undefined, asScene)}
+      onChange={(next) => next !== "mixed" && (picked ? commands.setDay(picked, next || undefined, asScene) : commands.setOnlyDay(ids, next || undefined, asScene))}
     />
   );
 }
 
-/** Takes items off their days. On the Schedule tab it is in place of deleting them. */
+/** Takes the picked row off its day, or shots, setups or a scene off all of theirs. On the Schedule tab it is in place of deleting them. */
 export function RemoveButton({ project, ids }: { project: Project; ids: string[] }) {
-  const on = ids.some((id) => placeOf(project, id));
+  const items = usePickedItems(project, ids) ?? everyTime(project, ids);
+  const on = items.length > 0;
   return (
-    <FooterButton disabled={!on} title={on ? "Takes it off the schedule" : "Not on a day"} onClick={() => commands.takeOff(ids)}>
+    <FooterButton disabled={!on} title={on ? "Takes it off the schedule" : "Not on a day"} onClick={() => commands.takeOff(items)}>
       Remove
     </FooterButton>
   );

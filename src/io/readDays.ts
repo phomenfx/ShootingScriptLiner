@@ -5,7 +5,8 @@
  * What a day or an item has that this app doesn't know is kept as it is, so a
  * schedule made in a newer copy of the app comes through whole.
  */
-import { byDate, isBlock, isClockTime, itemId, placeOf, sceneItems, setupItems } from "../model/schedule";
+import { byDate, isBlock, isClockTime, itemId, namedOnce, placeOf, sceneItems, setupItems, targetOf } from "../model/schedule";
+import { newId } from "../lib/ids";
 import { setupOf, shotsOf } from "../model/setups";
 import type { DayItem, Project, Scene, ShootDay, Shot } from "../model/types";
 import { type Raw, Skip, isRecord, need, nonEmpty, num, optString } from "./readValues";
@@ -26,7 +27,7 @@ function readDay(raw: Raw, id: string): ShootDay {
   return day;
 }
 
-/** The days of a file. Each shot is on one day at most, and is one of the project's. */
+/** The days of a file. What an item stands for is in the project, and is there again only with an id of its own. */
 export function readDays(raw: unknown, scenes: Scene[], notices: string[]): ShootDay[] {
   const shotIds = new Set(scenes.flatMap((scene) => scene.shots.map((shot) => shot.id)));
   const standFor = new Map<string, string[]>();
@@ -48,7 +49,13 @@ export function readDays(raw: unknown, scenes: Scene[], notices: string[]): Shoo
       try {
         const item = readItem(rawItem);
         // A setup or scene that has shots is on the day as those shots.
-        const ids = isBlock(item) ? [item.id] : need(standFor.get(itemId(item)), "what it stands for is not in the project");
+        const ids = isBlock(item) ? [item.id] : need(standFor.get(targetOf(item)), "what it stands for is not in the project");
+        if (!isBlock(item) && nonEmpty(item.id) && !seen.has(item.id!)) {
+          seen.add(item.id!);
+          const { shotId: _shot, setupId: _setup, sceneId: _scene, ...rest } = item as Raw;
+          day.items.push(...ids.map((one): DayItem => (one === targetOf(item) ? item : { ...rest, ...(shotIds.has(one) ? { shotId: one } : { setupId: one }), id: newId() })));
+          return;
+        }
         const free = ids.filter((one) => !seen.has(one));
         if (free.length === 0) throw new Skip("it is on a day already");
         const withScene = !isBlock(item) && item.withScene ? { withScene: true as const } : {};
@@ -63,7 +70,7 @@ export function readDays(raw: unknown, scenes: Scene[], notices: string[]): Shoo
     });
     days.push(day);
   });
-  return days.sort((a, b) => byDate(a.date, b.date));
+  return namedOnce(days.sort((a, b) => byDate(a.date, b.date)));
 }
 
 /* ---------- older projects ---------- */

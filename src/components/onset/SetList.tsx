@@ -49,7 +49,7 @@ export function SetList() {
       );
     const isSetup = row.kind === "setup";
     const target = row.shot ?? firstToFilm(row.shots ?? []);
-    const selected = !isSetup && !sound && row.id === shotId;
+    const selected = !isSetup && !sound && row.shot?.id === shotId;
     const pick = () => target && commands.pickSetShot(target.id);
     return (
       <div

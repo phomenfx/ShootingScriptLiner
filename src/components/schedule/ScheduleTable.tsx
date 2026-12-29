@@ -10,7 +10,7 @@ import * as commands from "../../commands";
 import { sceneColor, setupColor } from "../../model/colors";
 import { formatExcelDate } from "../../lib/dateFormat";
 import type { Edit } from "../../model/edits";
-import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, isBefore, itemId, moveDay, moveRow, rowOf, shotRows, type DayPlan, type DayRow } from "../../model/schedule";
+import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, isBefore, itemId, moveDay, moveRow, rowOf, shotRows, targetOf, type DayPlan, type DayRow } from "../../model/schedule";
 import { dayColumns, looseText, MIXED, rowName, tightColumns, type DayColumn } from "../../model/scheduleTable";
 import { choiceEntries } from "../../model/registry";
 import { formatClock, formatMinutes, pasteRows } from "../../model/shotTable";
@@ -37,7 +37,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 /** Setups and loose shots of some rows: "9 setups · 2 shots". */
 function countText(rows: DayRow[]): string {
   const setups = new Set(rows.flatMap((row) => row.setup?.id ?? [])).size;
-  const loose = rows.filter((row) => !row.setup && row.shots.length > 0).length;
+  const loose = new Set(rows.flatMap((row) => (row.setup ? [] : row.shots))).size;
   return [setups > 0 && plural(setups, "setup"), loose > 0 && plural(loose, "shot")].filter(Boolean).join(" · ");
 }
 
@@ -75,8 +75,11 @@ export function ScheduleTable() {
   const rowAt = (id: string) => rows.find((row) => row.id === id);
 
   const selectedId = selection?.ids[0];
-  const isOne = (row: DayRow) =>
+  const clicked = rowOf(project, dayRow);
+  const isSelected = (row: DayRow) =>
     !!selection && (selection.kind === "scene" ? !!row.rows && row.scene!.id === selectedId : !row.rows && selection.ids.includes((row.setup ?? row.block ?? row.shots[0])?.id ?? ""));
+  /** Of what is there more than once, only the row that was clicked, if one was. */
+  const isOne = (row: DayRow) => isSelected(row) && (!clicked || !isSelected(clicked) || row.id === clicked.id);
   const holdsPicked = (row: DayRow): boolean => isOne(row) || (row.rows ? row.rows.some(holdsPicked) : !!row.setup && shotRows(row).some(isOne));
   /** What is picked, or the folded row it is in. */
   const isPicked = (row: DayRow) => isOne(row) || (!isOpen(row) && holdsPicked(row));
@@ -108,7 +111,6 @@ export function ScheduleTable() {
     paste: (block, at) => pasteRows(block, rows.map((row) => row.id), columns, at, (_p, id) => rowAt(id)),
   });
 
-  const clicked = rowOf(project, dayRow);
   /** The row in hand: the one clicked, or the first of what is selected in the list. */
   const current = rows.find((row) => row.id === clicked?.id && isPicked(row)) ?? rows.find(isPicked);
   const selectedDay = selection?.kind === "day" ? project.days?.find((day) => day.id === selectedId) : undefined;
@@ -178,8 +180,19 @@ export function ScheduleTable() {
           { label: "New day", onSelect: () => commands.setDay(ids, "new", !!row.rows) },
         ],
       },
+      ...(block
+        ? []
+        : [
+            {
+              label: "Schedule again",
+              sub: [
+                ...plans.map(({ day }) => ({ label: dayTitle(project, day), onSelect: () => commands.scheduleAgain(row.items.map(targetOf), day.id, !!row.rows) })),
+                { label: "New day", onSelect: () => commands.scheduleAgain(row.items.map(targetOf), "new", !!row.rows) },
+              ],
+            },
+          ]),
       "separator",
-      ...(first ? [{ label: "Open in On set", onSelect: () => commands.openOnSet(first.id) }] : []),
+      ...(first ? [{ label: "Open in On set", onSelect: () => commands.openOnSet(first.id, plan.day.id) }] : []),
       ...(setup && scene ? setupLinks(project, scene, setup.id) : shot && !row.rows ? boardLinks(project, shot.id) : []),
       ...(block ? [{ label: "Duplicate", onSelect: () => commands.copyBlock(block.id) }] : []),
       { label: "Remove", shortcut: "Del", onSelect: () => commands.takeOff(ids) },
@@ -466,7 +479,7 @@ function ItemRow({ project, row, scene, open, selected, children }: ItemRowProps
   // A line shows which side of the row it will land on.
   const from = drop.isOver ? (drop.active?.data.current as Dragged | undefined) : undefined;
   const first = itemId(row.items[0]!);
-  const side = from?.type === "items" && !from.ids.includes(first) ? (!open && isBefore(project, from.ids[0]!, first) ? "drop-below" : "drop-above") : "";
+  const side = from?.type === "items" && (from.listed || !from.ids.includes(first)) ? (!from.listed && !open && isBefore(project, from.ids[0]!, first) ? "drop-below" : "drop-above") : "";
   const setup = row.setup ? row : row.parent;
   const colors = { ...(scene && { "--scene": sceneColor(project, scene) }), ...(setup && { "--unit": colorOf(project, setup) }) };
   const kind = row.rows ? "is-scene" : row.setup ? "is-setup" : row.parent ? "in-setup" : row.block && "is-block";

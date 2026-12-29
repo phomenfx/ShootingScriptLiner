@@ -84,3 +84,23 @@ describe("days", () => {
     expect([days(), shots(), dayPlans(project())]).toEqual([[], 3, []]);
   });
 });
+
+describe("something scheduled again", () => {
+  it("is on both days until one is removed, and the other isn't picked next", () => {
+    commands.scheduleAgain(["a", "b"], "new");
+    const again = project().days![1]!.items.map(itemId);
+    expect(days()).toEqual(["a b c", again.join(" ")]);
+    session().selectDayRow(again[0]!, "setup", "x");
+    commands.deleteSelection();
+    expect([days(), session().selection]).toEqual([["a b c", ""], null]);
+    commands.deleteSelection();
+    expect(days()).toEqual(["a b c", ""]);
+  });
+
+  it("leaves every day when it was picked in the list", () => {
+    commands.scheduleAgain(["c"], "new");
+    session().select("shot", "c");
+    commands.deleteSelection();
+    expect(days()).toEqual(["a b", ""]);
+  });
+});

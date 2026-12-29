@@ -12,7 +12,7 @@ import { cameraLabel as cameraName, findSetup, sceneMinutes, setFollowedCameras,
 import { renameSetup, setSetupInfo } from "../../model/setupTable";
 import * as edits from "../../model/edits";
 import { framesOf } from "../../model/frames";
-import { itemId, placeOf, rowOf, sceneItems, setupItems } from "../../model/schedule";
+import { placeOf, rowOf, sceneItems, setupItems } from "../../model/schedule";
 import { DayPicker, RemoveButton } from "./DayForms";
 import { FrameChips } from "./FrameForm";
 import { describeLength, formatEighths, formatPageRange, sceneLength, shotLength } from "../../model/pageLength";
@@ -608,7 +608,7 @@ export function SetupInspector({ project, scene, setup }: { project: Project; sc
   // Part of a setup picked on the schedule is moved and removed on its own.
   const picked = rowOf(project, useSessionStore((s) => s.dayRow));
   const part = schedule && picked?.part && picked.setup === setup ? picked : undefined;
-  const items = part ? part.items.map(itemId) : setupItems(scene, setup);
+  const items = setupItems(scene, setup);
   const time = fieldOn(project, "estimatedMinutes") && (
     <Field label="Est. time" hint="Counts once for the whole setup, in place of its shots' estimates.">
       <NumberInput label="Setup time in minutes" value={setup.minutes} min={0} max={9999} unit="min" allowEmpty onChange={(value) => apply(setSetupInfo(setup.id, "minutes", value))} />

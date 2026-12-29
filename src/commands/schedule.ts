@@ -1,6 +1,6 @@
 /** The schedule: days, time blocks, and which day things are on. */
 import type { Edit } from "../model/edits";
-import { addBlock, addDay, createBlock, dayName, deleteDay, isBlock, itemId, nextDay, placeOf, rowOf, sceneItems, sendToDay, setupItems, takeOffDays } from "../model/schedule";
+import { addBlock, addDay, addToDay, createBlock, dayName, deleteDay, everyTime, isBlock, itemId, nextDay, placeOf, rowOf, sceneItems, sendOnlyTo, sendToDay, setupItems, takeOffDays, targetOf } from "../model/schedule";
 import { newId } from "../lib/ids";
 import { findSetup } from "../model/setups";
 import { breakUndoGroup, useProjectStore } from "../stores/projectStore";
@@ -14,11 +14,22 @@ export function applySchedule(edit: Edit): void {
   breakUndoGroup();
 }
 
-/** Puts shots, setups, time blocks or a scene on a day, on a new one, or on none. */
-export function setDay(ids: string[], dayId: string | "new" | undefined, asScene = false): void {
+type DayChoice = string | "new" | undefined;
+
+/** Applies an edit with a day, which may be one to add. */
+function withDay(dayId: DayChoice, edit: (dayId: string | undefined) => Edit): void {
   const day = dayId === "new" ? nextDay(project()) : undefined;
-  applySchedule((p) => sendToDay(ids, day?.id ?? dayId, asScene)(day ? addDay(day)(p) : p));
+  applySchedule((p) => edit(day?.id ?? dayId)(day ? addDay(day)(p) : p));
 }
+
+/** Moves items to a day, to a new one, or to none. */
+export const setDay = (ids: string[], dayId: DayChoice, asScene = false): void => withDay(dayId, (id) => sendToDay(ids, id, asScene));
+
+/** Puts shots, setups or a scene on one day, a new one, or none, from everywhere they are. */
+export const setOnlyDay = (ids: string[], dayId: DayChoice, asScene = false): void => withDay(dayId, (id) => sendOnlyTo(ids, id, asScene));
+
+/** Puts shots, setups or a scene on one more day. */
+export const scheduleAgain = (ids: string[], dayId: string | "new", asScene = false): void => withDay(dayId, (id) => addToDay(ids, id!, undefined, asScene));
 
 export function newDay(): void {
   const day = nextDay(project());
@@ -60,21 +71,29 @@ export function copyBlock(id: string): void {
 
 /** Takes items off their days. A time block goes away; everything else stays in the project. */
 export function takeOff(ids: string[]): void {
+  const p = project();
+  const gone = ids.flatMap((id) => {
+    const place = placeOf(p, id);
+    return place ? [targetOf(place.day.items[place.index]!)] : [];
+  });
   applySchedule(takeOffDays(ids));
-  const { selection } = session();
-  if (selection?.kind === "block" && ids.includes(selection.ids[0]!)) session().clearSelection();
+  const { selection, dayRow } = session();
+  // What is still on another day isn't picked there next, where a second Delete would take it off too.
+  const isElsewhere = !!dayRow && everyTime(project(), gone).length > 0;
+  if (isElsewhere || (selection?.kind === "block" && ids.includes(selection.ids[0]!))) session().clearSelection();
 }
 
-/** What stands on the schedule for what is selected: the row that was clicked, or all of a setup or scene. */
+/** What stands on the schedule for what is selected: the row that was clicked, or everywhere it is. */
 export function selectedItems(): string[] {
   const p = project();
   const { selection, dayRow } = session();
   const row = rowOf(p, dayRow);
   if (selection && row) return row.items.map(itemId);
-  return (selection?.ids ?? []).flatMap((id) => {
+  const ids = (selection?.ids ?? []).flatMap((id) => {
     if (selection!.kind === "shot" || selection!.kind === "block") return [id];
     const scene = selection!.kind === "scene" ? p.scenes.find((one) => one.id === id) : undefined;
     const setup = selection!.kind === "setup" ? findSetup(p, id) : undefined;
     return scene ? sceneItems(scene) : setup ? setupItems(setup.scene, setup.setup) : [];
   });
+  return everyTime(p, ids);
 }

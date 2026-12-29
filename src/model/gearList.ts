@@ -7,7 +7,7 @@ import { effectiveSetup, effectiveShot, type EffectiveShot } from "./captions";
 import { isGrip, lightLook, lightText, lightType, takesModifier } from "../lib/planLights";
 import { planOf } from "./rooms";
 import { fieldOn } from "./shotFields";
-import { placeOf, setupsInShooting } from "./schedule";
+import { daysOf, placeOf, setupsInShooting } from "./schedule";
 import { setupOf, shotsOf } from "./setups";
 import { shotIdLabel } from "./shotList";
 import type { Project, Setup, ShootDay } from "./types";
@@ -65,7 +65,8 @@ type Place = { day?: ShootDay; label: string; values: EffectiveShot[]; plan?: Re
 function places(project: Project, sceneIds: string[] | null): Place[] {
   const wanted = (id: string) => !sceneIds || sceneIds.includes(id);
   const out: Place[] = [];
-  const dayOf = (id: string) => placeOf(project, id)?.day;
+  /** Each day something is on, or none. */
+  const daysFor = (id: string): (ShootDay | undefined)[] => (placeOf(project, id) ? daysOf(project, [id]) : [undefined]);
   const idOf = (sceneIndex: number, shotIndex: number) => shotIdLabel(project, sceneIndex, shotIndex);
   for (const { scene, sceneIndex, setup } of setupsInShooting(project)) {
     if (!wanted(scene.id)) continue;
@@ -73,19 +74,20 @@ function places(project: Project, sceneIds: string[] | null): Place[] {
     const plan = planGear(project, setup);
     if (shots.length === 0) {
       const values = effectiveSetup(scene, setup.defaults);
-      out.push({ day: dayOf(setup.id), label: setup.name, values: [values], plan, isSetup: true, shots: 0 });
+      for (const day of daysFor(setup.id)) out.push({ day, label: setup.name, values: [values], plan, isSetup: true, shots: 0 });
       continue;
     }
     const days = new Map<ShootDay | undefined, Place>();
     for (const shot of shots) {
       if (shot.status === "cut") continue;
       const values = effectiveShot(scene, shot);
-      const day = dayOf(shot.id);
-      let place = days.get(day);
-      if (!place) days.set(day, (place = { day, label: "", values: [], plan, isSetup: true, shots: 0 }));
-      place.values.push(values);
-      place.shots += 1;
-      place.label += `${place.label ? ", " : ""}${idOf(sceneIndex, scene.shots.indexOf(shot))}`;
+      for (const day of daysFor(shot.id)) {
+        let place = days.get(day);
+        if (!place) days.set(day, (place = { day, label: "", values: [], plan, isSetup: true, shots: 0 }));
+        place.values.push(values);
+        place.shots += 1;
+        place.label += `${place.label ? ", " : ""}${idOf(sceneIndex, scene.shots.indexOf(shot))}`;
+      }
     }
     for (const place of days.values()) out.push({ ...place, label: `${setup.name} (${place.label})` });
   }
@@ -94,7 +96,7 @@ function places(project: Project, sceneIds: string[] | null): Place[] {
     scene.shots.forEach((shot, i) => {
       if (shot.status === "cut" || setupOf(scene, shot)) return;
       const values = effectiveShot(scene, shot);
-      out.push({ day: dayOf(shot.id), label: idOf(sceneIndex, i), values: [values], isSetup: false, shots: 1 });
+      for (const day of daysFor(shot.id)) out.push({ day, label: idOf(sceneIndex, i), values: [values], isSetup: false, shots: 1 });
     });
   });
   return out;

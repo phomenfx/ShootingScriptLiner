@@ -1,8 +1,7 @@
 /* What the On set tab is on: a day, and one of its shots or the sound recorded with no shot. */
 import { findShot, type FoundShot } from "../model/edits";
-import { placeOf } from "../model/schedule";
 import { findSetup, shotsOf } from "../model/setups";
-import { firstOn, firstToFilm, looseTakes, openDay, takesOf } from "../model/takes";
+import { dayOn, firstOn, firstToFilm, looseTakes, openDay, takesOf } from "../model/takes";
 import type { Project, Shot, Take } from "../model/types";
 import { useMemo } from "react";
 import { useProjectStore } from "./projectStore";
@@ -24,7 +23,7 @@ function pickedShot(project: Project, { selection, shotBefore }: Pick<Session, "
 
 export function onSetNow(project: Project, { selection, onSetDay, shotBefore, soundOnly }: Pick<Session, "selection" | "onSetDay" | "shotBefore" | "soundOnly">): OnSetNow {
   const picked = soundOnly ? undefined : pickedShot(project, { selection, shotBefore });
-  if (picked) return { dayId: placeOf(project, picked.id)?.day.id, found: findShot(project, picked.id), sound: false };
+  if (picked) return { dayId: dayOn(project, picked.id, onSetDay), found: findShot(project, picked.id), sound: false };
   // "" is a choice too: what is on no day.
   const chosen = onSetDay === "" || project.days?.some((day) => day.id === onSetDay);
   const dayId = chosen ? onSetDay || undefined : openDay(project);

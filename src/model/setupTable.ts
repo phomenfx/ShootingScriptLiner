@@ -115,7 +115,7 @@ const COLUMNS: SetupColumn[] = [
     // Two days in one cell say where its shots are, and don't send them anywhere.
     write: (project, setup, text) => {
       const found = findSetup(project, setup.id);
-      return found && splitList(text).length < 2 ? sendToTyped(setupItems(found.scene, found.setup), text) : (p) => p;
+      return found && splitList(text).length < 2 ? sendToTyped(setupItems(found.scene, found.setup), splitList(text)) : (p) => p;
     },
   },
 ];

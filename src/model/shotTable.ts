@@ -11,7 +11,7 @@ import { formatEighths, formatPageRange, shotLength } from "./pageLength";
 import { choiceEntries, choiceLabel, keyForText, keyForTypedText } from "./registry";
 import { sceneNumber } from "./numbering";
 import { linkShotByName, pickCamera, setupOf } from "./setups";
-import { dayText, placeOf, sendToTyped } from "./schedule";
+import { daysOf, daysText, everyTime, placeOf, sendToTyped } from "./schedule";
 import { shotIdLabel } from "./shotList";
 import type { CameraRow, CustomField, ListEntry, Project, Scene, ShootDay, Shot, ShotOwn } from "./types";
 
@@ -329,8 +329,9 @@ const ALL_COLUMNS: TableColumn[] = [
     label: "Day",
     width: 6.5,
     sortBy: (project, _s, shot) => placeOf(project, shot.id)?.dayIndex,
-    read: (project, _s, shot) => ({ text: dayText(project, placeOf(project, shot.id)?.day) }),
-    write: (_p, shot, text) => sendToTyped([shot.id], text),
+    parts: splitList,
+    read: (project, _s, shot) => ({ text: daysText(project, shot.id) }),
+    write: (_p, shot, text) => sendToTyped([shot.id], splitList(text)),
   },
   textColumn("notes", "Notes", 10),
   inheritedColumn("indicator", "INT/EXT", 5, (v) => v ?? "", (t) => t.trim()),
@@ -425,11 +426,12 @@ export type DayGroup = {
 };
 
 /** Shown shots under the day they are on, in the order they are shot. Those on no day come last, in script order. */
-export function groupByDay(project: Project, rows: TableScene[]): DayGroup[] {
+export function groupByDay(project: Project, rows: TableScene[], everyDay = false): DayGroup[] {
   const items = rows.flatMap(({ scene, sceneIndex, shots }) => shots.map((shot) => ({ scene, sceneIndex, shot })));
-  const orderOf = ({ shot }: { shot: Shot }) => placeOf(project, shot.id)?.index ?? 0;
+  const isOn = (id: string, day: ShootDay | undefined) => (everyDay && day ? daysOf(project, [id]).includes(day) : placeOf(project, id)?.day === day);
+  const indexOn = (id: string, day: ShootDay | undefined) => placeOf(project, everyTime(project, [id]).find((one) => placeOf(project, one)!.day === day) ?? id)?.index ?? 0;
   return [...(project.days ?? []), undefined]
-    .map((day): DayGroup => ({ day, items: items.filter(({ shot }) => placeOf(project, shot.id)?.day === day).sort((a, b) => orderOf(a) - orderOf(b)) }))
+    .map((day): DayGroup => ({ day, items: items.filter(({ shot }) => isOn(shot.id, day)).sort((a, b) => indexOn(a.shot.id, day) - indexOn(b.shot.id, day)) }))
     .filter((group) => group.items.length > 0);
 }
 

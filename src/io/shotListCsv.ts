@@ -12,7 +12,7 @@ import { cameraNames, effectiveShot } from "../model/captions";
 import { formatEighths, formatPageRange, shotLength } from "../model/pageLength";
 import { choiceLabel } from "../model/registry";
 import { sceneNumber as sceneNumberOf } from "../model/numbering";
-import { dayText, placeOf } from "../model/schedule";
+import { daysText } from "../model/schedule";
 import { setupOf } from "../model/setups";
 import { listScenes } from "../model/shotList";
 import type { CameraRow, Project } from "../model/types";
@@ -91,7 +91,7 @@ export function buildShotListRows(project: Project): ShotListRow[] {
         Audio: multi(d.audio),
         FPS: d.fps ?? "",
         Sync: choiceLabel("sync", d.sync, lists),
-        Day: dayText(project, placeOf(project, scene.id)?.day),
+        Day: daysText(project, scene.id),
         ...Object.fromEntries(EXTRA_FIELDS.map((f) => [f.label, f.inherits ? cell(d[f.id]) : ""])),
       });
       continue;
@@ -124,7 +124,7 @@ export function buildShotListRows(project: Project): ShotListRow[] {
         Audio: multi(e.audio),
         FPS: e.fps ?? "",
         Sync: choiceLabel("sync", e.sync, lists),
-        Day: dayText(project, placeOf(project, shot.id)?.day),
+        Day: daysText(project, shot.id),
         Notes: shot.notes?.trim() ?? "",
         ...Object.fromEntries(EXTRA_FIELDS.map((f) => [f.label, cell(f.inherits ? e[f.id] : shot[f.id])])),
         Pages: formatPageRange(length.pages).replace(/^pages? /, ""),

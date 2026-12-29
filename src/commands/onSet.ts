@@ -2,8 +2,7 @@
 import { createShot } from "../model/defaults";
 import { updateShot, type Edit } from "../model/edits";
 import { sceneNumber } from "../model/numbering";
-import { placeOf } from "../model/schedule";
-import { addTake, addUnplanned, deleteTake, firstOn, nextSound, nextTake, nextToFilm, setTake } from "../model/takes";
+import { addTake, addUnplanned, dayOn, deleteTake, firstOn, nextSound, nextTake, nextToFilm, setTake } from "../model/takes";
 import { onSetNow } from "../stores/onSet";
 import { applySchedule } from "./schedule";
 import { project, session } from "./shared";
@@ -16,8 +15,9 @@ function today(): string {
   return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 }
 
-export function pickSetShot(shotId: string): void {
-  session().setOnSet({ onSetDay: placeOf(project(), shotId)?.day.id ?? "", shotBefore: shotId, soundOnly: false, takeId: null });
+/** Puts a shot up. The day stays while the shot is on it. */
+export function pickSetShot(shotId: string, dayId = onSetNow(project(), session()).dayId): void {
+  session().setOnSet({ onSetDay: dayOn(project(), shotId, dayId) ?? "", shotBefore: shotId, soundOnly: false, takeId: null });
   session().select("shot", shotId);
 }
 
@@ -27,9 +27,9 @@ export function showShotLines(shotId: string): void {
   if (mark) session().setOnSet({ lookAt: mark.id });
 }
 
-/** Opens a shot on the On set tab. */
-export function openOnSet(shotId: string): void {
-  pickSetShot(shotId);
+/** Opens a shot on the On set tab, on one of its days. */
+export function openOnSet(shotId: string, dayId?: string): void {
+  pickSetShot(shotId, dayId);
   showTab("onset");
 }
 
@@ -95,19 +95,19 @@ export const setShotStatus = (shotId: string, status: string): void => applySche
 
 /** Sets the shot that is up as filmed, and goes to the next one left that day. */
 export function filmedAndNext(): void {
-  const { found } = onSetNow(project(), session());
+  const { found, dayId } = onSetNow(project(), session());
   if (!found) return;
-  const next = nextToFilm(project(), found.shot.id);
+  const next = nextToFilm(project(), found.shot.id, dayId);
   stepTimed(withStatus(found.shot.id, "shot"));
   if (next) pickSetShot(next.id);
 }
 
 /** Adds a shot nobody planned after the one that is up, in its scene and setup. */
 export function addShotOnSet(): void {
-  const { found } = onSetNow(project(), session());
+  const { found, dayId } = onSetNow(project(), session());
   if (!found) return;
   const shot = createShot(project());
-  applySchedule(addUnplanned(shot, found));
+  applySchedule(addUnplanned(shot, found, dayId));
   pickSetShot(shot.id);
   session().setOnSet({ shotBefore: found.shot.id });
 }

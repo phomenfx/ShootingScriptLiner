@@ -9,7 +9,7 @@ import { effectiveShot, type EffectiveShot } from "./captions";
 import { setupColor } from "./colors";
 import { findShot, updateShot, type Edit, type FoundShot } from "./edits";
 import { sceneNumber } from "./numbering";
-import { blockName, dayPlans, itemId, placeOf, putOnDay } from "./schedule";
+import { blockName, dayPlans, daysOf, everyTime, itemId, placeOf, putOnDay } from "./schedule";
 import { listUnits, shotText } from "./scheduleTable";
 import { EXTRA_FIELDS, fieldOn } from "./shotFields";
 import { shotIdLabel } from "./shotList";
@@ -194,13 +194,13 @@ export function setRows(project: Project, dayId: string | undefined): SetRow[] {
   }
   const timed = fieldOn(project, "estimatedMinutes");
   const plan = dayPlans(project).find(({ day }) => day.id === dayId);
-  return (plan?.rows ?? []).flatMap(({ id, scene, sceneIndex, setup, shots, block, start: at }): SetRow[] => {
+  return (plan?.rows ?? []).flatMap(({ id, items, scene, sceneIndex, setup, shots, block, start: at }): SetRow[] => {
     const start = timed ? at : undefined;
     if (block) return [{ kind: "block", id, name: blockName(block), about: "", start }];
-    const shotRow = (shot: Shot): SetRow => ({ kind: "shot", id: shot.id, name: shotIdLabel(project, sceneIndex, scene!.shots.indexOf(shot)), about: shotText(shot), color: shot.color, shot });
-    if (!setup) return shots.map((shot) => ({ ...shotRow(shot), start }));
+    const shotRow = (shot: Shot, i: number): SetRow => ({ kind: "shot", id: itemId(items[i]!), name: shotIdLabel(project, sceneIndex, scene!.shots.indexOf(shot)), about: shotText(shot), color: shot.color, shot });
+    if (!setup) return shots.map((shot, i) => ({ ...shotRow(shot, i), start }));
     // Parts of one setup are rows of their own, so each goes by its first item.
-    return [{ kind: "setup", id: `setup:${id}`, name: setup.name, about: setup.description ?? "", color: setupColor(project, scene!, setup), start, shots }, ...shots.map((shot) => ({ ...shotRow(shot), inSetup: true }))];
+    return [{ kind: "setup", id: `setup:${id}`, name: setup.name, about: setup.description ?? "", color: setupColor(project, scene!, setup), start, shots }, ...shots.map((shot, i) => ({ ...shotRow(shot, i), inSetup: true }))];
   });
 }
 
@@ -211,29 +211,36 @@ export const firstToFilm = (shots: Shot[]): Shot | undefined => shots.find((shot
 
 const shotsIn = (rows: SetRow[]): Shot[] => rows.flatMap((row) => row.shot ?? []);
 
-/** The day to open on: the first with something left to film, or the last. Undefined when nothing is on a day. */
+/** The day a shot is up on: the one asked for while it is on that, or else its last. */
+export function dayOn(project: Project, shotId: string, dayId?: string | null): string | undefined {
+  const days = daysOf(project, [shotId]);
+  return (days.find((day) => day.id === dayId) ?? days.at(-1))?.id;
+}
+
+/** The day to open on: the first with something left to film that has no later day, or the last. Undefined when nothing is on a day. */
 export function openDay(project: Project): string | undefined {
   const days = (project.days ?? []).filter((day) => shotsIn(setRows(project, day.id)).length > 0);
-  return (days.find((day) => shotsIn(setRows(project, day.id)).some((shot) => !isDone(shot))) ?? days.at(-1))?.id;
+  return (days.find((day) => shotsIn(setRows(project, day.id)).some((shot) => !isDone(shot) && dayOn(project, shot.id) === day.id)) ?? days.at(-1))?.id;
 }
 
 export const firstOn = (project: Project, dayId: string | undefined): Shot | undefined => firstToFilm(shotsIn(setRows(project, dayId)));
 
-/** The next shot still to film after one that day, or else one that was passed over. */
-export function nextToFilm(project: Project, shotId: string): Shot | undefined {
-  const shots = shotsIn(setRows(project, placeOf(project, shotId)?.day.id));
+/** The next shot still to film after one on a day, or else one that was passed over. */
+export function nextToFilm(project: Project, shotId: string, dayId = dayOn(project, shotId)): Shot | undefined {
+  const shots = shotsIn(setRows(project, dayId));
   const at = shots.findIndex((shot) => shot.id === shotId);
-  return [...shots.slice(at + 1), ...shots.slice(0, at)].find((shot) => !isDone(shot));
+  return [...shots.slice(at + 1), ...shots.slice(0, at)].find((shot) => shot.id !== shotId && !isDone(shot));
 }
 
 /** Adds a shot nobody planned to the scene and setup of another, right after it that day. */
 export const addUnplanned =
-  (shot: Shot, after: FoundShot): Edit =>
+  (shot: Shot, after: FoundShot, dayId?: string): Edit =>
   (project) => {
     const { setupId, setupCamera } = after.shot;
     const added: Shot = { ...shot, ...(setupId && { setupId }), ...(setupCamera !== undefined && { setupCamera }) };
     const next = { ...project, scenes: project.scenes.map((scene) => (scene.id === after.scene.id ? { ...scene, shots: [...scene.shots, added] } : scene)) };
-    const place = placeOf(project, after.shot.id);
+    const day = dayOn(project, after.shot.id, dayId);
+    const place = everyTime(project, [after.shot.id]).map((id) => placeOf(project, id)!).find((one) => one.day.id === day);
     if (!place) return next;
     const [below] = place.day.items.slice(place.index + 1);
     return putOnDay([shot.id], place.day.id, below && itemId(below))(next);
