@@ -148,8 +148,8 @@ const SceneGroup = memo(function SceneGroup({ listed, project, where, unplaced, 
       onHeading={(patch) => step(edits.updateScene(scene.id, (now) => ({ ...now, heading: { ...now.heading, ...patch } })))}
       onToggleVisible={() => step(edits.updateScene(scene.id, (now) => ({ ...now, visible: !now.visible })))}
       onDelete={() => void act.current.deleteScene(scene, number)}
-      onAddSetup={fieldOn(project, "setup") ? () => addSetup(scene.id) : undefined}
-      onSetups={where === "setups"}
+      adds={where === "setups" ? "setup" : "shot"}
+      onAdd={() => (where === "setups" ? addSetup(scene.id) : commands.newShot(scene.id))}
       days={days(listed.items)}
       eye={where === "script"}
     >

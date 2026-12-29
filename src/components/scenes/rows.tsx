@@ -382,9 +382,9 @@ export type SceneBlockProps = {
   onHeading: (patch: Partial<Scene["heading"]>) => void;
   onToggleVisible: () => void;
   onDelete: () => void;
-  /** Adds a setup to it. Always there on the Setups tab, and when pointed at elsewhere. */
-  onAddSetup?: () => void;
-  onSetups: boolean;
+  /** What its + adds: a setup on the Setups tab, where it always shows, and a shot elsewhere, when pointed at. */
+  adds: "setup" | "shot";
+  onAdd: () => void;
   days?: string;
   eye: boolean;
   children: ReactNode;
@@ -401,8 +401,8 @@ export function SceneBlock({
   onHeading,
   onToggleVisible,
   onDelete,
-  onAddSetup,
-  onSetups,
+  adds,
+  onAdd,
   days,
   eye,
   children,
@@ -464,11 +464,9 @@ export function SceneBlock({
         <IconButton label={`Delete scene ${number}`} className="on-hover danger" onClick={onDelete}>
           <Trash2 {...ICON} />
         </IconButton>
-        {onAddSetup && (
-          <IconButton label={`Add a setup to scene ${number}`} className={onSetups ? "" : "on-hover"} onClick={onAddSetup}>
-            <Plus {...ICON} />
-          </IconButton>
-        )}
+        <IconButton label={`Add a ${adds} to scene ${number}`} className={adds === "setup" ? "" : "on-hover"} onClick={onAdd}>
+          <Plus {...ICON} />
+        </IconButton>
         {days && (collapsed || isEmpty) && <span className="row-days">{days}</span>}
         {eye && (
           <IconButton
