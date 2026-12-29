@@ -425,10 +425,10 @@ export type DayGroup = {
   items: { scene: Scene; sceneIndex: number; shot: Shot }[];
 };
 
-/** Shown shots under the day they are on, in the order they are shot. Those on no day come last, in script order. */
-export function groupByDay(project: Project, rows: TableScene[], everyDay = false): DayGroup[] {
+/** Shown shots under every day they are on, in the order they are shot. Those on no day come last, in script order. */
+export function groupByDay(project: Project, rows: TableScene[]): DayGroup[] {
   const items = rows.flatMap(({ scene, sceneIndex, shots }) => shots.map((shot) => ({ scene, sceneIndex, shot })));
-  const isOn = (id: string, day: ShootDay | undefined) => (everyDay && day ? daysOf(project, [id]).includes(day) : placeOf(project, id)?.day === day);
+  const isOn = (id: string, day: ShootDay | undefined) => (day ? daysOf(project, [id]).includes(day) : !placeOf(project, id));
   const indexOn = (id: string, day: ShootDay | undefined) => placeOf(project, everyTime(project, [id]).find((one) => placeOf(project, one)!.day === day) ?? id)?.index ?? 0;
   return [...(project.days ?? []), undefined]
     .map((day): DayGroup => ({ day, items: items.filter(({ shot }) => isOn(shot.id, day)).sort((a, b) => indexOn(a.shot.id, day) - indexOn(b.shot.id, day)) }))

@@ -31,7 +31,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 - **Numbering**: `1A, 1B` or `1.1, 1.2`, counted by position, or type your own numbers (gaps like `1A, 1C` and inserts like `5A` are fine).
 - **Suggestion lists** for shot type, angle, cast, movement, system, lenses, audio and FPS, editable per project. Cast stays with its project.
 - **Outliner**: every scene with its setups and their shots in them, like folders, beside each tab. Edit text in place, change status and priority, and drag shots between setups and scenes.
-- **Shot list tab**: tables of the shots, the setups and the schedule. In the table of shots, group by scene or shooting day, reorder, resize and hide columns, filter, zoom, edit cells and paste blocks from a spreadsheet.
+- **Table view tab**: tables of the shots, the setups and the schedule. In the table of shots, sort inside each scene, reorder, resize and hide columns, filter, zoom, edit cells and paste blocks from a spreadsheet.
 - **Choose your columns**: camera, lighting, wardrobe, props and more. Add your own, turn off the ones a project doesn't need, and sort or filter by any of them.
 - **Setups**: group shots that share a camera and lighting position, give them their values and time in one place, and put the setups in shooting order with start times.
 - **Script, Setups and Storyboards tabs**: each setup has a page to sketch its plan on, and storyboards have frames and pages of their own. They use the same drawing tools as the script plus an Eraser, and their marks never count toward a shot's pages or lines. They print on their own or with the script.
@@ -96,7 +96,7 @@ Press **?** in the app for the full list.
 | Select all on page | Ctrl+A |
 | Alignment guides / Rulers / Coverage check | Alt+G / Alt+R / Alt+C |
 | Project check | Alt+P |
-| Open the Shot list, or go back | Alt+T |
+| Open the table view, or go back | Alt+T |
 | Find on script | Ctrl+F |
 | Search everything | Ctrl+Shift+F |
 | Hide shot / scene, show everything | Ctrl+H / Ctrl+Shift+H, Alt+H |

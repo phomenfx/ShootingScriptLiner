@@ -40,7 +40,7 @@ export function TopBar() {
   const onScript = sheet === null;
   const stageTab = useSessionStore((s) => (onScript && s.tab !== "onset" ? "script" : s.tab));
   const onSet = useSessionStore(isOnSet);
-  const shotList = useSessionStore((s) => s.tab === "shotlist");
+  const tableView = useSessionStore((s) => s.tab === "table");
   const setupsOn = useProjectStore((s) => fieldOn(s.project, "setup"));
   const hasFrames = useProjectStore((s) => s.project.scenes.some((scene) => !!scene.frames?.length));
   const openSettings = useSessionStore((s) => s.setSettingsOpen);
@@ -173,10 +173,10 @@ export function TopBar() {
     },
     {
       kind: "check",
-      label: "Shot list",
-      checked: shotList,
+      label: "Table view",
+      checked: tableView,
       shortcut: keysFor("scenesView"),
-      onChange: commands.toggleShotList,
+      onChange: commands.toggleTableView,
     },
     {
       kind: "sub",

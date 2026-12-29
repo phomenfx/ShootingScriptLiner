@@ -1,4 +1,4 @@
-/* Pieces the tables on the Shot list tab share: a cell, column widths, zoom, and the switch between them. */
+/* Pieces the tables on the Table view tab share: a cell, column widths, zoom, and the switch between them. */
 import { ArrowDown, Check, Circle, Minus, Plus, RotateCcw, Star, X } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import type { CellValue, TableColumn } from "../../model/shotTable";

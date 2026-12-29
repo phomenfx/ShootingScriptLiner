@@ -18,7 +18,7 @@ type Where = { tab: StageTab; planId: string | null; boardId: string | null; boa
 /** The tab in front. Setups turned off in Settings have no tab. */
 export const shownTab = (project: Project, tab: StageTab): StageTab => (tab === "setups" && !fieldOn(project, "setup") ? "script" : tab);
 
-/** The table on the Shot list tab. Without setups there is no table of them. */
+/** The table on the Table view tab. Without setups there is no table of them. */
 export const shownTable = (project: Project, tableOf: TableOf): TableOf => (tableOf === "setups" && !fieldOn(project, "setup") ? "shots" : tableOf);
 
 /** The script shows on a tab of its own, and beside the takes. */
@@ -45,7 +45,7 @@ function refFor(project: Project, { tab, planId, boardId, ...board }: Where): Sh
     return frameSheet(openFrameId(project, board) ?? "");
   }
   // A table has no page to draw on.
-  if (shown === "shotlist") return boardSheet("");
+  if (shown === "table") return boardSheet("");
   return null;
 }
 
@@ -110,13 +110,13 @@ const zoomTab = () => {
 /** Zoom of the tab in front, in percent. Each tab keeps its own. */
 export const stageZoom = (): number => {
   const tab = zoomTab();
-  if (tab === "shotlist") return usePrefsStore.getState().tableZoom * 100;
+  if (tab === "table") return usePrefsStore.getState().tableZoom * 100;
   return tab ? useSessionStore.getState().sheetZoom[tab] : usePrefsStore.getState().viewerZoomPercent;
 };
 
 export function setStageZoom(percent: number): void {
   const tab = zoomTab();
-  if (tab === "shotlist") usePrefsStore.getState().setTableZoom(percent / 100);
+  if (tab === "table") usePrefsStore.getState().setTableZoom(percent / 100);
   else if (tab) useSessionStore.getState().setSheetZoom(tab, percent);
   else usePrefsStore.getState().setViewerZoomPercent(percent);
 }

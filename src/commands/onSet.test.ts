@@ -11,7 +11,7 @@ const shot = (id: string, more: Partial<Shot> = {}): Shot => ({ id, color: "#000
 const session = () => useSessionStore.getState();
 const project = () => useProjectStore.getState().project;
 const openSchedule = () => {
-  commands.showTab("shotlist");
+  commands.showTab("table");
   session().setTableOf("schedule");
 };
 const now = () => onSetNow(project(), session());

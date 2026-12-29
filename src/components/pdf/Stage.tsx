@@ -12,7 +12,7 @@ import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore, type StageTab } from "../../stores/sessionStore";
 import { ProjectCheck } from "../ProjectCheck";
 import { TakePanel } from "../onset/TakePanel";
-import { Shotlist } from "../scenes/Shotlist";
+import { TableView } from "../scenes/TableView";
 import { ScriptPane } from "./ScriptPane";
 import { SheetViewer } from "./SheetViewer";
 
@@ -20,7 +20,7 @@ export const STAGE_TABS: { id: StageTab; label: string }[] = [
   { id: "script", label: "Script" },
   { id: "setups", label: "Setups" },
   { id: "storyboards", label: "Storyboards" },
-  { id: "shotlist", label: "Shot list" },
+  { id: "table", label: "Table view" },
   { id: "onset", label: "On set" },
 ];
 
@@ -56,7 +56,7 @@ export function Stage() {
         </div>
         {shown !== "script" && (
           <div className="stage-page">
-            {shown === "onset" ? <TakePanel /> : shown === "shotlist" ? <Shotlist /> : <SheetViewer key={shown} tab={shown} />}
+            {shown === "onset" ? <TakePanel /> : shown === "table" ? <TableView /> : <SheetViewer key={shown} tab={shown} />}
           </div>
         )}
       </div>

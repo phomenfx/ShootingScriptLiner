@@ -102,7 +102,7 @@ export function printGroups(project: Project, options: ShotListPdfOptions, forma
   };
 
   if (options.groupBy === "date") {
-    return groupByDay(project, rows, true).map((g) => ({
+    return groupByDay(project, rows).map((g) => ({
       title: g.day ? dayTitle(project, g.day, formatDate) : "Not on a day",
       meta: meta(g.items),
       shots: g.items.map((i) => ({ scene: i.scene, shot: i.shot })),

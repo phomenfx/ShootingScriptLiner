@@ -1,11 +1,11 @@
 /*
- * The shots as a table, on the Shot list tab. Same
+ * The shots as a table, on the Table view tab. Same
  * shots in the same order, under foldable scene rows. Cells edit in place and
  * take blocks pasted from a spreadsheet.
  */
 import { sceneNumber } from "../../model/numbering";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronRight, Columns3, Plus, Search, Square, SquareCheck, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Columns3, Plus, Search, Square, SquareCheck, X } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as commands from "../../commands";
 import { boardLinks } from "../boardMenus";
@@ -14,8 +14,7 @@ import * as edits from "../../model/edits";
 import { formatEighths, sceneLength } from "../../model/pageLength";
 import { isChecked } from "../../model/customFields";
 import { nextPriority, nextStatus } from "../../model/shotList";
-import { dayTitle } from "../../model/schedule";
-import { sceneMinutes, shotMinutes } from "../../model/setups";
+import { sceneMinutes } from "../../model/setups";
 import {
   allColumns,
   canFilter,
@@ -25,7 +24,6 @@ import {
   formatMinutes,
   parseCellBlock,
   pasteBlock,
-  groupByDay,
   moveColumn,
   orderColumns,
   projectColumns,
@@ -36,7 +34,6 @@ import {
   type TableColumn,
   type TableFilter,
 } from "../../model/shotTable";
-import { formatExcelDate } from "../../lib/dateFormat";
 import type { Scene, Shot } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
@@ -85,31 +82,16 @@ export function ShotTable() {
     [project, search, filters, columns, hiddenRows]
   );
   const hiddenCount = hiddenRows.length + hidden.length;
-  const groupBy = usePrefsStore((s) => s.tableGroupBy);
-  // Sorting stays inside each scene or day; ungrouped, it covers every shot.
+  // Sorting stays inside each scene.
   const down = !!sort?.down;
   const rows = useMemo(
-    () => (groupBy === "scene" && sortColumn ? inOrder.map((r) => ({ ...r, shots: sortShots(project, r.shots.map((shot) => ({ scene: r.scene, shot })), sortColumn, down).map((i) => i.shot) })) : inOrder),
-    [groupBy, inOrder, project, sortColumn, down]
+    () => (sortColumn ? inOrder.map((r) => ({ ...r, shots: sortShots(project, r.shots.map((shot) => ({ scene: r.scene, shot })), sortColumn, down).map((i) => i.shot) })) : inOrder),
+    [inOrder, project, sortColumn, down]
   );
-  const dayGroups = useMemo(
-    () => (groupBy === "date" ? groupByDay(project, inOrder).map((g) => ({ ...g, items: sortShots(project, g.items, sortColumn, down) })) : []),
-    [groupBy, inOrder, project, sortColumn, down]
-  );
-  const flat = useMemo(
-    () => (groupBy === "none" ? sortShots(project, inOrder.flatMap((r) => r.shots.map((shot) => ({ scene: r.scene, shot }))), sortColumn, down) : []),
-    [groupBy, inOrder, project, sortColumn, down]
-  );
-  const [foldedDays, setFoldedDays] = useState<Record<string, boolean>>({});
 
   const searching = search.trim() !== "";
   // Shots in the order they show, for keyboard moves and pasting.
-  const shownShots =
-    groupBy === "date"
-      ? dayGroups.flatMap((g) => (searching || !foldedDays[g.day?.id ?? ""] ? g.items.map((i) => i.shot) : []))
-      : groupBy === "none"
-        ? flat.map((i) => i.shot)
-        : rows.flatMap((r) => (searching || !collapsed[r.scene.id] ? r.shots : []));
+  const shownShots = rows.flatMap((r) => (searching || !collapsed[r.scene.id] ? r.shots : []));
   const shownIds = shownShots.map((s) => s.id);
   // A selected line or note highlights its shot's row.
   const selectedMark = selection?.kind === "mark" ? edits.findMark(project, selection.ids[0]) : undefined;
@@ -380,14 +362,6 @@ export function ShotTable() {
           </Dropdown.Portal>
         </Dropdown.Root>
         <span className="shot-table-spacer" />
-        <label className="table-group" title="Group rows by scene or shooting day, or show one list of every shot">
-          <CalendarDays size={14} strokeWidth={1.75} aria-hidden="true" />
-          <select aria-label="Group rows by" value={groupBy} onChange={(e) => usePrefsStore.getState().setTableGroupBy(e.target.value as "scene" | "date" | "none")}>
-            <option value="scene">By scene</option>
-            <option value="date">By day</option>
-            <option value="none">No groups</option>
-          </select>
-        </label>
         <Dropdown.Root modal={false}>
           <Dropdown.Trigger className="tool-btn">
             <Columns3 size={14} strokeWidth={1.75} /> Columns · {columns.length}
@@ -460,36 +434,7 @@ export function ShotTable() {
             </tr>
           </thead>
           <tbody>
-            {groupBy === "date" &&
-              dayGroups.map((g) => {
-                const key = g.day?.id ?? "";
-                const folded = !searching && !!foldedDays[key];
-                const ids = g.items.map((i) => i.shot.id);
-                const length = sceneLength(project, ids);
-                const minutes = shotMinutes(g.items);
-                const Fold = folded ? ChevronRight : ChevronDown;
-                const label = g.day ? dayTitle(project, g.day, (iso) => formatExcelDate(iso, project.settings.captions.dateFormat)) : "Not on a day";
-                return [
-                  <tr key={`day:${key}`} className="table-scene table-date">
-                    <th className="pin" scope="row">
-                      <button type="button" className="table-fold" aria-label={folded ? `Expand ${label}` : `Collapse ${label}`} onClick={() => setFoldedDays({ ...foldedDays, [key]: !folded })}>
-                        <Fold size={13} strokeWidth={1.75} />
-                      </button>
-                    </th>
-                    <td colSpan={columns.length - 1}>
-                      <span className="table-slug">{label}</span>
-                      <span className="table-scene-meta">
-                        {g.items.length} {g.items.length === 1 ? "shot" : "shots"}
-                        {minutes ? ` · Est. ${formatMinutes(minutes)}` : ""}
-                        {length.lineCount ? ` · ${formatEighths(length.eighths)} pgs` : ""}
-                      </span>
-                    </td>
-                  </tr>,
-                  ...(folded ? [] : g.items.map((i) => shotRow(i.scene, i.shot))),
-                ];
-              })}
-            {flat.map((i) => shotRow(i.scene, i.shot))}
-            {groupBy === "scene" && rows.map(({ scene, sceneIndex, shots }) => {
+            {rows.map(({ scene, sceneIndex, shots }) => {
               if (searching && shots.length === 0) return null;
               const folded = !searching && !!collapsed[scene.id];
               const length = sceneLength(project, scene.shots.map((s) => s.id));

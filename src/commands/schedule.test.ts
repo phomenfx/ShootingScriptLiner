@@ -11,7 +11,7 @@ import * as commands from ".";
 const session = () => useSessionStore.getState();
 const project = () => useProjectStore.getState().project;
 const openSchedule = () => {
-  commands.showTab("shotlist");
+  commands.showTab("table");
   session().setTableOf("schedule");
 };
 const days = () => (project().days ?? []).map((day) => day.items.map(itemId).join(" "));
@@ -111,13 +111,13 @@ describe("something scheduled again", () => {
   });
 });
 
-describe("the key for the Shot list", () => {
+describe("the key for the table view", () => {
   it("opens the table used last, and goes back to the tab before it with the same shot", () => {
     commands.showTab("storyboards");
     session().select("shot", "b");
-    commands.toggleShotList();
-    expect([session().tab, session().tableOf]).toEqual(["shotlist", "schedule"]);
-    commands.toggleShotList();
+    commands.toggleTableView();
+    expect([session().tab, session().tableOf]).toEqual(["table", "schedule"]);
+    commands.toggleTableView();
     expect(session().tab).toBe("storyboards");
     expect(session().selection).toEqual({ kind: "shot", ids: ["b"] });
   });

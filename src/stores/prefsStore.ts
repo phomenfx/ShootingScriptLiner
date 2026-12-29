@@ -75,8 +75,6 @@ export type PrefsValues = {
   hiddenTableColumns: string[];
   /** Shot list table column order, by column id (empty: the built-in order). */
   tableColumnOrder: string[];
-  /** Shot list table rows grouped by scene or by shooting day. */
-  tableGroupBy: "scene" | "date" | "none";
   /** Shot list table column widths the user dragged, in rem, by column id. */
   tableColumnWidths: Record<string, number>;
   /** Setups table columns switched from how they start: shown or hidden. */
@@ -139,7 +137,6 @@ type PrefsState = PrefsValues & {
   setTableColumnHidden: (column: string, hidden: boolean) => void;
   showAllTableColumns: () => void;
   setTableColumnOrder: (order: string[]) => void;
-  setTableGroupBy: (by: "scene" | "date" | "none") => void;
   /** A width in rem, or null for the column's normal width. */
   setTableColumnWidth: (column: string, width: number | null) => void;
   setSetupColumnShown: (column: string, shown: boolean) => void;
@@ -249,7 +246,6 @@ export const usePrefsStore = create<PrefsState>()(
       foldedGroups: {},
       hiddenTableColumns: [],
       tableColumnOrder: [],
-      tableGroupBy: "scene",
       tableColumnWidths: {},
       setupColumnsShown: {},
       tableZoom: 1,
@@ -368,7 +364,6 @@ export const usePrefsStore = create<PrefsState>()(
         applyUiScale(get().uiScale);
       },
       setTableColumnOrder: (tableColumnOrder) => set({ tableColumnOrder }),
-      setTableGroupBy: (tableGroupBy) => set({ tableGroupBy }),
       setTableColumnWidth: (column, width) =>
         set((s) => {
           const tableColumnWidths = { ...s.tableColumnWidths };
@@ -398,7 +393,6 @@ export const usePrefsStore = create<PrefsState>()(
           // Tools added later (Shape) get their default key.
           hiddenTableColumns: Array.isArray(s.hiddenTableColumns) ? s.hiddenTableColumns : [],
           tableColumnOrder: Array.isArray(s.tableColumnOrder) ? s.tableColumnOrder : [],
-          tableGroupBy: s.tableGroupBy === "date" || s.tableGroupBy === "none" ? s.tableGroupBy : "scene",
           tableColumnWidths: s.tableColumnWidths && typeof s.tableColumnWidths === "object" ? s.tableColumnWidths : {},
           setupColumnsShown: s.setupColumnsShown && typeof s.setupColumnsShown === "object" ? s.setupColumnsShown : {},
           tableZoom: typeof s.tableZoom === "number" ? clampTableZoom(s.tableZoom) : 1,
@@ -446,7 +440,6 @@ export const usePrefsStore = create<PrefsState>()(
         foldedGroups,
         hiddenTableColumns,
         tableColumnOrder,
-        tableGroupBy,
         tableColumnWidths,
         setupColumnsShown,
         tableZoom,
@@ -480,7 +473,6 @@ export const usePrefsStore = create<PrefsState>()(
         foldedGroups,
         hiddenTableColumns,
         tableColumnOrder,
-        tableGroupBy,
         tableColumnWidths,
         setupColumnsShown,
         tableZoom,

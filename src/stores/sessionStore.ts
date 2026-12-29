@@ -23,9 +23,9 @@ type Selection = { kind: SelectionKind; ids: string[] } | null;
 
 /** The tabs above the page. */
 export type SetupTab = "setup" | "plan" | "values";
-export type StageTab = "script" | "setups" | "storyboards" | "shotlist" | "onset";
+export type StageTab = "script" | "setups" | "storyboards" | "table" | "onset";
 
-/** What the table on the Shot list tab lists. */
+/** What the table on the Table view tab lists. */
 export type TableOf = "shots" | "setups" | "schedule";
 
 /** What frames are drawn with: a shade is wide, light, and lies behind the lines. */
@@ -42,13 +42,13 @@ export type Notice =
     };
 
 /** Whether the schedule is what is seen. */
-export const onSchedule = (s: { tab: StageTab; tableOf: TableOf }): boolean => s.tab === "shotlist" && s.tableOf === "schedule";
+export const onSchedule = (s: { tab: StageTab; tableOf: TableOf }): boolean => s.tab === "table" && s.tableOf === "schedule";
 
 /** Whether the On set tab is what is seen. */
 export const isOnSet = (s: { tab: StageTab }): boolean => s.tab === "onset";
 
 /** Whether the Outliner is beside the page. The tables of shots and setups list the same, and On set has its own. */
-export const hasOutliner = (s: { tab: StageTab; tableOf: TableOf }): boolean => !isOnSet(s) && (s.tab !== "shotlist" || onSchedule(s));
+export const hasOutliner = (s: { tab: StageTab; tableOf: TableOf }): boolean => !isOnSet(s) && (s.tab !== "table" || onSchedule(s));
 
 const isOver = (notice: Notice): boolean => typeof notice !== "string" && !!notice.over;
 
@@ -114,10 +114,10 @@ type SessionState = {
   setTableSearch: (search: string) => void;
   tableFilters: TableFilter[];
   setTableFilters: (filters: TableFilter[]) => void;
-  /** What the table on the Shot list tab lists, and the order setups are in. */
+  /** What the table on the Table view tab lists, and the order setups are in. */
   tableOf: TableOf;
   setTableOf: (tableOf: TableOf) => void;
-  /** The tab that was in front before the Shot list, to go back to. */
+  /** The tab that was in front before the table view, to go back to. */
   tabBefore: StageTab;
   setupOrder: "script" | "shooting";
   setSetupOrder: (setupOrder: "script" | "shooting") => void;
@@ -311,7 +311,7 @@ const withoutMarks = (s: SessionState): Partial<SessionState> => (s.selection?.k
 export const useSessionStore = create<SessionState>((set, get) => ({
   selection: null,
   tab: "script",
-  setTab: (tab) => set((s) => (s.tab === tab ? s : { tab, ...(tab === "shotlist" ? { tabBefore: s.tab } : {}), ...withoutMarks(s), ...(keepsWith(s.selection) ? {} : { selection: null }), ...((tab === "script" && s.activeTool === "eraser") || isTabTool(s.activeTool) ? { activeTool: "select" as const } : {}) })),
+  setTab: (tab) => set((s) => (s.tab === tab ? s : { tab, ...(tab === "table" ? { tabBefore: s.tab } : {}), ...withoutMarks(s), ...(keepsWith(s.selection) ? {} : { selection: null }), ...((tab === "script" && s.activeTool === "eraser") || isTabTool(s.activeTool) ? { activeTool: "select" as const } : {}) })),
   planId: null,
   setPlanId: (planId) => set((s) => (s.planId === planId ? s : { planId, ...withoutMarks(s) })),
   boardId: null,

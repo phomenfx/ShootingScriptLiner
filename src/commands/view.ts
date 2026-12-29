@@ -1,4 +1,4 @@
-/** Moving around: jumping, zoom, layouts, the Shot list and undo. */
+/** Moving around: jumping, zoom, layouts, the table view and undo. */
 import { findShot, updateSettings } from "../model/edits";
 import { findFrame } from "../model/frames";
 import { placeOf } from "../model/schedule";
@@ -83,10 +83,10 @@ export async function jumpToScene(sceneId: string): Promise<boolean> {
   return true;
 }
 
-/** Alt+T: opens the Shot list with the table used last, or goes back to the tab before it. */
-export function toggleShotList(): void {
+/** Alt+T: opens the table view with the table used last, or goes back to the tab before it. */
+export function toggleTableView(): void {
   const { tab, tabBefore } = session();
-  showTab(tab === "shotlist" ? tabBefore : "shotlist");
+  showTab(tab === "table" ? tabBefore : "table");
 }
 
 export function deselect(): void {

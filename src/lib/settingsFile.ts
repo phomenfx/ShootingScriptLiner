@@ -37,7 +37,7 @@ export type FileSettings = Pick<
   | "colorTheme" | "uiScale" | "lengthUnit" | "viewerLayoutMode" | "viewerZoomPercent" | "showActionBar" | "actionBarSwatches"
   | "alignmentGuides" | "rulers" | "rulerUnit" | "toolHints"
   | "confirmDeletes" | "lineHitTolerancePx" | "touchFingers" | "autosave" | "autosaveSeconds" | "restorePoints"
-  | "maxMountedPdfPages" | "tableGroupBy" | "tableZoom" | "toolKeybinds" | "shortcuts" | "suggestionDefaults" | "coveragePatterns" | "fieldsOffDefaults" | "linedPdf" | "shotListPdf"
+  | "maxMountedPdfPages" | "tableZoom" | "toolKeybinds" | "shortcuts" | "suggestionDefaults" | "coveragePatterns" | "fieldsOffDefaults" | "linedPdf" | "shotListPdf"
 >;
 
 /** A setting's check: the value to store, or undefined when it can't be used. */
@@ -170,7 +170,6 @@ const ENTRIES: Entry[] = [
   plain("performance.pagesKeptLoaded", "maxMountedPdfPages", `Pages kept loaded in Continuous scroll, ${MIN_MAX_MOUNTED_PDF_PAGES} to ${MAX_MAX_MOUNTED_PDF_PAGES}. Fewer uses less memory`, range(MIN_MAX_MOUNTED_PDF_PAGES, MAX_MAX_MOUNTED_PDF_PAGES)),
 
   { section: "Shot list table" },
-  plain("table.groupBy", "tableGroupBy", 'Group the table\'s rows by "scene", by shooting day ("date"), or "none" for one list', oneOf(["scene", "date", "none"])),
   plain("table.zoom", "tableZoom", "Table zoom, 0.5 to 2 (1 is 100%)", (v) => {
     const n = range(0.5, 2, false)(v);
     return n === undefined ? undefined : Math.round((n as number) * 10) / 10;
@@ -378,7 +377,7 @@ export function fileSettingsOf(p: PrefsValues): FileSettings {
     alignmentGuides: p.alignmentGuides, rulers: p.rulers, rulerUnit: p.rulerUnit, toolHints: p.toolHints,
     confirmDeletes: p.confirmDeletes, lineHitTolerancePx: p.lineHitTolerancePx, touchFingers: p.touchFingers,
     autosave: p.autosave, autosaveSeconds: p.autosaveSeconds, restorePoints: p.restorePoints, maxMountedPdfPages: p.maxMountedPdfPages,
-    tableGroupBy: p.tableGroupBy, tableZoom: p.tableZoom, toolKeybinds: p.toolKeybinds, shortcuts: p.shortcuts,
+    tableZoom: p.tableZoom, toolKeybinds: p.toolKeybinds, shortcuts: p.shortcuts,
     suggestionDefaults: p.suggestionDefaults, coveragePatterns: p.coveragePatterns, fieldsOffDefaults: p.fieldsOffDefaults, linedPdf: p.linedPdf, shotListPdf: p.shotListPdf,
   };
 }

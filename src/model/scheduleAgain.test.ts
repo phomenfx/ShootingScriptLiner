@@ -76,8 +76,8 @@ describe("one of two", () => {
     const project = twice();
     expect(daysText(project, "a")).toBe("2026-03-02; 2026-03-04");
     expect(shown(run(sample(), sendToTyped(["a"], ["2026-03-02", "2026-03-04"])))).toEqual(["a b c y", "d a'"]);
-    const days = (every: boolean) => groupByDay(project, tableRows(project, "", [], []), every).map((group) => group.items.map(({ shot: one }) => one.id).join(" "));
-    expect([days(false), days(true)]).toEqual([["a b c", "d"], ["a b c", "d a"]]);
+    const days = groupByDay(project, tableRows(project, "", [], [])).map((group) => group.items.map(({ shot: one }) => one.id).join(" "));
+    expect(days).toEqual(["a b c", "d a"]);
   });
 
   it("needs its gear both days", () => {
