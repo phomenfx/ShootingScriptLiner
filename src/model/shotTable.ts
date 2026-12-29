@@ -390,21 +390,22 @@ export const TABLE_COLUMNS: TableColumn[] = ALL_COLUMNS.map((c, i) => ({ c, i })
   .map(({ c }) => c);
 
 /**
- * Columns in the user's order. The Shot column always stays first; columns the
+ * Columns in the user's order. The first column always stays first; columns the
  * saved order doesn't name (added later) keep their place after the one before them.
  */
 export function orderColumns<T extends { id: string }>(columns: T[], order: string[]): T[] {
   const [first, ...rest] = columns;
   if (!first) return [];
-  const known = order.filter((id) => rest.some((c) => c.id === id));
-  const result = known.map((id) => rest.find((c) => c.id === id)!);
-  rest.forEach((c, i) => {
-    if (known.includes(c.id)) return;
-    const before = rest[i - 1];
-    const at = before ? result.indexOf(before) + 1 : 0;
-    result.splice(at, 0, c);
+  return [first, ...fullOrder(rest.map((c) => c.id), order).flatMap((id) => rest.find((c) => c.id === id) ?? [])];
+}
+
+/** The saved order with the columns it doesn't name put in, each after the one before it. Those not in use now keep their place. */
+export function fullOrder(ids: string[], order: string[]): string[] {
+  const full = [...order];
+  ids.forEach((id, i) => {
+    if (!full.includes(id)) full.splice(i > 0 ? full.indexOf(ids[i - 1]!) + 1 : 0, 0, id);
   });
-  return [first, ...result];
+  return full;
 }
 
 /** The order after moving one column to just before (or after) another. */

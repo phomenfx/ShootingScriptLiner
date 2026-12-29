@@ -14,7 +14,7 @@ import type { Edit } from "../../model/edits";
 import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, isBefore, itemId, moveDay, moveRow, rowOf, shotRows, type DayPlan, type DayRow } from "../../model/schedule";
 import { callsColumn, dayColumns, looseText, MIXED, rowName, type DayColumn } from "../../model/scheduleTable";
 import { choiceEntries } from "../../model/registry";
-import { formatClock, formatMinutes, pasteRows } from "../../model/shotTable";
+import { formatClock, formatMinutes, orderColumns, pasteRows } from "../../model/shotTable";
 import { firstToFilm } from "../../model/takes";
 import { fieldOn } from "../../model/shotFields";
 import type { Project, Scene, ShootDay } from "../../model/types";
@@ -23,7 +23,7 @@ import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { boardLinks, setupLinks } from "../boardMenus";
 import { openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
-import { ChoiceMark, GridCell, TableSwitch, TableZoom, useColumnWidths } from "../scenes/GridParts";
+import { ChoiceMark, GridCell, TableSwitch, TableZoom, useColumnHeads, useColumnOrder } from "../scenes/GridParts";
 import { useGridCells } from "../scenes/useGridCells";
 import type { Dragged, DropPlace } from "./ScheduleDrag";
 import { UnitFold } from "./UnitFold";
@@ -31,8 +31,17 @@ import { UnitTag } from "./UnitTag";
 
 const session = () => useSessionStore.getState();
 const step = commands.applySchedule;
-/** Columns the reason of a time block takes the place of. */
-const isSpanned = (columnId: string) => !["start", "minutes", "calls"].includes(columnId);
+/** Columns with something of a time block, or that show the day. Its reason takes the place of the others next to it. */
+const NOT_SPANNED = ["start", "minutes", "calls"];
+
+/** The first and last column a time block's reason is across: the description, and what is beside it. */
+function reasonSpan(columns: DayColumn[]): [number, number] {
+  let first = columns.findIndex((column) => column.id === "description");
+  let last = first;
+  while (first > 0 && !NOT_SPANNED.includes(columns[first - 1]!.id)) first--;
+  while (last < columns.length - 1 && !NOT_SPANNED.includes(columns[last + 1]!.id)) last++;
+  return [first, last];
+}
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** Setups and loose shots of some rows: "9 setups · 2 shots". */
@@ -52,7 +61,7 @@ export function ScheduleTable() {
   const { setFoldedDays, setOpenSetups, setFoldedScenes } = useSessionStore.getState();
   const zoom = usePrefsStore((s) => s.tableZoom);
   const hints = usePrefsStore((s) => s.toolHints);
-  const { widthOf, handle } = useColumnWidths((id) => `schedule:${id}`);
+  const columnOrder = useColumnOrder("schedule");
   /** A time block just added, whose reason is typed next. */
   const [added, setAdded] = useState<string | null>(null);
 
@@ -60,7 +69,13 @@ export function ScheduleTable() {
   const plans = dayPlans(project);
   const casts = new Map(plans.map((plan) => [plan.day.id, fieldOn(project, "cast") ? dayCast(plan) : []]));
   const people = Math.max(0, ...[...casts.values()].map((cast) => cast.length));
-  const columns = [...dayColumns(project), ...(people > 0 ? [callsColumn(people)] : [])];
+  const columns = orderColumns([...dayColumns(project), ...(people > 0 ? [callsColumn(people)] : [])], columnOrder);
+  const { widthOf, handle, headProps, headItems } = useColumnHeads("schedule", columns, columns);
+  const [reasonFrom, reasonTo] = reasonSpan(columns);
+  const isSpanned = (columnId: string) => {
+    const at = columns.findIndex((column) => column.id === columnId);
+    return at >= reasonFrom && at <= reasonTo;
+  };
   /** A scene or setup shot in parts has a row for each, open while anything in that row is. */
   const isOpen = (row: DayRow) => holdsRows(row) && row.items.some((item) => (row.rows ? !foldedScenes.includes(itemId(item)) : openSetups.includes(itemId(item))));
   const setOpen = (row: DayRow, open: boolean) => {
@@ -206,13 +221,12 @@ export function ScheduleTable() {
     commands.takeOff(current.items.map(itemId));
   };
 
-  const blockSpan = columns.filter((c) => isSpanned(c.id)).length;
-
   const itemRow = (plan: DayPlan, row: DayRow, does: CastTime[], scene?: Scene) => (
     <ItemRow key={row.id} project={project} row={row} scene={scene} open={isOpen(row)} selected={isPicked(row)}>
-      {columns.map((column, i) => {
-        const isReason = !!row.block && column.id === "description";
-        if (row.block && !isReason && isSpanned(column.id)) return null;
+      {columns.map((own, i) => {
+        const isReason = !!row.block && i === reasonFrom;
+        if (row.block && i > reasonFrom && i <= reasonTo) return null;
+        const column = isReason ? columns.find((c) => c.id === "description")! : own;
         const cell = { rowId: row.id, columnId: column.id };
         const props = cellProps(cell);
         return (
@@ -221,8 +235,8 @@ export function ScheduleTable() {
             id={`${row.id}:${column.id}`}
             column={row.rows ? { ...column, readOnly: true } : column}
             value={column.read(project, row.scene!, row)}
-            pinned={i === 0}
-            span={isReason ? blockSpan : undefined}
+            pinned={i === 0 && !isReason}
+            span={isReason ? reasonTo - reasonFrom + 1 : undefined}
             {...props}
             // Enter keeps the time block in hand, to move it or set its time next.
             onEditKey={(e) => (isReason && e.key === "Enter" ? gridRef.current?.focus({ preventScroll: true }) : props.onEditKey(e))}
@@ -255,6 +269,17 @@ export function ScheduleTable() {
     const start = clockMinutes(day.call ?? DAY_START);
     const cast = casts.get(day.id)!;
     const called = !isFolded && cast.length > 0;
+    // The names are over their bars, and what is said of the day is on the wider side of them.
+    const callsAt = columns.findIndex((column) => column.id === "calls");
+    const wide = (from: number, to?: number) => columns.slice(from, to).reduce((n, column) => n + widthOf(column), 0);
+    const [before, after] = called ? [callsAt - 1, columns.length - callsAt - 1] : [columns.length - 1, 0];
+    const saysBefore = !called || wide(1, callsAt) >= wide(callsAt + 1);
+    const says = (
+      <>
+        <span className="table-slug">{day.date ? formatExcelDate(day.date, "ddd, mmm d") || day.date : "No date"}</span>
+        <span className="table-scene-meta">{[timed && (own.length > 0 ? `${formatClock(start)} to ${formatClock(end)}` : `Call ${formatClock(start)}`), countText(own), !called && cast.map((one) => one.name).join(", ")].filter(Boolean).join(" · ")}</span>
+      </>
+    );
     return (
       <DayHead project={project} day={day} selected={selectedDay === day} onContextMenu={(e) => dayMenu(e, day)}>
         <th className="pin" scope="row">
@@ -268,10 +293,7 @@ export function ScheduleTable() {
           </button>
           {dayName(project, day)}
         </th>
-        <td colSpan={columns.length - (called ? 2 : 1)}>
-          <span className="table-slug">{day.date ? formatExcelDate(day.date, "ddd, mmm d") || day.date : "No date"}</span>
-          <span className="table-scene-meta">{[timed && (own.length > 0 ? `${formatClock(start)} to ${formatClock(end)}` : `Call ${formatClock(start)}`), countText(own), !called && cast.map((one) => one.name).join(", ")].filter(Boolean).join(" · ")}</span>
-        </td>
+        {before > 0 && <td colSpan={before}>{saysBefore && says}</td>}
         {called && (
           <td className="day-calls">
             <span className="day-people">
@@ -284,6 +306,7 @@ export function ScheduleTable() {
             </span>
           </td>
         )}
+        {after > 0 && <td colSpan={after}>{!saysBefore && says}</td>}
       </DayHead>
     );
   };
@@ -370,7 +393,7 @@ export function ScheduleTable() {
           <thead>
             <tr>
               {columns.map((c, i) => (
-                <th key={c.id} scope="col" className={i === 0 ? "pin th-plain" : "th-plain"}>
+                <th key={c.id} scope="col" {...headProps(c)} title={i === 0 ? undefined : "Drag to move this column"} onContextMenu={(e) => openContextMenu(e, headItems(c))}>
                   {c.label}
                   {handle(c)}
                 </th>

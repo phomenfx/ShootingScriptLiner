@@ -1,12 +1,13 @@
 /* Pieces the tables on the Table view tab share: a cell, column widths, zoom, and the switch between them. */
 import { ArrowDown, Check, Circle, Minus, Plus, RotateCcw, Star, X } from "lucide-react";
-import type { KeyboardEvent, ReactNode } from "react";
-import type { CellValue, TableColumn } from "../../model/shotTable";
+import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { fullOrder, moveColumn, type CellValue, type TableColumn } from "../../model/shotTable";
 import { TABLE_ZOOM_MAX, TABLE_ZOOM_MIN, usePrefsStore } from "../../stores/prefsStore";
 import { fieldOn } from "../../model/shotFields";
 import { shownTable } from "../../stores/drawing";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore, type TableOf } from "../../stores/sessionStore";
+import type { ContextMenuItem } from "../ContextMenu";
 
 type GridCellProps<Row> = {
   /** The row and column, for finding the cell on the page. */
@@ -80,13 +81,87 @@ export function ChoiceMark({ field, value, title, children }: { field: "status" 
   );
 }
 
+const NO_ORDER: string[] = [];
+
+/** The order a table's columns were put in. Empty: the built-in one. */
+export const useColumnOrder = (table: TableOf): string[] => usePrefsStore((s) => (table === "shots" ? s.tableColumnOrder : (s.columnOrders[table] ?? NO_ORDER)));
+
+/**
+ * The headings of a table: how wide each is and where, both changed by dragging.
+ * The first stays first. `all` are the table's columns in order, and `shown` those not hidden.
+ */
+export function useColumnHeads<Column extends { id: string; width: number; count?: number }>(table: TableOf, all: Column[], shown: Column[]) {
+  const order = useColumnOrder(table);
+  const setOrder = (next: string[]) => usePrefsStore.getState().setTableColumnOrder(table, next);
+  const { widths, widthOf, setWidth, handle } = useColumnWidths(table === "shots" ? undefined : (id) => `${table}:${id}`);
+  // The heading being dragged, and where it would land.
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
+  const isFirst = (c: Column) => c.id === all[0]?.id;
+
+  const place = (id: string, target: string, after: boolean) => setOrder(moveColumn(fullOrder(all.slice(1).map((c) => c.id), order), id, target, after));
+  const shift = (c: Column, by: -1 | 1) => () => place(c.id, shown[shown.indexOf(c) + by]!.id, by > 0);
+  const end = () => {
+    setDragged(null);
+    setDropAt(null);
+  };
+  const sideOf = (e: DragEvent<HTMLElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    return e.clientX > box.left + box.width / 2;
+  };
+
+  /** What makes a heading movable. */
+  const headProps = (c: Column) => ({
+    className: [isFirst(c) ? "pin" : "th-move", table !== "shots" && "th-plain", dragged === c.id && "th-dragging", dropAt?.id === c.id && dragged !== c.id && (dropAt.after ? "th-drop-after" : "th-drop-before")].filter(Boolean).join(" "),
+    ...(!isFirst(c) && {
+      draggable: true,
+      onDragStart: (e: DragEvent<HTMLElement>) => {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/x-table-column", c.id);
+        setDragged(c.id);
+      },
+      onDragEnd: end,
+    }),
+    onDragOver: (e: DragEvent<HTMLElement>) => {
+      if (!dragged) return;
+      e.preventDefault();
+      const after = isFirst(c) || sideOf(e);
+      if (dropAt?.id !== c.id || dropAt.after !== after) setDropAt({ id: c.id, after });
+    },
+    onDrop: (e: DragEvent<HTMLElement>) => {
+      if (!dragged) return;
+      e.preventDefault();
+      if (!isFirst(c)) place(dragged, c.id, sideOf(e));
+      else if (shown[1]) place(dragged, shown[1].id, false);
+      end();
+    },
+  });
+
+  /** The same from the heading's menu, and ways back. */
+  const headItems = (c: Column): ContextMenuItem[] => {
+    const at = shown.indexOf(c);
+    const wide = all.filter((one) => widths(one) !== undefined);
+    return [
+      { label: "Normal width", disabled: widths(c) === undefined, onSelect: () => setWidth(c, null) },
+      { label: "Reset all column widths", disabled: wide.length === 0, onSelect: () => wide.forEach((one) => setWidth(one, null)) },
+      "separator",
+      { label: "Move left", disabled: at <= 1, onSelect: shift(c, -1) },
+      { label: "Move right", disabled: at < 1 || at >= shown.length - 1, onSelect: shift(c, 1) },
+      { label: "Reset column order", disabled: order.length === 0, onSelect: () => setOrder([]) },
+    ];
+  };
+  return { widthOf, handle, headProps, headItems };
+}
+
 /** Column widths, kept by `keyOf` the column, and the handle that drags one. */
 export function useColumnWidths(keyOf: (id: string) => string = (id) => id) {
-  const widths = usePrefsStore((s) => s.tableColumnWidths);
+  const saved = usePrefsStore((s) => s.tableColumnWidths);
+  /** What was set, or undefined. */
+  const widths = (c: { id: string }): number | undefined => saved[keyOf(c.id)];
   const zoom = usePrefsStore((s) => s.tableZoom);
   /** One with several parts keeps the width of a part, so it grows when there are more. */
   type Column = { id: string; width: number; count?: number };
-  const widthOf = (c: Column) => (widths[keyOf(c.id)] ?? c.width) * (c.count ?? 1);
+  const widthOf = (c: Column) => (widths(c) ?? c.width) * (c.count ?? 1);
   const setWidth = (c: Column, width: number | null) => usePrefsStore.getState().setTableColumnWidth(keyOf(c.id), width && width / (c.count ?? 1));
 
   /** Dragging a header's right edge sets that column's width; a double-click puts it back. */

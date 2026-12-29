@@ -6,7 +6,7 @@
 import { sceneNumber } from "../../model/numbering";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Columns3, Plus, Search, Square, SquareCheck, X } from "lucide-react";
-import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useMemo, useRef, type RefObject } from "react";
 import * as commands from "../../commands";
 import { boardLinks } from "../boardMenus";
 import { MenuRows, openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
@@ -16,7 +16,6 @@ import { isChecked } from "../../model/customFields";
 import { nextPriority, nextStatus } from "../../model/shotList";
 import { sceneMinutes } from "../../model/setups";
 import {
-  allColumns,
   canFilter,
   cellValues,
   filterLabel,
@@ -24,7 +23,6 @@ import {
   formatMinutes,
   parseCellBlock,
   pasteBlock,
-  moveColumn,
   orderColumns,
   projectColumns,
   sameFilter,
@@ -38,7 +36,7 @@ import type { Scene, Shot } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
-import { ChoiceMark, GridCell, TableSwitch, TableZoom, useColumnWidths } from "./GridParts";
+import { ChoiceMark, GridCell, TableSwitch, TableZoom, useColumnHeads, useColumnOrder } from "./GridParts";
 import { KeepPlace } from "./KeepPlace";
 import { setupMenu } from "./setupMenu";
 import { useGridCells, type Cell } from "./useGridCells";
@@ -62,7 +60,7 @@ export function ShotTable() {
   const setFilters = useSessionStore((s) => s.setTableFilters);
   const sort = useSessionStore((s) => s.tableSort);
   const setSort = useSessionStore((s) => s.setTableSort);
-  const order = usePrefsStore((s) => s.tableColumnOrder);
+  const order = useColumnOrder("shots");
   // Which columns there are is up to the settings alone, so other edits keep the same ones.
   const ordered = useMemo(() => orderColumns(projectColumns(project), order), [order, project.settings]); // eslint-disable-line react-hooks/exhaustive-deps
   const columns = useMemo(() => ordered.filter((c) => c.id === "shot" || !hidden.includes(c.id)), [ordered, hidden]);
@@ -70,10 +68,7 @@ export function ShotTable() {
   const filters = useMemo(() => savedFilters.filter((f) => ordered.some((c) => c.id === f.field)), [savedFilters, ordered]);
   const sortColumn = ordered.find((c) => c.id === sort?.field);
   const zoom = usePrefsStore((s) => s.tableZoom);
-  const { widths, widthOf, setWidth, handle } = useColumnWidths();
-  // Header being dragged, and where it would land.
-  const [dragCol, setDragCol] = useState<string | null>(null);
-  const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
+  const { widthOf, handle, headProps, headItems } = useColumnHeads("shots", ordered, columns);
   const inOrder = useMemo(
     () =>
       tableRows(project, search, filters, columns)
@@ -199,17 +194,7 @@ export function ShotTable() {
   /** A click on a header sorts up, then down, then goes back to the shot order. */
   const cycleSort = (id: string) => setSort(sort?.field !== id ? { field: id, down: false } : sort.down ? null : { field: id, down: true });
 
-  /** Moves a column before or after another; the order covers hidden and turned-off columns too, and other projects' own columns. */
-  const placeColumn = (id: string, target: string, after: boolean) => {
-    const next = moveColumn(orderColumns(allColumns(project), order).slice(1).map((c) => c.id), id, target, after);
-    usePrefsStore.getState().setTableColumnOrder([...next, ...order.filter((o) => !next.includes(o))]);
-  };
-  const shiftColumn = (column: TableColumn, by: -1 | 1) => {
-    const next = columns[columns.indexOf(column) + by];
-    if (next && next.id !== "shot") placeColumn(column.id, next.id, by > 0);
-  };
   const headerMenu = (e: React.MouseEvent, column: TableColumn) => {
-    const at = columns.indexOf(column);
     const filterBy = canFilter(column) ? filterItems(column) : [];
     openContextMenu(e, [
       { label: "Sort up", disabled: sort?.field === column.id && !sort.down, onSelect: () => setSort({ field: column.id, down: false }) },
@@ -217,56 +202,12 @@ export function ShotTable() {
       { label: "Clear sort", disabled: !sort, onSelect: () => setSort(null) },
       ...(filterBy.length > 0 ? [{ label: "Filter", sub: filterBy }] : []),
       "separator",
-      { label: "Normal width", disabled: widths[column.id] === undefined, onSelect: () => setWidth(column, null) },
-      { label: "Reset all column widths", disabled: Object.keys(widths).length === 0, onSelect: () => Object.keys(widths).forEach((id) => usePrefsStore.getState().setTableColumnWidth(id, null)) },
-      "separator",
-      { label: "Move left", disabled: column.id === "shot" || at <= 1, onSelect: () => shiftColumn(column, -1) },
-      { label: "Move right", disabled: column.id === "shot" || at >= columns.length - 1, onSelect: () => shiftColumn(column, 1) },
-      { label: "Reset column order", disabled: order.length === 0, onSelect: () => usePrefsStore.getState().setTableColumnOrder([]) },
+      ...headItems(column),
       "separator",
       { label: `Hide column "${column.label}"`, disabled: column.id === "shot", onSelect: () => hideColumn(column) },
       SHOW_ALL,
     ]);
   };
-  // Drag a header onto another to move it; the Shot column stays first.
-  const dropSide = (e: React.DragEvent<HTMLElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return e.clientX > r.left + r.width / 2;
-  };
-  const endDrag = () => {
-    setDragCol(null);
-    setDropAt(null);
-  };
-  const headerDrag = (c: TableColumn) =>
-    c.id === "shot"
-      ? {}
-      : {
-          draggable: true,
-          onDragStart: (e: React.DragEvent<HTMLElement>) => {
-            e.dataTransfer.effectAllowed = "move";
-            e.dataTransfer.setData("text/x-table-column", c.id);
-            setDragCol(c.id);
-          },
-          onDragEnd: endDrag,
-        };
-  const headerDrop = (c: TableColumn) => ({
-    onDragOver: (e: React.DragEvent<HTMLElement>) => {
-      if (!dragCol) return;
-      e.preventDefault();
-      const after = c.id === "shot" ? true : dropSide(e);
-      if (dropAt?.id !== c.id || dropAt.after !== after) setDropAt({ id: c.id, after });
-    },
-    onDrop: (e: React.DragEvent<HTMLElement>) => {
-      if (!dragCol) return;
-      e.preventDefault();
-      if (c.id === "shot") {
-        const first = columns[1];
-        if (first) placeColumn(dragCol, first.id, false);
-      } else placeColumn(dragCol, c.id, dropSide(e));
-      endDrag();
-    },
-  });
-
   const sceneMenu = (e: React.MouseEvent, sceneId: string) => {
     session().select("scene", sceneId);
     openContextMenu(e, [
@@ -412,19 +353,11 @@ export function ShotTable() {
                 <th
                   key={c.id}
                   scope="col"
-                  className={[
-                    c.id === "shot" ? "pin" : "th-move",
-                    dragCol === c.id ? "th-dragging" : "",
-                    dropAt?.id === c.id && dragCol !== c.id ? (dropAt.after ? "th-drop-after" : "th-drop-before") : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
                   title={c.id === "shot" ? "Click to sort" : "Click to sort · drag to move this column"}
                   aria-sort={sort?.field === c.id ? (sort.down ? "descending" : "ascending") : undefined}
                   onClick={() => cycleSort(c.id)}
                   onContextMenu={(e) => headerMenu(e, c)}
-                  {...headerDrag(c)}
-                  {...headerDrop(c)}
+                  {...headProps(c)}
                 >
                   {c.label}
                   {sort?.field === c.id && (sort.down ? <ArrowDown className="th-sort" size={11} strokeWidth={2.25} /> : <ArrowUp className="th-sort" size={11} strokeWidth={2.25} />)}

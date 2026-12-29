@@ -192,10 +192,10 @@ export function requestExportSheets(kind: SheetKind): void {
   session().setSheetPdfKinds([kind]);
 }
 
-/** The setup columns the table shows, for either order. */
+/** The setup columns the table shows, in its order, for either order of the setups. */
 function shownSetupColumns(shooting: boolean): SetupColumn[] {
-  const shown = usePrefsStore.getState().setupColumnsShown;
-  return setupColumns(project(), shooting).filter((c) => setupColumnFixed(c.id) || (shown[c.id] ?? setupColumnUsual(c.id)));
+  const { setupColumnsShown: shown, columnOrders } = usePrefsStore.getState();
+  return orderColumns(setupColumns(project(), shooting), columnOrders.setups ?? []).filter((c) => setupColumnFixed(c.id) || (shown[c.id] ?? setupColumnUsual(c.id)));
 }
 
 /** The pages of each kind, in the order they print. */

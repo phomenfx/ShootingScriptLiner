@@ -439,7 +439,7 @@
 }
 
 /* One step in for each folder it is in. A shot has no arrow, so its tag lines up with the others'. */
-.schedule-table .in-scene:not(.is-scene) td:nth-child(2) {
+.schedule-table .in-scene:not(.is-scene) td:has(> .unit-tag) {
   padding-left: 1.625rem;
 }
 

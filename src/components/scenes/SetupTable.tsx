@@ -13,14 +13,14 @@ import { moveInShooting, setupsInShooting } from "../../model/schedule";
 import { findSetup, linkShot, moveInScene, sceneMinutes, setupMinutes, setupOf, setupsInScript, type FoundSetup } from "../../model/setups";
 import { setupColumnFixed, setupColumns, setupColumnUsual, type SetupColumn } from "../../model/setupTable";
 import { shotIdLabel } from "../../model/shotList";
-import { formatMinutes, pasteRows } from "../../model/shotTable";
+import { formatMinutes, orderColumns, pasteRows } from "../../model/shotTable";
 import type { Project, Scene, Setup } from "../../model/types";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { setupLinks } from "../boardMenus";
 import { openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
-import { GridCell, TableSwitch, TableZoom, useColumnWidths } from "./GridParts";
+import { GridCell, TableSwitch, TableZoom, useColumnHeads, useColumnOrder } from "./GridParts";
 import { useGridCells } from "./useGridCells";
 
 const session = () => useSessionStore.getState();
@@ -56,12 +56,13 @@ export function SetupTable() {
   const shown = usePrefsStore((s) => s.setupColumnsShown);
   const setShown = usePrefsStore((s) => s.setSetupColumnShown);
   const zoom = usePrefsStore((s) => s.tableZoom);
-  const { widthOf, handle } = useColumnWidths((id) => `setups:${id}`);
+  const columnOrder = useColumnOrder("setups");
 
   const shooting = order === "shooting";
-  const all = useMemo(() => setupColumns(project, shooting), [project, shooting]);
+  const all = useMemo(() => orderColumns(setupColumns(project, shooting), columnOrder), [project, shooting, columnOrder]);
   const isShown = (c: SetupColumn) => setupColumnFixed(c.id) || (shown[c.id] ?? setupColumnUsual(c.id));
   const columns = all.filter(isShown);
+  const { widthOf, handle, headProps, headItems } = useColumnHeads("setups", all, columns);
   const needle = search.trim().toLowerCase();
   const matches = ({ scene, setup }: FoundSetup) => !needle || columns.some((c) => c.read(project, scene, setup).text.toLowerCase().includes(needle));
 
@@ -104,6 +105,8 @@ export function SetupTable() {
     session().select("setup", id);
   };
 
+  const hideItem = (column: SetupColumn): ContextMenuItem[] => (setupColumnFixed(column.id) ? [] : [{ label: `Hide column "${column.label}"`, onSelect: () => setShown(column.id, false) }]);
+
   const rowMenu = (e: React.MouseEvent, { scene, setup }: FoundSetup, column: SetupColumn) => {
     activate({ rowId: setup.id, columnId: column.id });
     const place = setupsInShooting(project).findIndex((f) => f.setup.id === setup.id);
@@ -115,7 +118,7 @@ export function SetupTable() {
       { label: "Move up", disabled: !changes(moveBy(-1)), onSelect: () => step(moveBy(-1)) },
       { label: "Move down", disabled: !changes(moveBy(1)), onSelect: () => step(moveBy(1)) },
       "separator",
-      ...(setupColumnFixed(column.id) ? [] : [{ label: `Hide column "${column.label}"`, onSelect: () => setShown(column.id, false) }]),
+      ...hideItem(column),
       { label: "Duplicate setup", onSelect: () => commands.copySetup(setup.id) },
       { label: "Delete setup", danger: true, onSelect: () => void commands.removeSetup(setup.id) },
     ]);
@@ -262,8 +265,8 @@ export function SetupTable() {
           </colgroup>
           <thead>
             <tr>
-              {columns.map((c, i) => (
-                <th key={c.id} scope="col" className={i === 0 ? "pin th-plain" : "th-plain"}>
+              {columns.map((c) => (
+                <th key={c.id} scope="col" {...headProps(c)} title={c === columns[0] ? undefined : "Drag to move this column"} onContextMenu={(e) => openContextMenu(e, [...headItems(c), ...(setupColumnFixed(c.id) ? [] : ["separator" as const]), ...hideItem(c)])}>
                   {c.label}
                   {handle(c)}
                 </th>

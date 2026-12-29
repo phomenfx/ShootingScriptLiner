@@ -44,6 +44,7 @@ import {
 } from "../types/appPreferences";
 import { DEFAULT_TOOL_KEYBINDS, type ToolKeybinds } from "../types/toolKeybinds";
 import { VIEWER_LAYOUT_MODES, type ViewerLayoutMode } from "../types/viewerLayout";
+import type { TableOf } from "./sessionStore";
 
 const PREFS_STORAGE_KEY = "shooting-script-liner-prefs";
 
@@ -80,6 +81,8 @@ export type PrefsValues = {
   tableColumnOrder: string[];
   /** Shot list table column widths the user dragged, in rem, by column id. */
   tableColumnWidths: Record<string, number>;
+  /** The same for the setups table and the schedule. */
+  columnOrders: Partial<Record<Exclude<TableOf, "shots">, string[]>>;
   /** Setups table columns switched from how they start: shown or hidden. */
   setupColumnsShown: Record<string, boolean>;
   /** Shot list table zoom, 1 = 100%. */
@@ -142,7 +145,7 @@ type PrefsState = PrefsValues & {
   setGroupFolded: (group: string, folded: boolean) => void;
   setTableColumnHidden: (column: string, hidden: boolean) => void;
   showAllTableColumns: () => void;
-  setTableColumnOrder: (order: string[]) => void;
+  setTableColumnOrder: (table: TableOf, order: string[]) => void;
   /** A width in rem, or null for the column's normal width. */
   setTableColumnWidth: (column: string, width: number | null) => void;
   setSetupColumnShown: (column: string, shown: boolean) => void;
@@ -252,6 +255,7 @@ export const usePrefsStore = create<PrefsState>()(
       foldedGroups: {},
       hiddenTableColumns: [],
       tableColumnOrder: [],
+      columnOrders: {},
       tableColumnWidths: {},
       setupColumnsShown: {},
       tableZoom: 1,
@@ -371,7 +375,7 @@ export const usePrefsStore = create<PrefsState>()(
         applyColorTheme(get().colorTheme);
         applyUiScale(get().uiScale);
       },
-      setTableColumnOrder: (tableColumnOrder) => set({ tableColumnOrder }),
+      setTableColumnOrder: (table, order) => set((s) => (table === "shots" ? { tableColumnOrder: order } : { columnOrders: { ...s.columnOrders, [table]: order } })),
       setTableColumnWidth: (column, width) =>
         set((s) => {
           const tableColumnWidths = { ...s.tableColumnWidths };
@@ -401,6 +405,7 @@ export const usePrefsStore = create<PrefsState>()(
           // Tools added later (Shape) get their default key.
           hiddenTableColumns: Array.isArray(s.hiddenTableColumns) ? s.hiddenTableColumns : [],
           tableColumnOrder: Array.isArray(s.tableColumnOrder) ? s.tableColumnOrder : [],
+          columnOrders: s.columnOrders && typeof s.columnOrders === "object" ? s.columnOrders : {},
           tableColumnWidths: s.tableColumnWidths && typeof s.tableColumnWidths === "object" ? s.tableColumnWidths : {},
           setupColumnsShown: s.setupColumnsShown && typeof s.setupColumnsShown === "object" ? s.setupColumnsShown : {},
           tableZoom: typeof s.tableZoom === "number" ? clampTableZoom(s.tableZoom) : 1,
@@ -450,6 +455,7 @@ export const usePrefsStore = create<PrefsState>()(
         foldedGroups,
         hiddenTableColumns,
         tableColumnOrder,
+        columnOrders,
         tableColumnWidths,
         setupColumnsShown,
         tableZoom,
@@ -483,6 +489,7 @@ export const usePrefsStore = create<PrefsState>()(
         foldedGroups,
         hiddenTableColumns,
         tableColumnOrder,
+        columnOrders,
         tableColumnWidths,
         setupColumnsShown,
         tableZoom,
