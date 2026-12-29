@@ -1,4 +1,4 @@
-/* The list on the On set tab, where the Outliner is on the others: what is shot on a day, in order, and the sound recorded with no shot. */
+/* In place of the Outliner on the On set tab: what is shot on a day, in order, and the sound recorded with no shot. */
 import { Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import * as commands from "../../commands";
@@ -71,7 +71,7 @@ export function SetList() {
   };
 
   return (
-    <div className="scene-panel">
+    <div className="scene-panel onset-shots">
       <div className="scene-tools onset-tools">
         <Select
           label="Day"

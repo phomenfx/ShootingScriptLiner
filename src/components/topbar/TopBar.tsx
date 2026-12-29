@@ -1,3 +1,4 @@
+import { useShellMode } from "../../hooks/useShellMode";
 import { openRepo } from "../../lib/about";
 import { installApp, useCanInstall } from "../../lib/installApp";
 import { ChevronDown, FolderOpen, Menu as MenuIcon, Monitor, Moon, Save, Settings, Sun, Upload } from "lucide-react";
@@ -40,6 +41,7 @@ export function TopBar() {
   const onScript = sheet === null;
   const stageTab = useSessionStore((s) => (onScript && s.tab !== "onset" ? "script" : s.tab));
   const onSet = useSessionStore(isOnSet);
+  const { mode } = useShellMode();
   const tableView = useSessionStore((s) => s.tab === "table");
   const setupsOn = useProjectStore((s) => fieldOn(s.project, "setup"));
   const hasFrames = useProjectStore((s) => s.project.scenes.some((scene) => !!scene.frames?.length));
@@ -154,9 +156,8 @@ export function TopBar() {
     SEPARATOR,
     {
       kind: "check",
-      label: "Properties panel",
-      checked: !prefs.panels.collapsed.properties && !onSet,
-      disabled: onSet,
+      label: onSet ? "Takes panel" : "Properties panel",
+      checked: !prefs.panels.collapsed.properties,
       onChange: (shown) => prefs.setPanelCollapsed("properties", !shown),
     },
     {
@@ -206,6 +207,7 @@ export function TopBar() {
       onChange: commands.setProjectCheck,
     },
     { kind: "check", label: "Swap side panels", checked: prefs.panels.swapSides, onChange: prefs.setSwapSides },
+    { kind: "check", label: "Page on top", checked: prefs.panels.pageOnTop, disabled: mode !== "upright", onChange: prefs.setPageOnTop },
     SEPARATOR,
     {
       kind: "sub",

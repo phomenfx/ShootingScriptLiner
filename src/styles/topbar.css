@@ -153,8 +153,18 @@
     display: block;
   }
 
+  /* Between the menus and the button, so it never covers them. */
   .topbar-project {
+    position: static;
+    flex: 0 1 auto;
+    min-width: 0;
     max-width: 26vw;
+    margin: 0 auto;
+    transform: none;
+  }
+
+  .topbar-right {
+    margin-left: 0;
   }
 }
 

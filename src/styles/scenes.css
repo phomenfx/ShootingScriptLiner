@@ -547,7 +547,7 @@ div.scene-list-empty p {
 }
 
 /* In a narrow Outliner the words Scene and Setup give their room to the text, and folders step in less. */
-.outliner {
+.scene-panel {
   container-type: inline-size;
 }
 
@@ -566,5 +566,77 @@ div.scene-list-empty p {
 
   .outliner .setup-folder .shot-row:not(.is-setup) {
     padding-left: 1.5rem;
+  }
+}
+
+/* The short list: number, shot type, subject and status. The rest is in the right-click menu and in a wider one. */
+@container (max-width: 17.5rem) {
+  .scene-panel :is(.drag-handle, .eye, .shot-additionalInfo, .on-hover),
+  .scene-panel .slot[class*="priority-"],
+  .onset-shots :is(.of-setup, .row-days) {
+    display: none;
+  }
+
+  .outliner .setup-folder .shot-row:not(.is-setup) {
+    padding-left: 1rem;
+  }
+
+  /* A shot's word is a dot in its color, as in the Outliner. */
+  .onset-shots .of-shot {
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-right: 0.125rem;
+    border: 0;
+    border-radius: 50%;
+    background: var(--tag);
+    font-size: 0;
+  }
+
+  .scene-tools {
+    flex-wrap: wrap;
+  }
+}
+
+/* The shortest: only numbers and status. */
+@container (max-width: 9rem) {
+  .scene-panel :is(.scene-heading, .shot-fields, .setup-about, .row-days, .revision-chip, .scene-search, .tool-btn.icon),
+  .scene-panel .status-planned {
+    display: none;
+  }
+
+  .scene-panel .scene-tools {
+    padding: 0.375rem;
+  }
+
+  .scene-panel .scene-tools > * {
+    flex: 1 1 100%;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .scene-tools .pf-segmented {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .scene-tools .pf-segmented button {
+    padding: 0.25rem 0;
+    border-right: 0;
+    white-space: normal;
+  }
+
+  .scene-panel .shot-row > :is(.slot, .table-choice) {
+    width: 1rem;
+    margin-left: auto;
+  }
+
+  .outliner .shot-row,
+  .outliner .setup-folder .shot-row:not(.is-setup) {
+    padding: 0 0.125rem 0 0.375rem;
+  }
+
+  .setup-loose {
+    padding: 0 0.375rem;
+    line-height: 1.2;
   }
 }

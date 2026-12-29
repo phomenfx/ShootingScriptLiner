@@ -1,15 +1,16 @@
 import { useRef } from "react";
 import {
   MAX_PANEL_WIDTH_PX,
-  MIN_PANEL_WIDTH_PX,
-  draggedPanelWidthPx,
+  draggedSizePx,
+  type PanelSide,
 } from "../../lib/panelLayout";
 
 type PanelResizerProps = {
   label: string;
-  side: "left" | "right";
+  side: PanelSide;
+  /** Or its height, over or under the others. */
   widthPx: number;
-  min?: number;
+  min: number;
   max?: number;
   onResize: (widthPx: number) => void;
   onReset: () => void;
@@ -18,13 +19,15 @@ type PanelResizerProps = {
 const KEY_STEP_PX = 16;
 
 /** The inner edge of a side panel, or of the takes: drag to resize, double-click to reset, arrow keys to nudge. */
-export function PanelResizer({ label, side, widthPx, min = MIN_PANEL_WIDTH_PX, max = MAX_PANEL_WIDTH_PX, onResize, onReset }: PanelResizerProps) {
-  const drag = useRef<{ startX: number; startWidth: number } | null>(null);
+export function PanelResizer({ label, side, widthPx, min, max = MAX_PANEL_WIDTH_PX, onResize, onReset }: PanelResizerProps) {
+  const drag = useRef<{ start: number; startPx: number } | null>(null);
   const lastClickAt = useRef(0);
+  const isRow = side === "top" || side === "bottom";
+  const along = (e: React.PointerEvent) => (isRow ? e.clientY : e.clientX);
 
   const end = (e: React.PointerEvent<HTMLDivElement>) => {
     const dragging = drag.current;
-    const moved = dragging !== null && Math.abs(e.clientX - dragging.startX) > 4;
+    const moved = dragging !== null && Math.abs(along(e) - dragging.start) > 4;
     const now = e.timeStamp;
     if (!moved && now - lastClickAt.current < 400) {
       lastClickAt.current = 0;
@@ -36,7 +39,7 @@ export function PanelResizer({ label, side, widthPx, min = MIN_PANEL_WIDTH_PX, m
     }
     if (!drag.current) return;
     drag.current = null;
-    document.body.classList.remove("panel-resizing");
+    document.body.classList.remove("panel-resizing", "panel-resizing-rows");
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
@@ -44,10 +47,10 @@ export function PanelResizer({ label, side, widthPx, min = MIN_PANEL_WIDTH_PX, m
 
   return (
     <div
-      className="panel-resizer"
+      className={isRow ? "panel-resizer is-row" : "panel-resizer"}
       role="separator"
       tabIndex={0}
-      aria-orientation="vertical"
+      aria-orientation={isRow ? "horizontal" : "vertical"}
       aria-label={`Resize ${label}`}
       aria-valuenow={widthPx}
       aria-valuemin={min}
@@ -56,22 +59,23 @@ export function PanelResizer({ label, side, widthPx, min = MIN_PANEL_WIDTH_PX, m
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.preventDefault();
-        drag.current = { startX: e.clientX, startWidth: widthPx };
+        drag.current = { start: along(e), startPx: widthPx };
         e.currentTarget.setPointerCapture(e.pointerId);
         document.body.classList.add("panel-resizing");
+        if (isRow) document.body.classList.add("panel-resizing-rows");
       }}
       onPointerMove={(e) => {
         if (!drag.current) return;
-        onResize(draggedPanelWidthPx(side, drag.current.startWidth, drag.current.startX, e.clientX));
+        onResize(draggedSizePx(side, drag.current.startPx, drag.current.start, along(e)));
       }}
       onPointerUp={end}
       onPointerCancel={end}
       onDoubleClick={onReset}
       onKeyDown={(e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        const [back, on] = isRow ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+        if (e.key !== back && e.key !== on) return;
         e.preventDefault();
-        const towardCenter = (e.key === "ArrowRight") === (side === "left");
-        onResize(widthPx + (towardCenter ? KEY_STEP_PX : -KEY_STEP_PX));
+        onResize(draggedSizePx(side, widthPx, 0, e.key === on ? KEY_STEP_PX : -KEY_STEP_PX));
       }}
     />
   );

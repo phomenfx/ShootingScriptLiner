@@ -12,6 +12,7 @@ import { ShotListPdfDialog } from "./components/ShotListPdfDialog";
 import { RestorePointsDialog } from "./components/RestorePointsDialog";
 import { NoticeArea } from "./components/NoticeArea";
 import { SetList } from "./components/onset/SetList";
+import { TakePanel } from "./components/onset/TakePanel";
 import { ScheduleDrag } from "./components/schedule/ScheduleDrag";
 import { ScenePanel } from "./components/scenes/ScenePanel";
 import { Stage } from "./components/pdf/Stage";
@@ -37,6 +38,7 @@ function App() {
           properties={<PropertiesPanel />}
           script={<Stage />}
           scenes={<ScenePanel />}
+          takes={<TakePanel />}
           shots={<SetList />}
         />
       </ScheduleDrag>

@@ -22,6 +22,7 @@ body {
 }
 
 .shell-main {
+  position: relative;
   display: grid;
   gap: var(--panel-gap);
   padding: var(--panel-gap);
@@ -159,6 +160,53 @@ body.panel-resizing {
 body.panel-resizing canvas,
 body.panel-resizing iframe {
   pointer-events: none;
+}
+
+/* A window taller than wide: the panels side by side, and the page under or over them. */
+[data-shell="upright"] .shell-main > * {
+  grid-row: 1;
+}
+
+[data-shell="upright"] .shell-main > :is(.shell-script, .panel-resizer) {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+
+[data-shell="upright"] .page-on-top > .shell-side {
+  grid-row: 2;
+}
+
+/* The row's end is given for the edge, which would go to the bottom of the window without it. */
+[data-shell="upright"] .page-on-top > :is(.shell-script, .panel-resizer) {
+  grid-row: 1 / 2;
+}
+
+/* Its edge is in the gap between the rows. */
+.panel-resizer.is-row {
+  top: calc(-1 * var(--panel-gap));
+  bottom: auto;
+  left: 0;
+  width: 100%;
+  height: var(--panel-gap);
+  cursor: row-resize;
+}
+
+.page-on-top > .panel-resizer.is-row {
+  top: 100%;
+}
+
+.panel-resizer.is-row::after {
+  top: 50%;
+  right: 8px;
+  bottom: auto;
+  left: 8px;
+  width: auto;
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+body.panel-resizing-rows {
+  cursor: row-resize;
 }
 
 /* Thin scrollbars everywhere. */

@@ -22,11 +22,12 @@ import {
 } from "../lib/appPreferences";
 import {
   clampPanelWidthPx,
-  clampTakesShare,
+  clampShare,
   DEFAULT_PANEL_WIDTH_PX,
-  DEFAULT_TAKES_SHARE,
+  DEFAULT_SHARE,
   defaultPanelPrefs,
   type PanelPrefs,
+  type Shared,
   type SidePanel,
 } from "../lib/panelLayout";
 import { sanitizeToolKeybinds } from "../lib/toolKeybinds";
@@ -135,8 +136,9 @@ type PrefsState = PrefsValues & {
   resetPanelWidth: (panel: SidePanel) => void;
   setPanelCollapsed: (panel: SidePanel, collapsed: boolean) => void;
   setSwapSides: (swap: boolean) => void;
-  /** How much room the takes have beside the script. Without a value, as much as at first. */
-  setTakesShare: (share?: number) => void;
+  setPageOnTop: (onTop: boolean) => void;
+  /** Without a value, as much as at first. */
+  setShare: (part: Shared, share?: number) => void;
   setGroupFolded: (group: string, folded: boolean) => void;
   setTableColumnHidden: (column: string, hidden: boolean) => void;
   showAllTableColumns: () => void;
@@ -280,7 +282,7 @@ export const usePrefsStore = create<PrefsState>()(
       },
       setConfirmDeletes: (confirmDeletes) => set({ confirmDeletes }),
       resetPanelWidths: () =>
-        set((s) => ({ panels: { ...s.panels, widthPx: { ...DEFAULT_PANEL_WIDTH_PX }, takesShare: DEFAULT_TAKES_SHARE } })),
+        set((s) => ({ panels: { ...s.panels, widthPx: { ...DEFAULT_PANEL_WIDTH_PX }, share: { ...DEFAULT_SHARE } } })),
       setViewerLayoutMode: (viewerLayoutMode) => set({ viewerLayoutMode }),
       setToolKeybind: (tool, key) => get().setShortcut(toolShortcutId(tool), key),
       setShortcut: (id, combo) => {
@@ -345,7 +347,8 @@ export const usePrefsStore = create<PrefsState>()(
           panels: { ...s.panels, collapsed: { ...s.panels.collapsed, [panel]: collapsed } },
         })),
       setSwapSides: (swapSides) => set((s) => ({ panels: { ...s.panels, swapSides } })),
-      setTakesShare: (share) => set((s) => ({ panels: { ...s.panels, takesShare: clampTakesShare(share) } })),
+      setPageOnTop: (pageOnTop) => set((s) => ({ panels: { ...s.panels, pageOnTop } })),
+      setShare: (part, share) => set((s) => ({ panels: { ...s.panels, share: { ...s.panels.share, [part]: clampShare(part, share) } } })),
       setGroupFolded: (group, folded) =>
         set((s) => {
           const foldedGroups = { ...s.foldedGroups };
@@ -423,7 +426,8 @@ export const usePrefsStore = create<PrefsState>()(
             collapsed: { ...d.collapsed, ...s.panels?.collapsed },
             placement: { ...d.placement, ...s.panels?.placement },
             swapSides: s.panels?.swapSides ?? d.swapSides,
-            takesShare: clampTakesShare(s.panels?.takesShare),
+            pageOnTop: s.panels?.pageOnTop === true,
+            share: { takes: clampShare("takes", s.panels?.share?.takes), page: clampShare("page", s.panels?.share?.page) },
           },
         };
       },
