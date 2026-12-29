@@ -4,25 +4,25 @@
  * were put on the day as one.
  */
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Plus } from "lucide-react";
-import { useCallback, useEffect, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Minus, Plus } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import * as commands from "../../commands";
 import { sceneColor, setupColor } from "../../model/colors";
 import { formatExcelDate } from "../../lib/dateFormat";
 import type { Edit } from "../../model/edits";
 import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, isBefore, itemId, moveDay, moveRow, rowOf, shotRows, type DayPlan, type DayRow } from "../../model/schedule";
-import { dayColumns, looseText, rowName, type DayColumn } from "../../model/scheduleTable";
-import { choiceLabel } from "../../model/registry";
+import { dayColumns, looseText, MIXED, rowName, tightColumns, type DayColumn } from "../../model/scheduleTable";
+import { choiceEntries } from "../../model/registry";
 import { formatClock, formatMinutes, pasteRows } from "../../model/shotTable";
 import { firstToFilm } from "../../model/takes";
 import { fieldOn } from "../../model/shotFields";
-import type { Project, Scene, ShootDay, Shot } from "../../model/types";
+import type { Project, Scene, ShootDay } from "../../model/types";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { boardLinks, setupLinks } from "../boardMenus";
-import { openContextMenu, type ContextMenuItem } from "../ContextMenu";
-import { ChoiceMark, GridCell, TableZoom, useColumnWidths } from "../scenes/GridParts";
+import { openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
+import { ChoiceMark, GridCell, TableZoom, useColumnWidths, useIsTight } from "../scenes/GridParts";
 import { useGridCells } from "../scenes/useGridCells";
 import type { Dragged, DropPlace } from "./ScheduleDrag";
 import { UnitFold } from "./UnitFold";
@@ -56,8 +56,11 @@ export function ScheduleTable() {
   const [added, setAdded] = useState<string | null>(null);
 
   const timed = fieldOn(project, "estimatedMinutes");
-  const columns = dayColumns(project);
   const plans = dayPlans(project);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const inUse = dayColumns(project);
+  const tight = useIsTight(gridRef, inUse.reduce((n, c) => n + widthOf(c), 0), plans.length > 0);
+  const columns = tight ? tightColumns(inUse) : inUse;
   /** A scene or setup shot in parts has a row for each, open while anything in that row is. */
   const isOpen = (row: DayRow) => holdsRows(row) && row.items.some((item) => (row.rows ? !foldedScenes.includes(itemId(item)) : openSetups.includes(itemId(item))));
   const setOpen = (row: DayRow, open: boolean) => {
@@ -78,7 +81,8 @@ export function ScheduleTable() {
   /** What is picked, or the folded row it is in. */
   const isPicked = (row: DayRow) => isOne(row) || (!isOpen(row) && holdsPicked(row));
 
-  const { active, activate, startEdit, gridRef, gridProps, cellProps } = useGridCells<DayRow>({
+  const { active, activate, startEdit, gridProps, cellProps } = useGridCells<DayRow>({
+    gridRef,
     project,
     rowIds: rows.map((row) => row.id),
     columns,
@@ -94,6 +98,12 @@ export function ScheduleTable() {
     },
     fixed: (row) => !!row.rows,
     step,
+    openMenu: ({ rowId, columnId }, x, y) => {
+      const row = rowAt(rowId);
+      const items = row ? choiceItems(project, row, columns.find((column) => column.id === columnId)!) : [];
+      if (items.length > 0) openMenuAt(x, y, items);
+      return items.length > 0;
+    },
     spannedBy: ({ rowId, columnId }) => (isSpanned(columnId) && rowAt(rowId)?.block ? "description" : columnId),
     paste: (block, at) => pasteRows(block, rows.map((row) => row.id), columns, at, (_p, id) => rowAt(id)),
   });
@@ -215,17 +225,20 @@ export function ScheduleTable() {
             {...props}
             // Enter keeps the time block in hand, to move it or set its time next.
             onEditKey={(e) => (isReason && e.key === "Enter" ? gridRef.current?.focus({ preventScroll: true }) : props.onEditKey(e))}
-            onClick={() => activate(cell)}
+            onClick={() => {
+              activate(cell);
+              if (column.cycles) startEdit(cell);
+            }}
             onDoubleClick={() => startEdit(cell)}
             onContextMenu={(e) => rowMenu(e, plan, row, column.id)}
           >
             {column.id === "setup" && holdsRows(row) ? (
               <>
                 <UnitFold className="table-fold" name={rowName(project, row).toLowerCase()} folded={!isOpen(row)} onFold={(fold) => setOpen(row, !fold)} />
-                {cellOf(project, row, column)}
+                {cellOf(project, row, column, tight)}
               </>
             ) : (
-              cellOf(project, row, column)
+              cellOf(project, row, column, tight)
             )}
           </GridCell>
         );
@@ -372,7 +385,7 @@ const holdsRows = (row: DayRow) => (row.rows ? row.rows.length > 0 : !!row.setup
 const colorOf = (project: Project, { scene, setup }: DayRow) => (setup ? setupColor(project, scene!, setup) : sceneColor(project, scene!));
 
 /** Cells drawn as more than text. */
-function cellOf(project: Project, row: DayRow, column: DayColumn): ReactNode {
+function cellOf(project: Project, row: DayRow, column: DayColumn, tight: boolean): ReactNode {
   if (row.block) return column.id === "description" && !row.block.reason ? <span className="table-scene-meta">{blockName(row.block)}</span> : undefined;
   if (column.id === "setup") {
     const [shot] = row.shots;
@@ -388,22 +401,33 @@ function cellOf(project: Project, row: DayRow, column: DayColumn): ReactNode {
       <>
         <UnitTag kind="shot" color={shot!.color} />
         {name}
-        <ShotMarks project={project} shot={shot!} />
       </>
+    );
+  }
+  if (column.cycles === "status" || column.cycles === "priority") {
+    const { text } = column.read(project, row.scene!, row);
+    if (!text) return undefined;
+    return (
+      <span className="cell-dropdown" title={tight ? text : undefined}>
+        {text === MIXED ? (
+          <span className="table-scene-meta">{tight ? <Minus size={12} strokeWidth={2} /> : text}</span>
+        ) : (
+          <ChoiceMark field={column.cycles} value={row.shots[0]![column.cycles]}>
+            {!tight && text}
+          </ChoiceMark>
+        )}
+        <ChevronDown size={12} strokeWidth={1.75} aria-hidden="true" />
+      </span>
     );
   }
   return column.id === "description" ? looseText(row) || undefined : undefined;
 }
 
-/** A shot's status and priority, once they say something. */
-function ShotMarks({ project, shot }: { project: Project; shot: Shot }) {
-  const { lists } = project.settings;
-  return (
-    <span className="shot-marks">
-      {shot.status !== "planned" && fieldOn(project, "status") && <ChoiceMark field="status" value={shot.status} title={choiceLabel("status", shot.status, lists)} />}
-      {shot.priority !== "nice" && fieldOn(project, "priority") && <ChoiceMark field="priority" value={shot.priority} title={choiceLabel("priority", shot.priority, lists)} />}
-    </span>
-  );
+/** What a Status or Priority cell offers. Nothing in rows without shots of their own. */
+function choiceItems(project: Project, row: DayRow, column: DayColumn): ContextMenuItem[] {
+  if ((column.cycles !== "status" && column.cycles !== "priority") || row.rows || row.shots.length === 0) return [];
+  const { text } = column.read(project, row.scene!, row);
+  return choiceEntries(column.cycles, project.settings.lists).map(({ label }) => ({ label, checked: label === text, onSelect: () => step(column.write!(project, row, label)) }));
 }
 
 /* ---------- what is dragged, and where to ---------- */

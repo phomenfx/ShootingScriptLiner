@@ -3,7 +3,7 @@
  * arrow keys, copying one cell and pasting a block from a spreadsheet. The
  * shot list, the setups table and the schedule use it.
  */
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { Edit } from "../../model/edits";
 import { parseCellBlock, type TableColumn } from "../../model/shotTable";
 import { rememberingTags } from "../../model/suggestions";
@@ -14,6 +14,8 @@ export type Cell = { rowId: string; columnId: string };
 
 type GridOptions<Row> = {
   project: Project;
+  /** The scrolling box, for a table that needs it before its cells. */
+  gridRef?: RefObject<HTMLDivElement | null>;
   /** Rows and columns as shown. */
   rowIds: string[];
   columns: TableColumn<Row>[];
@@ -33,12 +35,13 @@ type GridOptions<Row> = {
   spannedBy?: (cell: Cell) => string;
 };
 
-export function useGridCells<Row>({ project, rowIds, columns, find, select, step, paste, fixed, cycle, openMenu, spannedBy = (cell) => cell.columnId }: GridOptions<Row>) {
+export function useGridCells<Row>({ project, gridRef: ownRef, rowIds, columns, find, select, step, paste, fixed, cycle, openMenu, spannedBy = (cell) => cell.columnId }: GridOptions<Row>) {
   const [active, setActive] = useState<Cell | null>(null);
   const [editing, setEditing] = useState<{ cell: Cell; text: string } | null>(null);
   /** Off once a cell is committed or put back, as leaving its box asks to commit it again. */
   const typing = useRef(false);
-  const gridRef = useRef<HTMLDivElement>(null);
+  const newRef = useRef<HTMLDivElement>(null);
+  const gridRef = ownRef ?? newRef;
   const zoom = usePrefsStore((s) => s.tableZoom);
 
   // Ctrl+scroll zooms the table instead of the page.
@@ -53,7 +56,7 @@ export function useGridCells<Row>({ project, rowIds, columns, find, select, step
     };
     grid.addEventListener("wheel", onWheel, { passive: false });
     return () => grid.removeEventListener("wheel", onWheel);
-  }, []);
+  }, [gridRef]);
 
   const columnOf = (id: string) => columns.find((c) => c.id === id);
   const cellOf = (cell: Cell) => gridRef.current?.querySelector(`[data-cell="${cell.rowId}:${cell.columnId}"]`);
@@ -130,7 +133,7 @@ export function useGridCells<Row>({ project, rowIds, columns, find, select, step
       own();
       const column = columnOf(active.columnId);
       const found = find(active.rowId);
-      if (column?.cycles && found) cycle?.(found.row, column);
+      if (cycle && column?.cycles && found) cycle(found.row, column);
       else startEdit(active);
     } else if (e.key === "Delete" || e.key === "Backspace") {
       own();

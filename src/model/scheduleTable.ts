@@ -13,7 +13,7 @@ import { setSetupInfo } from "./setupTable";
 import { setupOf, shotsOf } from "./setups";
 import { fieldOn } from "./shotFields";
 import { listScenes, listSetups, sceneHeading, shotIdLabel } from "./shotList";
-import { formatClock, formatMinutes, parseMinutes, type TableColumn } from "./shotTable";
+import { formatClock, formatMinutes, parseMinutes, TABLE_COLUMNS, type TableColumn } from "./shotTable";
 import type { Project, Scene, Shot } from "./types";
 
 export type DayColumn = TableColumn<DayRow>;
@@ -56,20 +56,42 @@ const setEstimates =
   (project) =>
     times.reduce((p, [shotId, minutes]) => updateShot(shotId, ({ estimatedMinutes: _before, ...shot }) => (minutes === undefined ? shot : { ...shot, estimatedMinutes: minutes }))(p), project);
 
-/** Narrow enough for a laptop. Wider windows stretch them all. */
+/** Said of a setup whose shots differ. */
+export const MIXED = "Mixed";
+
+/** The shot list's Status or Priority. A setup's row says what its shots share, and sets it for all of them. */
+const choiceColumn = (field: "status" | "priority"): DayColumn => {
+  const { label, read, write } = TABLE_COLUMNS.find((column) => column.id === field)!;
+  return {
+    id: field,
+    label,
+    width: field === "status" ? 6.25 : 7.75,
+    cycles: field,
+    read: (project, scene, row) => {
+      const values = new Set(row.rows ? [] : row.shots.map((shot) => read(project, scene, shot).text));
+      return { text: values.size > 1 ? MIXED : ([...values][0] ?? "") };
+    },
+    write: (project, row, text) => {
+      const edits = row.rows ? [] : row.shots.map((shot) => write!(project, shot, text));
+      return (now) => edits.reduce((p, edit) => edit(p), now);
+    },
+  };
+};
+
+/** Wider windows stretch them all. */
 const COLUMNS: DayColumn[] = [
   { id: "start", label: "Start", width: 4.75, readOnly: true, read: (_p, _s, row) => ({ text: formatClock(row.start) }) },
   {
     id: "setup",
     label: "Scene / setup / shot",
-    width: 11,
+    width: 9.5,
     readOnly: true,
     read: (project, _s, row) => ({ text: row.block ? "" : rowName(project, row).replace(/^S(cene|etup|hot) /, "") }),
   },
   {
     id: "description",
     label: "Description",
-    width: 14.25,
+    width: 13.25,
     // Its own words: a scene's heading, a setup's description, a shot's subject, or why the time is set aside.
     read: (_p, _s, row) => ({ text: (row.rows ? sceneHeading(row.scene!) : row.block ? row.block.reason : row.setup ? row.setup.description : row.shots[0]?.subject) ?? "" }),
     write: (_p, row, text) => {
@@ -81,6 +103,8 @@ const COLUMNS: DayColumn[] = [
       return shot ? updateShot(shot.id, ({ subject: _before, ...rest }) => (typed ? { ...rest, subject: typed } : rest)) : (p) => p;
     },
   },
+  choiceColumn("status"),
+  choiceColumn("priority"),
   {
     id: "pages",
     label: "Pages",
@@ -95,7 +119,7 @@ const COLUMNS: DayColumn[] = [
   {
     id: "gear",
     label: "Gear",
-    width: 6,
+    width: 5.5,
     readOnly: true,
     read: (project, _s, { scene, setup, shots, rows }) => {
       if (rows) return { text: "" };
@@ -116,8 +140,12 @@ const COLUMNS: DayColumn[] = [
   },
 ];
 
+/** Where the columns don't all fit, as on a laptop, Status and Priority are icons and others give up some room. */
+const TIGHT: Record<string, number> = { description: 9.5, status: 3.5, priority: 4, gear: 5 };
+export const tightColumns = (columns: DayColumn[]): DayColumn[] => columns.map((column) => ({ ...column, width: TIGHT[column.id] ?? column.width }));
+
 /** The columns in use in this project. Without estimates there are no start times. */
-export const dayColumns = (project: Project): DayColumn[] => COLUMNS.filter((c) => (c.id !== "start" && c.id !== "minutes") || fieldOn(project, "estimatedMinutes"));
+export const dayColumns = (project: Project): DayColumn[] => COLUMNS.filter((c) => (c.id === "start" || c.id === "minutes" ? fieldOn(project, "estimatedMinutes") : !c.cycles || fieldOn(project, c.id)));
 
 /* ---------- what there is to schedule ---------- */
 

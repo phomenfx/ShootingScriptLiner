@@ -37,7 +37,7 @@ const times = (project: Project) => ({ setup: project.scenes[0]!.setups![0]!.min
 describe("cells", () => {
   it("say what a setup, a loose shot and a time block are", () => {
     const project = sample();
-    expect(cells(project, "a")).toEqual({ start: "8:00 AM", setup: "1-1", description: "Master", pages: "", gear: "Dolly", minutes: "40m" });
+    expect(cells(project, "a")).toEqual({ start: "8:00 AM", setup: "1-1", description: "Master", pages: "", gear: "Dolly", minutes: "40m", status: "Planned", priority: "Nice to have" });
     expect(cells(project, "c")).toMatchObject({ start: "9:10 AM", setup: "1C", description: "Anna", minutes: "10m" });
     expect(cells(project, "lunch")).toMatchObject({ start: "8:40 AM", setup: "", description: "", gear: "", minutes: "30m" });
     expect(["a", "c", "lunch"].map((id) => rowName(project, rowOf(project, id)!))).toEqual(["Setup 1-1", "Shot 1C", "Time block"]);
@@ -53,7 +53,7 @@ describe("cells", () => {
   it("leave times out when estimates are not used", () => {
     const project = sample();
     const off = { ...project, settings: { ...project.settings, fieldsOff: ["estimatedMinutes" as const] } };
-    expect(dayColumns(off).map((column) => column.id)).toEqual(["setup", "description", "pages", "gear"]);
+    expect(dayColumns(off).map((column) => column.id)).toEqual(["setup", "description", "status", "priority", "pages", "gear"]);
   });
 });
 
@@ -92,6 +92,32 @@ describe("a row's time", () => {
     const loose = { ...split, scenes: [{ ...split.scenes[0]!, setups: [setup] }, split.scenes[1]!] };
     expect(times(set(loose, "b", 20))).toEqual({ setup: undefined, shots: [30, 20, 10] });
     expect(times(set(loose, "b", undefined))).toEqual({ setup: undefined, shots: [30, undefined, 10] });
+  });
+});
+
+describe("status and priority", () => {
+  const of = (project: Project) => project.scenes[0]!.shots.map((one) => one.status);
+
+  it("are the shot's own, and what a setup's shots share", () => {
+    const project = write("c", "status", "Filmed")(sample());
+    expect(of(project)).toEqual(["planned", "planned", "shot"]);
+    expect([cells(project, "a").status, cells(project, "c").status]).toEqual(["Planned", "Filmed"]);
+  });
+
+  it("are set for every shot of a setup's row", () => {
+    const project = write("a", "status", "Cut")(sample());
+    expect(of(project)).toEqual(["cut", "cut", "planned"]);
+  });
+
+  it("say Mixed when a setup's shots differ, which is not a value to paste", () => {
+    const project = sample();
+    project.scenes[0]!.shots[1]!.priority = "must";
+    expect(cells(project, "a").priority).toBe("Mixed");
+    expect(write("c", "priority", "Mixed")(project).scenes).toEqual(project.scenes);
+  });
+
+  it("are empty for a time block", () => {
+    expect(cells(sample(), "lunch").status).toBe("");
   });
 });
 

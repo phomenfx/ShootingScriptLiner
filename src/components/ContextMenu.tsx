@@ -15,20 +15,20 @@ export type ContextMenuItem =
   | { heading: string }
   | "separator";
 
-type MenuState = { at: { x: number; y: number } | null; items: ContextMenuItem[] };
+type MenuState = { at: { x: number; y: number } | null; items: ContextMenuItem[]; /** What had the keyboard before. */ from: Element | null };
 
-const useMenu = create<MenuState>(() => ({ at: null, items: [] }));
+const useMenu = create<MenuState>(() => ({ at: null, items: [], from: null }));
 
 /** Opens the menu at the pointer instead of the browser's own. */
 export function openContextMenu(e: ReactMouseEvent | MouseEvent, items: ContextMenuItem[]): void {
   e.preventDefault();
   e.stopPropagation();
-  useMenu.setState({ at: { x: e.clientX, y: e.clientY }, items });
+  openMenuAt(e.clientX, e.clientY, items);
 }
 
 /** Opens the menu at a place on the page, such as under a cell. */
 export function openMenuAt(x: number, y: number, items: ContextMenuItem[]): void {
-  useMenu.setState({ at: { x, y }, items });
+  useMenu.setState({ at: { x, y }, items, from: document.activeElement });
 }
 
 /** The rows of a menu, for use in any dropdown. */
@@ -72,7 +72,19 @@ export function ContextMenuHost() {
         <span aria-hidden="true" style={{ position: "fixed", left: at?.x ?? 0, top: at?.y ?? 0, width: 0, height: 0 }} />
       </Dropdown.Trigger>
       <Dropdown.Portal>
-        <Dropdown.Content className="menu context-menu" align="start" side="bottom" sideOffset={2} collisionPadding={8}>
+        <Dropdown.Content
+          className="menu context-menu"
+          align="start"
+          side="bottom"
+          sideOffset={2}
+          collisionPadding={8}
+          // The keyboard goes back to where it was, such as a table's cell, unless what was picked took it.
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            const { from } = useMenu.getState();
+            if (document.activeElement === document.body && from instanceof HTMLElement) from.focus({ preventScroll: true });
+          }}
+        >
           <MenuRows items={items} />
         </Dropdown.Content>
       </Dropdown.Portal>
