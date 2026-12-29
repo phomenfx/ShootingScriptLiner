@@ -1,6 +1,6 @@
 /** The schedule: days, time blocks, and which day things are on. */
 import type { Edit } from "../model/edits";
-import { addBlock, addDay, addToDay, createBlock, dayName, deleteDay, everyTime, isBlock, itemId, nextDay, placeOf, rowOf, sceneItems, sendOnlyTo, sendToDay, setupItems, takeOffDays, targetOf } from "../model/schedule";
+import { addBlock, addDay, createBlock, dayName, deleteDay, everyTime, isBlock, itemId, nextDay, placeOf, rowOf, sceneItems, sendOnlyTo, sendToDay, setupItems, takeOffDays, targetOf } from "../model/schedule";
 import { newId } from "../lib/ids";
 import { findSetup } from "../model/setups";
 import { breakUndoGroup, useProjectStore } from "../stores/projectStore";
@@ -27,9 +27,6 @@ export const setDay = (ids: string[], dayId: DayChoice, asScene = false): void =
 
 /** Puts shots, setups or a scene on one day, a new one, or none, from everywhere they are. */
 export const setOnlyDay = (ids: string[], dayId: DayChoice, asScene = false): void => withDay(dayId, (id) => sendOnlyTo(ids, id, asScene));
-
-/** Puts shots, setups or a scene on one more day. */
-export const scheduleAgain = (ids: string[], dayId: string | "new", asScene = false): void => withDay(dayId, (id) => addToDay(ids, id!, undefined, asScene));
 
 export function newDay(): void {
   const day = nextDay(project());

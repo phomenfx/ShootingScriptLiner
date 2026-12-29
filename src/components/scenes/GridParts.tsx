@@ -1,6 +1,6 @@
 /* Pieces the shot list and the setups table share: a cell, column widths, zoom, and the switch between the two. */
 import { ArrowDown, Check, Circle, Minus, Plus, RotateCcw, Star, X } from "lucide-react";
-import { useEffect, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import type { CellValue, TableColumn } from "../../model/shotTable";
 import { TABLE_ZOOM_MAX, TABLE_ZOOM_MIN, usePrefsStore } from "../../stores/prefsStore";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -119,20 +119,6 @@ export function useColumnWidths(keyOf: (id: string) => string = (id) => id) {
     />
   );
   return { widths, widthOf, setWidth, handle };
-}
-
-/** Whether the box of a table has less room than its columns take. It is measured while `shown`. */
-export function useIsTight(box: RefObject<HTMLElement | null>, rem: number, shown: boolean): boolean {
-  const zoom = usePrefsStore((s) => s.tableZoom);
-  const [room, setRoom] = useState(Infinity);
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => setRoom(el.clientWidth / (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [box, shown]);
-  return room < rem * zoom;
 }
 
 export function TableZoom() {

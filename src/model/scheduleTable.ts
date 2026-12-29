@@ -78,7 +78,7 @@ const choiceColumn = (field: "status" | "priority"): DayColumn => {
   };
 };
 
-/** Wider windows stretch them all. */
+/** Each stays as wide as it is set, as in the shot list. */
 const COLUMNS: DayColumn[] = [
   { id: "start", label: "Start", width: 4.75, readOnly: true, read: (_p, _s, row) => ({ text: formatClock(row.start) }) },
   {
@@ -139,10 +139,6 @@ const COLUMNS: DayColumn[] = [
     write: (_p, row, text) => setRowMinutes(row, parseMinutes(text)),
   },
 ];
-
-/** Where the columns don't all fit, as on a laptop, Status and Priority are icons and others give up some room. */
-const TIGHT: Record<string, number> = { description: 9.5, status: 3.5, priority: 4, gear: 5 };
-export const tightColumns = (columns: DayColumn[]): DayColumn[] => columns.map((column) => ({ ...column, width: TIGHT[column.id] ?? column.width }));
 
 /** The columns in use in this project. Without estimates there are no start times. */
 export const dayColumns = (project: Project): DayColumn[] => COLUMNS.filter((c) => (c.id === "start" || c.id === "minutes" ? fieldOn(project, "estimatedMinutes") : !c.cycles || fieldOn(project, c.id)));

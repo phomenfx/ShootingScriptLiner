@@ -336,10 +336,6 @@
 }
 
 /* The schedule */
-.schedule-table table {
-  min-width: 100%;
-}
-
 .schedule-table tr {
   scroll-margin-top: 2rem;
 }

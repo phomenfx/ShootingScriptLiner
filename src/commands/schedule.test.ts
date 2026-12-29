@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createScene, createShot } from "../model/defaults";
 import { addScene, addShot } from "../model/edits";
-import { dayPlans, itemId } from "../model/schedule";
+import { addToDay, dayPlans, itemId } from "../model/schedule";
 import { addSetup, createSetup, linkShots } from "../model/setups";
 import { usePrefsStore } from "../stores/prefsStore";
 import { freshProject, replaceProject, undoProject, useProjectStore } from "../stores/projectStore";
@@ -87,7 +87,8 @@ describe("days", () => {
 
 describe("something scheduled again", () => {
   it("is on both days until one is removed, and the other isn't picked next", () => {
-    commands.scheduleAgain(["a", "b"], "new");
+    commands.newDay();
+    commands.applySchedule(addToDay(["a", "b"], project().days![1]!.id));
     const again = project().days![1]!.items.map(itemId);
     expect(days()).toEqual(["a b c", again.join(" ")]);
     session().selectDayRow(again[0]!, "setup", "x");
@@ -98,7 +99,8 @@ describe("something scheduled again", () => {
   });
 
   it("leaves every day when it was picked in the list", () => {
-    commands.scheduleAgain(["c"], "new");
+    commands.newDay();
+    commands.applySchedule(addToDay(["c"], project().days![1]!.id));
     session().select("shot", "c");
     commands.deleteSelection();
     expect(days()).toEqual(["a b", ""]);

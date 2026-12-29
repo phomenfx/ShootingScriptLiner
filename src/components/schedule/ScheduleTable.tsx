@@ -4,14 +4,14 @@
  * were put on the day as one.
  */
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Minus, Plus } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Plus } from "lucide-react";
+import { useCallback, useEffect, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import * as commands from "../../commands";
 import { sceneColor, setupColor } from "../../model/colors";
 import { formatExcelDate } from "../../lib/dateFormat";
 import type { Edit } from "../../model/edits";
-import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, isBefore, itemId, moveDay, moveRow, rowOf, shotRows, targetOf, type DayPlan, type DayRow } from "../../model/schedule";
-import { dayColumns, looseText, MIXED, rowName, tightColumns, type DayColumn } from "../../model/scheduleTable";
+import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, isBefore, itemId, moveDay, moveRow, rowOf, shotRows, type DayPlan, type DayRow } from "../../model/schedule";
+import { dayColumns, looseText, MIXED, rowName, type DayColumn } from "../../model/scheduleTable";
 import { choiceEntries } from "../../model/registry";
 import { formatClock, formatMinutes, pasteRows } from "../../model/shotTable";
 import { firstToFilm } from "../../model/takes";
@@ -22,7 +22,7 @@ import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { boardLinks, setupLinks } from "../boardMenus";
 import { openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
-import { ChoiceMark, GridCell, TableZoom, useColumnWidths, useIsTight } from "../scenes/GridParts";
+import { ChoiceMark, GridCell, TableZoom, useColumnWidths } from "../scenes/GridParts";
 import { useGridCells } from "../scenes/useGridCells";
 import type { Dragged, DropPlace } from "./ScheduleDrag";
 import { UnitFold } from "./UnitFold";
@@ -57,10 +57,7 @@ export function ScheduleTable() {
 
   const timed = fieldOn(project, "estimatedMinutes");
   const plans = dayPlans(project);
-  const gridRef = useRef<HTMLDivElement>(null);
-  const inUse = dayColumns(project);
-  const tight = useIsTight(gridRef, inUse.reduce((n, c) => n + widthOf(c), 0), plans.length > 0);
-  const columns = tight ? tightColumns(inUse) : inUse;
+  const columns = dayColumns(project);
   /** A scene or setup shot in parts has a row for each, open while anything in that row is. */
   const isOpen = (row: DayRow) => holdsRows(row) && row.items.some((item) => (row.rows ? !foldedScenes.includes(itemId(item)) : openSetups.includes(itemId(item))));
   const setOpen = (row: DayRow, open: boolean) => {
@@ -84,8 +81,7 @@ export function ScheduleTable() {
   /** What is picked, or the folded row it is in. */
   const isPicked = (row: DayRow) => isOne(row) || (!isOpen(row) && holdsPicked(row));
 
-  const { active, activate, startEdit, gridProps, cellProps } = useGridCells<DayRow>({
-    gridRef,
+  const { active, activate, startEdit, gridRef, gridProps, cellProps } = useGridCells<DayRow>({
     project,
     rowIds: rows.map((row) => row.id),
     columns,
@@ -180,17 +176,6 @@ export function ScheduleTable() {
           { label: "New day", onSelect: () => commands.setDay(ids, "new", !!row.rows) },
         ],
       },
-      ...(block
-        ? []
-        : [
-            {
-              label: "Schedule again",
-              sub: [
-                ...plans.map(({ day }) => ({ label: dayTitle(project, day), onSelect: () => commands.scheduleAgain(row.items.map(targetOf), day.id, !!row.rows) })),
-                { label: "New day", onSelect: () => commands.scheduleAgain(row.items.map(targetOf), "new", !!row.rows) },
-              ],
-            },
-          ]),
       "separator",
       ...(first ? [{ label: "Open in On set", onSelect: () => commands.openOnSet(first.id, plan.day.id) }] : []),
       ...(setup && scene ? setupLinks(project, scene, setup.id) : shot && !row.rows ? boardLinks(project, shot.id) : []),
@@ -248,10 +233,10 @@ export function ScheduleTable() {
             {column.id === "setup" && holdsRows(row) ? (
               <>
                 <UnitFold className="table-fold" name={rowName(project, row).toLowerCase()} folded={!isOpen(row)} onFold={(fold) => setOpen(row, !fold)} />
-                {cellOf(project, row, column, tight)}
+                {cellOf(project, row, column)}
               </>
             ) : (
-              cellOf(project, row, column, tight)
+              cellOf(project, row, column)
             )}
           </GridCell>
         );
@@ -398,7 +383,7 @@ const holdsRows = (row: DayRow) => (row.rows ? row.rows.length > 0 : !!row.setup
 const colorOf = (project: Project, { scene, setup }: DayRow) => (setup ? setupColor(project, scene!, setup) : sceneColor(project, scene!));
 
 /** Cells drawn as more than text. */
-function cellOf(project: Project, row: DayRow, column: DayColumn, tight: boolean): ReactNode {
+function cellOf(project: Project, row: DayRow, column: DayColumn): ReactNode {
   if (row.block) return column.id === "description" && !row.block.reason ? <span className="table-scene-meta">{blockName(row.block)}</span> : undefined;
   if (column.id === "setup") {
     const [shot] = row.shots;
@@ -421,12 +406,12 @@ function cellOf(project: Project, row: DayRow, column: DayColumn, tight: boolean
     const { text } = column.read(project, row.scene!, row);
     if (!text) return undefined;
     return (
-      <span className="cell-dropdown" title={tight ? text : undefined}>
+      <span className="cell-dropdown">
         {text === MIXED ? (
-          <span className="table-scene-meta">{tight ? <Minus size={12} strokeWidth={2} /> : text}</span>
+          <span className="table-scene-meta">{text}</span>
         ) : (
           <ChoiceMark field={column.cycles} value={row.shots[0]![column.cycles]}>
-            {!tight && text}
+            {text}
           </ChoiceMark>
         )}
         <ChevronDown size={12} strokeWidth={1.75} aria-hidden="true" />
