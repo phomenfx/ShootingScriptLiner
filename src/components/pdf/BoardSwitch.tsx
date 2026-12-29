@@ -5,7 +5,7 @@ import { useSessionStore } from "../../stores/sessionStore";
 export function BoardSwitch() {
   const view = useSessionStore((s) => s.boardView);
   return (
-    <div className="view-switch board-switch" role="group" aria-label="Storyboards view">
+    <div className="pf-segmented board-switch" role="group" aria-label="Storyboards view">
       {(["frames", "pages"] as const).map((id) => {
         const Icon = id === "frames" ? LayoutGrid : FileImage;
         return (

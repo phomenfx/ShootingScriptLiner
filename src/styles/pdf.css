@@ -613,7 +613,7 @@
     gap: 2px;
     padding: 5px 6px;
   }
-  .script-bottombar:has(.plan-check) {
+  .script-bottombar:has(.plan-check, .sheet-name-field) {
     flex-wrap: wrap;
   }
   .script-view-icon {

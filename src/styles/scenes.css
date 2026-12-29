@@ -610,14 +610,25 @@ div.scene-list-empty p {
 
   .scene-tools {
     flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  /* The one of Collapse all and Expand all that would do nothing. */
+  .scene-tools .tool-btn.icon:disabled {
+    display: none;
   }
 }
 
 /* The shortest: only numbers and status. */
 @container (max-width: 9rem) {
   .scene-panel :is(.onset-sound-only, .scene-heading, .shot-fields, .setup-about, .row-days, .revision-chip, .scene-search, .tool-btn.icon),
+  .scene-panel .scene-row > .row-btn:not(:first-child),
   .scene-panel .status-planned {
     display: none;
+  }
+
+  .scene-panel .scene-list {
+    overflow-x: hidden;
   }
 
   .scene-panel .scene-tools {

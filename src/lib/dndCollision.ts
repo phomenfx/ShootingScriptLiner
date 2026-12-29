@@ -5,6 +5,19 @@ import {
 } from "@dnd-kit/core";
 
 /**
+ * What is under the pointer and in sight. Rows scrolled out of a list or table are still measured
+ * where they would be, which is behind the panels over or under it.
+ */
+const underPointer: CollisionDetection = (args) => {
+  const at = args.pointerCoordinates;
+  return pointerWithin(args).filter((hit) => {
+    const node = args.droppableContainers.find((container) => container.id === hit.id)?.node.current;
+    const around = node?.parentElement?.closest(".scene-list, .shot-table-scroll")?.getBoundingClientRect();
+    return !around || !at || (at.x >= around.left && at.x <= around.right && at.y >= around.top && at.y <= around.bottom);
+  });
+};
+
+/**
  * Scenes, setups and shots share one DndContext. Without filtering, dragging a
  * shot often "hits" the folder it is in instead of another shot row.
  */
@@ -17,7 +30,7 @@ export const outlinerCollisionDetection: CollisionDetection = (args) => {
 
   if (active?.type === "shot") {
     for (const type of ["shot", "setup"]) {
-      const hits = pointerWithin(only(type));
+      const hits = underPointer(only(type));
       if (hits.length > 0) return hits;
     }
     return closestCenter(only("scene-drop"));
@@ -29,7 +42,7 @@ export const outlinerCollisionDetection: CollisionDetection = (args) => {
 /** On the schedule a day is dropped on a day, and anything else on the row under the pointer, or the day or list it is over. */
 export const scheduleCollision: CollisionDetection = (args) => {
   const typeOf = (id: string | number) => args.droppableContainers.find((container) => container.id === id)?.data.current?.type;
-  const hits = pointerWithin(args);
+  const hits = underPointer(args);
   if (args.active.data.current?.type === "day") return hits.filter((hit) => typeOf(hit.id) === "day");
   const rows = hits.filter((hit) => typeOf(hit.id) === "row");
   return rows.length > 0 ? rows : hits;

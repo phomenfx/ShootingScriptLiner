@@ -1,4 +1,4 @@
-import { shellMode } from "../../lib/panelLayout";
+import { useShellMode } from "../../hooks/useShellMode";
 import { Copy, CornerUpRight, GripVertical, Menu as MenuIcon, Merge, Pin, Scissors, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ColorInput } from "../ColorInput";
@@ -48,7 +48,7 @@ export function ScriptActionBar({ markIds, shotId, isLine, bounds, pageWidth, pa
   const markId = markIds[0]!;
   const several = markIds.length > 1;
   // On the narrowest windows Properties slides over the script, so it opens from here.
-  const narrow = typeof window !== "undefined" && shellMode(window.innerWidth) === "narrow";
+  const narrow = useShellMode().mode === "narrow";
   const allLocked = markIds.every((id) => project.marks.find((m) => m.id === id)?.locked);
   const offset = useSessionStore((s) => s.actionBarOffset);
   const setOffset = useSessionStore((s) => s.setActionBarOffset);

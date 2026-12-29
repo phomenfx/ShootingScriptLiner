@@ -3,10 +3,10 @@ import { shellMode } from "./panelLayout";
 
 describe("window layouts", () => {
   it("open both panels when wide, one at a time narrower, and slide over when narrowest", () => {
-    expect(shellMode(1400)).toBe("wide");
-    expect(shellMode(1024)).toBe("compact");
-    expect(shellMode(768)).toBe("compact");
-    expect(shellMode(700)).toBe("narrow");
+    expect(shellMode(1400, 900)).toBe("wide");
+    expect(shellMode(1024, 768)).toBe("compact");
+    expect(shellMode(768, 600)).toBe("compact");
+    expect(shellMode(700, 400)).toBe("narrow");
   });
 
   it("put the page over or under the panels when taller than wide", () => {

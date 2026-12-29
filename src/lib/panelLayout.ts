@@ -50,8 +50,8 @@ const PHONE_BELOW_PX = 600;
 
 export type ShellMode = "wide" | "compact" | "narrow" | "upright";
 
-/** With a height, a window that is taller than wide has the page and the panels one over the other. */
-export function shellMode(windowWidth: number, windowHeight = 0): ShellMode {
+/** A window that is taller than wide has the page and the panels one over the other. */
+export function shellMode(windowWidth: number, windowHeight: number): ShellMode {
   if (windowHeight > windowWidth && windowWidth < COMPACT_BELOW_PX) return "upright";
   return windowWidth >= COMPACT_BELOW_PX ? "wide" : windowWidth >= OVERLAY_BELOW_PX ? "compact" : "narrow";
 }
