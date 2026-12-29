@@ -577,7 +577,8 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       height={height}
       viewBox={`0 0 ${width} ${height}`}
       onDragStart={(e) => e.preventDefault()}
-      onMouseDown={(e) => e.preventDefault()}
+      // The middle button is left to the browser, which scrolls with it.
+      onMouseDown={(e) => e.button !== 1 && e.preventDefault()}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
