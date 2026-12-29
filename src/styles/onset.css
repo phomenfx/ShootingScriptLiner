@@ -257,7 +257,7 @@
   }
 
   .take-head > .pf-input {
-    flex: 1;
+    flex: 1 1 8rem;
   }
 }
 
