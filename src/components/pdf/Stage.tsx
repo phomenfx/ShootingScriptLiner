@@ -19,7 +19,7 @@ export const STAGE_TABS: { id: StageTab; label: string }[] = [
   { id: "script", label: "Script" },
   { id: "setups", label: "Setups" },
   { id: "storyboards", label: "Storyboards" },
-  { id: "table", label: "Table view" },
+  { id: "table", label: "Table" },
   { id: "onset", label: "On set" },
 ];
 

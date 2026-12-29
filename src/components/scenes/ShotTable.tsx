@@ -1,5 +1,5 @@
 /*
- * The shots as a table, on the Table view tab. Same
+ * The shots as a table, on the Table tab. Same
  * shots in the same order, under foldable scene rows. Cells edit in place and
  * take blocks pasted from a spreadsheet.
  */

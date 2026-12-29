@@ -1,4 +1,4 @@
-/* The Table view tab: a table of the shots, of the setups, or of the shooting days. */
+/* The Table tab: a table of the shots, of the setups, or of the shooting days. */
 import { useProjectStore } from "../../stores/projectStore";
 import { shownTable } from "../../stores/drawing";
 import { useSessionStore } from "../../stores/sessionStore";

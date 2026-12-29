@@ -175,7 +175,7 @@ export function TopBar() {
     },
     {
       kind: "check",
-      label: "Table view",
+      label: "Table",
       checked: tableView,
       shortcut: keysFor("scenesView"),
       onChange: commands.toggleTableView,

@@ -1,5 +1,5 @@
 /*
- * Where a project was left: page, zoom, page layout and whether the table view was open.
+ * Where a project was left: page, zoom, page layout and whether the table was open.
  * Saved with the project (and its autosave) so it reopens the same way.
  */
 import type { Project } from "../model/types";

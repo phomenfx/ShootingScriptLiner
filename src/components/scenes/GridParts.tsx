@@ -1,4 +1,4 @@
-/* Pieces the tables on the Table view tab share: a cell, column widths, zoom, and the switch between them. */
+/* Pieces the tables on the Table tab share: a cell, column widths, zoom, and the switch between them. */
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ArrowDown, Check, Circle, Columns3, Minus, Plus, RotateCcw, Square, SquareCheck, Star, X } from "lucide-react";
 import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";

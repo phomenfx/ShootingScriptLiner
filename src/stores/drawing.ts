@@ -18,7 +18,7 @@ type Where = { tab: StageTab; planId: string | null; boardId: string | null; boa
 /** The tab in front. Setups turned off in Settings have no tab. */
 export const shownTab = (project: Project, tab: StageTab): StageTab => (tab === "setups" && !fieldOn(project, "setup") ? "script" : tab);
 
-/** The table on the Table view tab. Without setups there is no table of them. */
+/** The table on the Table tab. Without setups there is no table of them. */
 export const shownTable = (project: Project, tableOf: TableOf): TableOf => (tableOf === "setups" && !fieldOn(project, "setup") ? "shots" : tableOf);
 
 /** The script shows on a tab of its own, and beside the takes. */

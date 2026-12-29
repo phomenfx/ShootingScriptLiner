@@ -25,7 +25,7 @@ type Selection = { kind: SelectionKind; ids: string[] } | null;
 export type SetupTab = "setup" | "plan" | "values";
 export type StageTab = "script" | "setups" | "storyboards" | "table" | "onset";
 
-/** What the table on the Table view tab lists. */
+/** What the table on the Table tab lists. */
 export type TableOf = "shots" | "setups" | "schedule";
 
 /** What frames are drawn with: a shade is wide, light, and lies behind the lines. */
@@ -114,10 +114,10 @@ type SessionState = {
   setTableSearch: (search: string) => void;
   tableFilters: TableFilter[];
   setTableFilters: (filters: TableFilter[]) => void;
-  /** What the table on the Table view tab lists, and the order setups are in. */
+  /** What the table on the Table tab lists, and the order setups are in. */
   tableOf: TableOf;
   setTableOf: (tableOf: TableOf) => void;
-  /** The tab that was in front before the table view, to go back to. */
+  /** The tab that was in front before the table, to go back to. */
   tabBefore: StageTab;
   setupOrder: "script" | "shooting";
   setSetupOrder: (setupOrder: "script" | "shooting") => void;

@@ -111,7 +111,7 @@ describe("something scheduled again", () => {
   });
 });
 
-describe("the key for the table view", () => {
+describe("the key for the Table tab", () => {
   it("opens the table used last, and goes back to the tab before it with the same shot", () => {
     commands.showTab("storyboards");
     session().select("shot", "b");

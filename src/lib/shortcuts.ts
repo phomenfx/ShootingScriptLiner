@@ -47,7 +47,7 @@ export const COMMANDS: CommandInfo[] = [
   { id: "hideShot", label: "Hide shot", group: "View", keys: ["Ctrl+H"] },
   { id: "hideScene", label: "Hide scene", group: "View", keys: ["Ctrl+Shift+H"] },
   { id: "showAll", label: "Show everything hidden", group: "View", keys: ["Alt+H"] },
-  { id: "scenesView", label: "Open the table view, or go back", group: "View", keys: ["Alt+T"] },
+  { id: "scenesView", label: "Open the table, or go back", group: "View", keys: ["Alt+T"] },
   { id: "zoomIn", label: "Zoom in", group: "View", keys: ["Ctrl+=", "Ctrl++"], typing: true },
   { id: "zoomOut", label: "Zoom out", group: "View", keys: ["Ctrl+-"], typing: true },
   { id: "zoomFit", label: "Fit page", group: "View", keys: ["Ctrl+0"], typing: true },
