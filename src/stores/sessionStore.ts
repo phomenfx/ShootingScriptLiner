@@ -176,6 +176,9 @@ type SessionState = {
   /** Waiting for a choice of feet, meters or neither: what to do with the answer. */
   scaleQuestion: ((unit: PlanScale["unit"] | null) => void) | null;
   askScale: (answer: SessionState["scaleQuestion"]) => void;
+  /** Pictures or PDFs of storyboards being cut into frames. */
+  boardFiles: File[] | null;
+  setBoardFiles: (files: File[] | null) => void;
   /** Setups whose blank plan is to stay without a scale. */
   sketches: string[];
   setSketches: (setupIds: string[]) => void;
@@ -249,8 +252,8 @@ type SessionState = {
   select: (kind: SelectionKind, id: string) => void;
   /** Several marks at once (a drag box or Shift/Ctrl-click). An empty list clears. */
   selectMarks: (ids: string[]) => void;
-  /** Several shots or scenes (Ctrl- or Shift-click in the Outliner). */
-  selectMany: (kind: "scene" | "shot", ids: string[]) => void;
+  /** Several shots, scenes or storyboard frames (Ctrl- or Shift-click). */
+  selectMany: (kind: "scene" | "shot" | "frame", ids: string[]) => void;
   clearSelection: () => void;
   setLineSegment: (lineId: string, index: number) => void;
   clearLineSegment: () => void;
@@ -378,6 +381,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setShowSizes: (showSizes) => set({ showSizes }),
   scaleQuestion: null,
   askScale: (scaleQuestion) => set({ scaleQuestion }),
+  boardFiles: null,
+  setBoardFiles: (boardFiles) => set({ boardFiles }),
   sketches: [],
   setSketches: (sketches) => set({ sketches }),
   showOthers: false,
@@ -536,6 +541,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       takeTimer: null,
       lookAt: null,
       scaleQuestion: null,
+      boardFiles: null,
       coverageFor: null,
       sketches: [],
       snapEnabled: true,

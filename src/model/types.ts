@@ -674,6 +674,8 @@ export type Project = {
   takes?: Take[];
   /** Rooms setups can share. */
   rooms?: Room[];
+  /** Storyboard frames that are in no scene yet, such as drawings just imported. None is linked to a shot. */
+  looseFrames?: Frame[];
   /** Storyboard pages, in order. */
   boards?: Board[];
   marks: Mark[];

@@ -9,7 +9,7 @@ import { copyOfSetup } from "./setups";
 import type { Frame, Project, Scene, Shot } from "./types";
 
 export type ListClip = { kind: "shots"; shots: Shot[] } | { kind: "scenes"; scenes: Scene[] };
-export type OutlineClip = ListClip | { kind: "frames"; frames: Frame[] };
+export type OutlineClip = ListClip | { kind: "frames"; frames: Frame[]; /** They stay where they are until they are pasted, and then move. */ cut?: boolean };
 
 /** Where a paste lands: after the selected shot or scene, or at the end. */
 export type OutlineAnchor = { kind: "shot" | "scene"; id: string } | null;

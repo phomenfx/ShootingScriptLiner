@@ -3,6 +3,7 @@ import { ConfirmDialog } from "./components/ConfirmDialog";
 import { Present } from "./components/Present";
 import { CoverageDialog } from "./components/CoverageDialog";
 import { SearchDialog } from "./components/SearchDialog";
+import { BoardImportDialog } from "./components/BoardImportDialog";
 import { ScaleDialog } from "./components/ScaleDialog";
 import { ContextMenuHost } from "./components/ContextMenu";
 import { ImportDialog } from "./components/ImportDialog";
@@ -52,6 +53,7 @@ function App() {
       <RestorePointsDialog />
       <ConfirmDialog />
       <ScaleDialog />
+      <BoardImportDialog />
       <CoverageDialog />
       <SearchDialog />
       <Present />

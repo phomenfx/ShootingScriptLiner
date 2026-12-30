@@ -5,7 +5,7 @@ import { choiceLabel } from "./registry";
 import { fieldOn } from "./shotFields";
 import { listScenes } from "./shotList";
 import { setupOf } from "./setups";
-import type { Mark, Project } from "./types";
+import type { Frame, Mark, Project } from "./types";
 
 export type SearchHit = { label: string; detail: string; to: Exclude<Place, { kind: "page" }> };
 export type SearchGroup = { label: string; hits: SearchHit[]; more: number };
@@ -30,6 +30,11 @@ export function searchAll(project: Project, query: string): SearchGroup[] {
   };
 
   const frameNames = frameLabels(project);
+  const lookAtFrame = (frame: Frame, detail: string) => {
+    const name = frameNames.get(frame.id) ?? "";
+    const caption = frameCaption(project, frame);
+    look(inFrames, name, [caption, ...written(frame.marks)], { label: `Frame ${name || "not linked"}  ${caption}`.trim(), detail, to: { kind: "frame", id: frame.id } });
+  };
   const rooms = new Map((project.rooms ?? []).map((room) => [room.id, room]));
   for (const { scene, number, shots } of listScenes(project)) {
     const place = [scene.heading.indicator, scene.heading.location].filter(Boolean).join(" ");
@@ -43,12 +48,9 @@ export function searchAll(project: Project, query: string): SearchGroup[] {
         const room = setup.roomId ? rooms.get(setup.roomId) : undefined;
         look(inSetups, setup.name, [setup.description, room?.name, ...written(setup.plan?.marks), ...written(room?.sheet.marks)], { label: [setup.name, setup.description].filter(Boolean).join("  "), detail: place, to: { kind: "setup", id: setup.id } });
       }
-    for (const frame of scene.frames ?? []) {
-      const name = frameNames.get(frame.id) ?? "";
-      const caption = frameCaption(project, frame);
-      look(inFrames, name, [caption, ...written(frame.marks)], { label: `Frame ${name || "not linked"}  ${caption}`.trim(), detail: place, to: { kind: "frame", id: frame.id } });
-    }
+    for (const frame of scene.frames ?? []) lookAtFrame(frame, place);
   }
+  for (const frame of project.looseFrames ?? []) lookAtFrame(frame, "Unorganized");
   for (const board of project.boards ?? []) look(inFrames, board.name, written(board.sheet.marks), { label: board.name, detail: "Page", to: { kind: "board", id: board.id } });
   for (const mark of project.marks) {
     if (mark.kind === "text" && mark.text) look(inNotes, "", [mark.text], { label: mark.text.replace(/\s+/g, " "), detail: `Page ${mark.page}`, to: { kind: "mark", id: mark.id } });

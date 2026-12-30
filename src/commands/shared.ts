@@ -85,13 +85,17 @@ export function confirmWithOptions(message: string, confirmLabel: string, option
 export const PICTURES = ".jpg,.jpeg,.png,image/jpeg,image/png";
 
 /** Opens the system file picker. Resolves null when nothing was chosen. */
-export function pickFile(accept: string): Promise<File | null> {
+export const pickFile = async (accept: string): Promise<File | null> => (await pickFiles(accept, false))[0] ?? null;
+
+/** The same for several files. */
+export function pickFiles(accept: string, multiple = true): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = accept;
-    input.onchange = () => resolve(input.files?.[0] ?? null);
-    input.oncancel = () => resolve(null);
+    input.multiple = multiple;
+    input.onchange = () => resolve([...(input.files ?? [])]);
+    input.oncancel = () => resolve([]);
     input.click();
   });
 }

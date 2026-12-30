@@ -3,10 +3,10 @@
  * scenes from the list beside it. It is around both, as they are in different
  * panels.
  */
-import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type Modifier } from "@dnd-kit/core";
+import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { useState, type ReactNode } from "react";
 import { applySchedule, takeOff } from "../../commands";
-import { scheduleCollision } from "../../lib/dndCollision";
+import { AT_POINTER, scheduleCollision } from "../../lib/dndCollision";
 import { addBefore, addToDay, moveDay, putOnDay, takePlaceOf } from "../../model/schedule";
 import { useProjectStore } from "../../stores/projectStore";
 
@@ -18,13 +18,6 @@ export type DropPlace = { type: "row"; id: string; /** What is in it shows under
 
 // Kept as it is: a new one draws every row again.
 const DRAG_AFTER = { activationConstraint: { distance: 6 } };
-
-/** Rows are wide, so the name follows the pointer, wherever the row was taken. */
-const atPointer: Modifier = ({ activatorEvent, draggingNodeRect, transform }) => {
-  if (!(activatorEvent instanceof PointerEvent) || !draggingNodeRect) return transform;
-  return { ...transform, x: transform.x + activatorEvent.clientX - draggingNodeRect.left + 12, y: transform.y + activatorEvent.clientY - draggingNodeRect.top - 12 };
-};
-const AT_POINTER = [atPointer];
 
 export function ScheduleDrag({ children }: { children: ReactNode }) {
   const [label, setLabel] = useState<string | null>(null);

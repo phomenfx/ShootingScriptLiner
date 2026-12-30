@@ -11,7 +11,7 @@ import { newId } from "../lib/ids";
 import { shotCaption } from "./captions";
 import { copySheet, findShot, unlinkMark, type Edit } from "./edits";
 import { blankSheet, planOf, roomOf, writePlan } from "./rooms";
-import { findFrame, frameSize, updateFrame } from "./frames";
+import { allFrames, findFrame, frameSize, updateFrame } from "./frames";
 import { findSetup } from "./setups";
 import type { Board, Mark, Project, Sheet } from "./types";
 
@@ -134,7 +134,7 @@ export const onSheet =
 const allSheets = (project: Project): Pick<Sheet, "marks">[] => [
   ...(project.rooms ?? []).map((room) => room.sheet),
   ...project.scenes.flatMap((scene) => (scene.setups ?? []).flatMap((setup) => (setup.plan ? [setup.plan] : []))),
-  ...project.scenes.flatMap((scene) => scene.frames ?? []),
+  ...allFrames(project),
   ...(project.boards ?? []).map((board) => board.sheet),
 ];
 
@@ -206,7 +206,7 @@ export function changedDrawing(before: Project, after: Project, open?: SheetRef)
   if (before.marks !== after.marks) return { ref: null };
   const refs: SheetRef[] = [
     ...after.scenes.flatMap((scene) => (scene.setups ?? []).map((setup) => setupSheet(setup.id))),
-    ...after.scenes.flatMap((scene) => (scene.frames ?? []).map((frame) => frameSheet(frame.id))),
+    ...allFrames(after).map((frame) => frameSheet(frame.id)),
     ...(after.boards ?? []).map((board) => boardSheet(board.id)),
   ];
   // A page that came back counts too: it had no sheet before.

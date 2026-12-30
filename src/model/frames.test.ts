@@ -17,7 +17,8 @@ import {
   frameSize,
   frameText,
   linkFrame,
-  moveFrame,
+  moveFrames,
+  newDrawing,
   newPicture,
   NOT_LINKED,
   pictureLook,
@@ -28,7 +29,9 @@ import {
   setPictureLook,
   shotForFrame,
   shotsWithoutFrames,
+  sceneFrames,
   toggleFrameField,
+  UNORGANIZED,
 } from "./frames";
 import { insertOutline, outlineClipOf } from "./outlineClipboard";
 import { changedDrawing, frameSheet, onSheet, sheetView } from "./sheets";
@@ -51,7 +54,7 @@ describe("storyboard frames", () => {
     let p = sample();
     for (const one of [frame("a", "B"), frame("loose"), frame("b", "B"), frame("c", "A")]) p = addFrame("1", one)(p);
     expect(["a", "loose", "b", "c"].map((id) => frameLabel(p, id))).toEqual(["1B", NOT_LINKED, "1B.2", "1A"]);
-    p = moveFrame("b", "1", 0)(p);
+    p = moveFrames(["b"], { home: "1", before: "a" })(p);
     expect(["a", "b"].map((id) => frameLabel(p, id))).toEqual(["1B.2", "1B"]);
     p = updateSettings((s) => ({ ...s, general: { ...s.general, shotIdStyle: "decimal" } }))(p);
     expect(["a", "b"].map((id) => frameLabel(p, id))).toEqual(["1.2-2", "1.2"]);
@@ -63,13 +66,11 @@ describe("storyboard frames", () => {
     expect(shotsWithoutFrames(p)).toEqual([]);
     expect(framesForShots()(p)).toBe(p);
     const [first, , third] = ids(p) as [string, string, string];
-    p = moveFrame(third, "1", 0)(p);
+    p = moveFrames([third], { home: "1", before: first })(p);
     expect(ids(p)[0]).toBe(third);
     expect(shotOrder(p)).toBe("ABC/D");
-    // A linked frame stays with its shot's scene; a loose one goes anywhere.
-    expect(moveFrame(first, "2", 0)(p)).toBe(p);
-    const loose = moveFrame("x", "2", 0)(addFrame("1", frame("x"))(p));
-    expect(ids(loose, 1)[0]).toBe("x");
+    // Dropped where it is, nothing changes.
+    expect(moveFrames([third], { home: "1", before: first })(p)).toBe(p);
     // Another frame of a shot comes after the ones it has.
     const more = addFrameForShot(frame("more", "A"))(framesForShots("1")(sample()));
     expect(ids(more)[1]).toBe("more");
@@ -119,6 +120,80 @@ describe("storyboard frames", () => {
     expect(copy.frames![0]!.id).not.toBe("f");
     expect(copy.frames![0]!.shotId).toBe(copy.shots[0]!.id);
     expect(copy.frames![0]!.marks[0]!.id).not.toBe("m");
+  });
+});
+
+describe("moving frames", () => {
+  const drawn = (id: string, shotId?: string): Frame => ({ ...frame(id, shotId), marks: [box(`${id}-m`)] });
+  const loose = (p: Project) => (p.looseFrames ?? []).map((one) => one.id);
+  /** Three drawings in no scene, and a blank frame for shot B. */
+  const imported = () => ["x", "y", "z"].reduce((p, id) => addFrame(UNORGANIZED, drawn(id))(p), addFrame("1", { ...frame("blank", "B"), caption: "At the door" })(sample()));
+
+  it("keeps drawings in no scene first, and out of what is presented", () => {
+    const p = imported();
+    expect(allFrames(p).map((one) => one.id)).toEqual(["x", "y", "z", "blank"]);
+    expect(sceneFrames(p).map((one) => one.id)).toEqual(["blank"]);
+    expect(findFrame(p, "y")).toMatchObject({ home: UNORGANIZED, frameIndex: 1 });
+    expect(frameLabel(p, "x")).toBe(NOT_LINKED);
+  });
+
+  it("puts several in a scene in their order, and the list goes when it is empty", () => {
+    let p = moveFrames(["z", "x"], { home: "1", before: "blank" })(imported());
+    expect(ids(p)).toEqual(["x", "z", "blank"]);
+    expect(loose(p)).toEqual(["y"]);
+    p = moveFrames(["y"], { home: "2" })(p);
+    expect(ids(p, 1)).toEqual(["y"]);
+    expect(p).not.toHaveProperty("looseFrames");
+    // Before one that moves along: before the next that stays.
+    expect(ids(moveFrames(["x", "z"], { home: "1", before: "x" })(p))).toEqual(["x", "z", "blank"]);
+    expect(moveFrames(["x"], { home: "gone" })(p)).toBe(p);
+  });
+
+  it("fills a shot's empty frame first, and then comes after it", () => {
+    const p = moveFrames(["x", "y"], { shotId: "B" })(imported());
+    expect(ids(p)).toEqual(["x", "y"]);
+    expect(["x", "y"].map((id) => frameLabel(p, id))).toEqual(["1B", "1B.2"]);
+    // What was written under the empty one stays.
+    expect(findFrame(p, "x")!.frame.caption).toBe("At the door");
+    // One of the same scene keeps its place, and an empty one takes nobody else's.
+    const own = moveFrames(["f"], { shotId: "A" })(addFrame("1", drawn("f"))(p));
+    expect(ids(own)).toEqual(["x", "y", "f"]);
+    expect(frameLabel(own, "f")).toBe("1A");
+    const empty = moveFrames(["e"], { shotId: "B" })(addFrame(UNORGANIZED, frame("e"))(imported()));
+    expect(ids(empty)).toEqual(["blank", "e"]);
+  });
+
+  it("to another scene lose their shot, and keep what they said", () => {
+    const start = addFrame("1", drawn("f", "A"))(updateShot("A", (shot) => ({ ...shot, notes: "She waits" }))(sample()));
+    for (const home of ["2", UNORGANIZED]) {
+      const { frame: moved } = findFrame(moveFrames(["f"], { home })(start), "f")!;
+      expect(moved.shotId).toBeUndefined();
+      expect(moved.caption).toBe("She waits");
+    }
+  });
+
+  it("make a new shot at the end of a scene, without renumbering the others", () => {
+    const start = imported();
+    const p = moveFrames(["x", "y"], { home: "1", newShot: { ...createShot(start), id: "new" } })(start);
+    expect(shotOrder(p)).toBe("ABCnew/D");
+    expect(["x", "y"].map((id) => frameLabel(p, id))).toEqual(["1D", "1D.2"]);
+  });
+
+  it("are saved while they are in no scene, never linked", () => {
+    const p = imported();
+    const saved = JSON.parse(serializeProject(p));
+    expect(saved.version).toBe(3);
+    expect(readProjectJson(JSON.stringify(saved)).project.looseFrames).toEqual(p.looseFrames);
+    saved.looseFrames[0].shotId = "A";
+    expect(readProjectJson(JSON.stringify(saved)).project.looseFrames).toEqual(p.looseFrames);
+    expect(serializeProject(sample())).not.toContain("looseFrames");
+  });
+
+  it("show a drawing whole when filling the frame would cut it off", () => {
+    const size = frameSize(sample());
+    expect(newDrawing("pic", size, 9 / 16).picture).toBe("fill");
+    expect(newDrawing("pic", size, 0.52).picture).toBe("fill");
+    expect(newDrawing("pic", size, 3 / 4).picture).toBe("fit");
   });
 });
 

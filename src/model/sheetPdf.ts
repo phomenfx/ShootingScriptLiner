@@ -2,7 +2,7 @@
  * The printed storyboard, setup sheets, setup table and gear list: what goes in
  * and how it is laid out. Each can be a PDF of its own or go with the lined script.
  */
-import { allFrames, frameSize, frameText, type FrameText } from "./frames";
+import { frameSize, frameText, sceneFrames, type FrameText } from "./frames";
 import { gearList } from "./gearList";
 import { sceneNumber } from "./numbering";
 import { clipText, layoutTable, MARGIN, paperSize, wrapText, type DrawOp, type Measure, type PaperId, type PrintPage, type TableLayout, type TableLook } from "./printLayout";
@@ -83,7 +83,7 @@ const setupsOf = (project: Project, options: SheetPdfOptions): FoundSetup[] => {
 
 /** Whether there is anything of a kind to print. */
 export function hasSheets(project: Project, kind: SheetKind): boolean {
-  if (kind === "storyboard") return allFrames(project).length > 0 || !!project.boards?.length;
+  if (kind === "storyboard") return sceneFrames(project).length > 0 || !!project.boards?.length;
   if (kind === "gear") return gearList(project).length > 0;
   return project.scenes.some((scene) => !!scene.setups?.length);
 }

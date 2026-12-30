@@ -3,7 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ChevronLeft, ChevronRight, Captions, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as commands from "../commands";
-import { allFrames, findFrame, frameSize, frameText } from "../model/frames";
+import { findFrame, frameSize, frameText, sceneFrames } from "../model/frames";
 import { sceneNumber } from "../model/numbering";
 import { useProjectStore } from "../stores/projectStore";
 import { useSessionStore } from "../stores/sessionStore";
@@ -24,7 +24,7 @@ function Show({ id }: { id: string }) {
   const [words, setWords] = useState(true);
   const screenRef = useRef<HTMLDivElement>(null);
   const swipe = useRef<number | null>(null);
-  const frames = allFrames(project);
+  const frames = sceneFrames(project);
   const found = findFrame(project, id);
   const at = frames.findIndex((frame) => frame.id === id);
   const size = frameSize(project);
@@ -52,7 +52,7 @@ function Show({ id }: { id: string }) {
     };
   }, []);
 
-  if (!found) return null;
+  if (!found?.scene) return null;
   const { indicator, location, time } = found.scene.heading;
   const heading = [[indicator, location].filter(Boolean).join(" "), time].filter(Boolean).join(" - ");
   return (

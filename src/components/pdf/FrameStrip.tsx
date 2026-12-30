@@ -20,7 +20,7 @@ export function FrameStrip() {
   if (!found) return null;
   return (
     <div className="frame-strip" ref={row} role="group" aria-label="Frames of this scene">
-      {found.scene.frames!.map((frame) => (
+      {found.frames.map((frame) => (
         <StripFrame key={frame.id} project={project} frame={frame} label={frameLabel(project, frame.id)} open={frame.id === openId} />
       ))}
       <button type="button" className="frame-strip-add" title="Add a frame after this one" aria-label="Add a frame after this one" onClick={commands.newFrameHere}>

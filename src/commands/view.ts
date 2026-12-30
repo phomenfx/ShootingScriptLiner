@@ -19,7 +19,7 @@ import { scriptFileForExport } from "./exporting";
 import { scriptLayout } from "./find";
 import { notify, project, session } from "./shared";
 import { forgetSharedChange } from "./rooms";
-import { closeFrame, drawnFrameId } from "./frames";
+import { closeFrame, drawnFrameId, keepCutFrames } from "./frames";
 import { followChange, showTab } from "./sheets";
 
 /** Turns the script to a shot's first line. Undefined when it has none. */
@@ -85,6 +85,7 @@ export function toggleTableView(): void {
 export function deselect(): void {
   const s = session();
   if (isOnSet(s)) return; // a shot is always up
+  keepCutFrames();
   if (s.selection || s.pathDrawing > 0) return s.clearSelection();
   // With nothing picked, Escape puts the tool down, then goes back to all frames.
   if (drawnFrameId()) {

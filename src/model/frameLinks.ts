@@ -11,8 +11,15 @@ export function withFrames(scene: Scene, frames: Frame[]): Scene {
   return rest;
 }
 
+/** The project with these frames in no scene. */
+export function withLooseFrames(project: Project, looseFrames: Frame[]): Project {
+  if (looseFrames.length > 0) return { ...project, looseFrames };
+  const { looseFrames: _none, ...rest } = project;
+  return rest;
+}
+
 export function mapFrames(project: Project, change: (frame: Frame) => Frame): Project {
-  return { ...project, scenes: project.scenes.map((scene) => (scene.frames ? { ...scene, frames: scene.frames.map(change) } : scene)) };
+  return withLooseFrames({ ...project, scenes: project.scenes.map((scene) => (scene.frames ? { ...scene, frames: scene.frames.map(change) } : scene)) }, (project.looseFrames ?? []).map(change));
 }
 
 /** What a shot says happens: its notes, else who or what is in it. */
@@ -59,9 +66,12 @@ export function unlinkFrames(project: Project, shots: Shot[]): Project {
   if (!project.scenes.some((scene) => scene.frames?.some((frame) => frame.shotId && gone.has(frame.shotId)))) return project;
   return mapFrames(project, (frame) => {
     const shot = frame.shotId ? gone.get(frame.shotId) : undefined;
-    if (!shot) return frame;
-    const { shotId: _gone, ...rest } = frame;
-    const said = rest.caption ?? shotCaptionText(shot);
-    return said ? { ...rest, caption: said } : rest;
+    return shot ? unlinked(frame, shot) : frame;
   });
+}
+
+/** A frame without its shot, still saying what it said. */
+export function unlinked({ shotId: _before, ...frame }: Frame, shot: Shot | undefined): Frame {
+  const said = frame.caption ?? shotCaptionText(shot);
+  return said ? { ...frame, caption: said } : frame;
 }

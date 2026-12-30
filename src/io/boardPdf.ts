@@ -10,13 +10,13 @@ const LONG_SIDE_PX = 2600;
 export type PagePicture = { blob: Blob; widthPx: number; heightPx: number; widthPt: number; heightPt: number };
 
 /** Draws every page, one after another so a long file doesn't fill the memory. */
-export async function pagePictures(file: Blob, onPage: (page: PagePicture, number: number, count: number) => void): Promise<void> {
+export async function pagePictures(file: Blob, onPage: (page: PagePicture, number: number, count: number) => void, longSidePx = LONG_SIDE_PX): Promise<void> {
   const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
   try {
     for (let number = 1; number <= doc.numPages; number += 1) {
       const page = await doc.getPage(number);
       const size = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: LONG_SIDE_PX / Math.max(size.width, size.height) });
+      const viewport = page.getViewport({ scale: longSidePx / Math.max(size.width, size.height) });
       const canvas = document.createElement("canvas");
       canvas.width = Math.round(viewport.width);
       canvas.height = Math.round(viewport.height);

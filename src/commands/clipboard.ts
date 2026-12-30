@@ -13,8 +13,7 @@ import {
 import { usePrefsStore } from "../stores/prefsStore";
 import { isOnSet, onSchedule } from "../stores/sessionStore";
 import { addAndSelect, pageInUse, selectedMarks } from "./marks";
-import { findFrame } from "../model/frames";
-import { framesIn, pasteFrames, removeFrame } from "./frames";
+import { clipFrames, framesIn, pasteFrames, removeFrames } from "./frames";
 import { removeDay, selectedItems, takeOff } from "./schedule";
 import { removeSetup } from "./setups";
 import { confirm, notify, project, session } from "./shared";
@@ -38,7 +37,7 @@ export function deleteSelection(): void {
     return;
   }
   if (selected?.kind === "frame") {
-    void removeFrame(selected.ids[0]!);
+    void removeFrames(selected.ids);
     return;
   }
   const outline = selectedOutline();
@@ -77,8 +76,7 @@ export function pasteOutline(clip: ListClip, anchor: OutlineAnchor): void {
 
 export function copy(): void {
   const { selection } = session();
-  const frame = selection?.kind === "frame" ? findFrame(project(), selection.ids[0])?.frame : undefined;
-  if (frame) return session().setOutlineClipboard({ kind: "frames", frames: [structuredClone(frame)] });
+  if (selection?.kind === "frame") return clipFrames(selection.ids);
   const outline = selectedOutline();
   if (outline) {
     const clip = outlineClipOf(project(), outline.kind, outline.ids);
@@ -97,7 +95,7 @@ export function copy(): void {
 export function paste(page: number = pageInUse(), inPlace = false): void {
   if (isOnSet(session())) return;
   const outlineClip = session().outlineClipboard;
-  if (outlineClip?.kind === "frames") return pasteFrames(outlineClip.frames);
+  if (outlineClip?.kind === "frames") return pasteFrames(outlineClip);
   if (outlineClip) {
     const outline = selectedOutline();
     pasteOutline(outlineClip, outline ? { kind: outline.kind, id: outline.ids[outline.ids.length - 1]! } : null);
@@ -151,7 +149,9 @@ export function cut(): void {
     void removeOutline(outline, "Cut");
     return;
   }
-  if (selectedMarks().length === 0 && session().selection?.kind !== "frame") return;
+  const { selection } = session();
+  if (selection?.kind === "frame") return clipFrames(selection.ids, true);
+  if (selectedMarks().length === 0) return;
   copy();
   deleteSelection();
 }

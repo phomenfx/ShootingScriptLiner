@@ -4,7 +4,7 @@ import { findFrame } from "../../model/frames";
 import { isBlock, placeOf } from "../../model/schedule";
 import { findSetup } from "../../model/setups";
 import { frameIdOf } from "../../model/sheets";
-import { FrameInspector } from "./FrameForm";
+import { FrameInspector, MultiFrameInspector } from "./FrameForm";
 import * as edits from "../../model/edits";
 import type { Project } from "../../model/types";
 import { useDrawing, useSheetRef } from "../../stores/drawing";
@@ -139,6 +139,7 @@ function PropertiesBody() {
 
   // A frame picked among the others, or the one being drawn on while nothing on it is picked.
   const openFrame = frameIdOf(sheet);
+  if (selection?.kind === "frame" && selection.ids.length > 1) return <div className="pf"><MultiFrameInspector ids={selection.ids} /></div>;
   const frame = findFrame(whole, selection?.kind === "frame" ? id : selection ? undefined : openFrame);
   if (frame) {
     const linked = edits.findShot(whole, frame.frame.shotId);

@@ -4,7 +4,7 @@
  * told off for having no storyboard. Cut shots never count.
  */
 import { findShot } from "./edits";
-import { frameLabels } from "./frames";
+import { allFrames, frameLabels } from "./frames";
 import { fieldOn } from "./shotFields";
 import { placeOf } from "./schedule";
 import { lineCountsByShot, listScenes } from "./shotList";
@@ -27,7 +27,7 @@ export function checkProject(project: Project): CheckGroup[] {
 
   const lines = lineCountsByShot(project);
   const setups = scenes.flatMap(({ scene }) => (scene.setups ?? []).map((setup) => ({ scene, setup })));
-  const frames = scenes.flatMap(({ scene }) => scene.frames ?? []);
+  const frames = allFrames(project);
   const names = frames.length > 0 ? frameLabels(project) : new Map<string, string>();
   const frameItem = (id: string): CheckItem => ({ label: `Frame ${names.get(id) ?? "not linked"}`, to: { kind: "frame", id } });
 

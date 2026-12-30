@@ -260,7 +260,7 @@ function rowMenu(e: MouseEvent) {
   }
 
   const clip = session.outlineClipboard;
-  const canPaste = !!clip && clip.kind !== "frames";
+  const canPaste = !!clip && (clip.kind !== "frames" || session.tab === "storyboards");
   const items = (what: "shot" | "scene", show: ContextMenuItem[], visible: boolean, hide: edits.Edit, last: ContextMenuItem[]): ContextMenuItem[] => [
     { label: "Cut", shortcut: keysFor("cut"), onSelect: commands.cut },
     { label: "Copy", shortcut: keysFor("copy"), onSelect: commands.copy },

@@ -27,9 +27,10 @@ function Slide({ label, value, min, max, usual, text, disabled, onChange }: { la
 const side = (value: number, less: string, more: string) => (Math.abs(value) < 0.5 ? "Middle" : `${Math.round(Math.abs(value))}% ${value < 0 ? less : more}`);
 
 export function FrameInspector({ project, found, open }: { project: Project; found: FoundFrame; open: boolean }) {
-  const { scene, sceneIndex, frame, frameIndex } = found;
+  const { scene, sceneIndex, frame, frames, frameIndex } = found;
   const label = frameLabel(project, frame.id);
-  const shots = listScenes(project).find((listed) => listed.scene === scene)?.shots ?? [];
+  // One in no scene yet goes to a shot of any.
+  const scenes = listScenes(project).filter((listed) => !scene || listed.scene === scene);
   const shot = findShot(project, frame.shotId)?.shot;
   const says = shotCaptionText(shot);
   const picture = pictureOf(frame.marks);
@@ -42,18 +43,28 @@ export function FrameInspector({ project, found, open }: { project: Project; fou
   return (
     <>
       <div className="pf-scroll pf-fill">
-        <Group name="frame" title={label === NOT_LINKED ? "Frame" : `Frame ${label}`} note={`scene ${sceneNumber(project, sceneIndex)}, ${frameIndex + 1} of ${scene.frames!.length}`}>
+        <Group name="frame" title={label === NOT_LINKED ? "Frame" : `Frame ${label}`} note={`${scene ? `scene ${sceneNumber(project, sceneIndex)}` : "Unorganized"}, ${frameIndex + 1} of ${frames.length}`}>
           <Field label="Shot" wide>
             <select className="pf-input" aria-label="Shot" value={shot?.id ?? ""} onChange={(e) => commands.setFrameShot(frame.id, e.target.value || undefined)}>
               <option value="">Not linked</option>
-              {shots.map((item) => (
-                <option key={item.shot.id} value={item.shot.id}>
-                  {[item.id, item.shot.type, item.shot.subject].filter(Boolean).join(" ")}
-                </option>
-              ))}
+              {scenes.map(({ scene: { id }, number, shots }) => {
+                const options = shots.map((item) => (
+                  <option key={item.shot.id} value={item.shot.id}>
+                    {[item.id, item.shot.type, item.shot.subject].filter(Boolean).join(" ")}
+                  </option>
+                ));
+                if (scene) return options;
+                return (
+                  shots.length > 0 && (
+                    <optgroup key={id} label={`Scene ${number}`}>
+                      {options}
+                    </optgroup>
+                  )
+                );
+              })}
             </select>
           </Field>
-          {!shot && (
+          {!shot && scene && (
             <div className="pf-wide pf-buttons">
               <FooterButton title="Adds a shot to the shot list and links this frame to it" onClick={() => commands.makeShotForFrame(frame.id)}>
                 <Plus size={12} strokeWidth={2} /> Make a new shot
@@ -102,12 +113,29 @@ export function FrameInspector({ project, found, open }: { project: Project; fou
       {!open && (
         <Footer>
           <FooterButton onClick={() => commands.openFrame(frame.id)}>Draw on it</FooterButton>
-          <FooterButton onClick={() => commands.copyFrame(frame.id)}>Duplicate</FooterButton>
-          <FooterButton danger onClick={() => void commands.removeFrame(frame.id)}>
+          <FooterButton onClick={() => commands.copyFrames([frame.id])}>Duplicate</FooterButton>
+          <FooterButton danger onClick={() => void commands.removeFrames([frame.id])}>
             Delete frame
           </FooterButton>
         </Footer>
       )}
+    </>
+  );
+}
+
+/** Several frames picked. */
+export function MultiFrameInspector({ ids }: { ids: string[] }) {
+  return (
+    <>
+      <div className="pf-scroll pf-fill">
+        <p className="pf-empty">{ids.length} frames selected. Drag them to a scene or a shot, here or in the Outliner. Ctrl-click adds or removes a frame, Shift-click selects a run.</p>
+      </div>
+      <Footer>
+        <FooterButton onClick={() => commands.copyFrames(ids)}>Duplicate</FooterButton>
+        <FooterButton danger onClick={() => void commands.removeFrames(ids)}>
+          Delete {ids.length} frames
+        </FooterButton>
+      </Footer>
     </>
   );
 }

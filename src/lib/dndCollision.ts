@@ -2,7 +2,15 @@ import {
   closestCenter,
   pointerWithin,
   type CollisionDetection,
+  type Modifier,
 } from "@dnd-kit/core";
+
+/** What is dragged can be wide, so what stands for it follows the pointer, wherever it was taken. */
+const atPointer: Modifier = ({ activatorEvent, draggingNodeRect, transform }) => {
+  if (!(activatorEvent instanceof MouseEvent) || !draggingNodeRect) return transform;
+  return { ...transform, x: transform.x + activatorEvent.clientX - draggingNodeRect.left + 12, y: transform.y + activatorEvent.clientY - draggingNodeRect.top - 12 };
+};
+export const AT_POINTER = [atPointer];
 
 /**
  * What is under the pointer and in sight. Rows scrolled out of a list or table are still measured

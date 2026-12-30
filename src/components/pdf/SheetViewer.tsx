@@ -168,7 +168,8 @@ function PageSize({ page }: { page: Pick<Sheet, "widthPt" | "heightPt"> }) {
   );
 }
 
-function Step({ what, at, count, onStep }: { what: string; at: number; count: number; onStep: (by: 1 | -1) => void }) {
+/** Going through pages one by one. */
+export function Step({ what, at, count, onStep }: { what: string; at: number; count: number; onStep: (by: 1 | -1) => void }) {
   return (
     <>
       <button type="button" className="script-iconbtn" title={`Previous ${what}`} disabled={at <= 0} onClick={() => onStep(-1)}>
@@ -269,16 +270,16 @@ function FramePages() {
   return (
     <>
       <span className="sheet-name">
-        Scene {sceneNumber(project, found.sceneIndex)} · {frameLabel(project, found.frame.id)}
+        {found.scene ? `Scene ${sceneNumber(project, found.sceneIndex)}` : "Unorganized"} · {frameLabel(project, found.frame.id)}
       </span>
       <Step what="frame" at={all.indexOf(found.frame)} count={all.length} onStep={commands.stepFrame} />
       <button type="button" className="script-iconbtn" title="Add a frame after this one" onClick={commands.newFrameHere}>
         <Plus size={15} strokeWidth={1.75} />
       </button>
-      <button type="button" className="script-iconbtn" title="Duplicate this frame" onClick={() => commands.copyFrame(found.frame.id)}>
+      <button type="button" className="script-iconbtn" title="Duplicate this frame" onClick={() => commands.copyFrames([found.frame.id])}>
         <Copy size={14} strokeWidth={1.75} />
       </button>
-      <button type="button" className="script-iconbtn" title="Delete this frame" onClick={() => void commands.removeFrame(found.frame.id)}>
+      <button type="button" className="script-iconbtn" title="Delete this frame" onClick={() => void commands.removeFrames([found.frame.id])}>
         <Trash2 size={14} strokeWidth={1.75} />
       </button>
     </>

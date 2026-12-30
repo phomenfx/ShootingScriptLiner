@@ -4,8 +4,8 @@
  * second frame of shot 3B is 3B.2 (or 3.2-2, where shots are numbered 3.2).
  */
 import { newId } from "../lib/ids";
-import { copyMarks, findShot, updateScene, type Edit } from "./edits";
-import { mapFrames, shotCaptionText, withFrameInOrder, withFrames } from "./frameLinks";
+import { addShot, copyMarks, findShot, updateScene, type Edit } from "./edits";
+import { mapFrames, shotCaptionText, unlinked, withFrameInOrder, withFrames, withLooseFrames } from "./frameLinks";
 import { shotIdLabel } from "./shotList";
 import { projectColumns } from "./shotTable";
 import type { Frame, ImageMark, Mark, Project, Scene, Shot } from "./types";
@@ -107,9 +107,18 @@ export function placePicture(image: ImageMark, size: FrameSize, ratio: number, l
 
 export const pictureOf = (marks: Mark[]): ImageMark | undefined => marks.find((mark): mark is ImageMark => mark.kind === "image" && !!mark.picture);
 
-/** A picture file filling a page. */
-export const newPicture = (assetId: string, size: FrameSize, ratio: number): ImageMark =>
-  placePicture({ id: newId(), kind: "image", page: 1, assetId, x: 0, y: 0, widthPt: 1 }, size, ratio, PLAIN_LOOK);
+/** A picture file filling a page, or whole on it. */
+export const newPicture = (assetId: string, size: FrameSize, ratio: number, fit = PLAIN_LOOK.fit): ImageMark =>
+  placePicture({ id: newId(), kind: "image", page: 1, assetId, x: 0, y: 0, widthPt: 1 }, size, ratio, { ...PLAIN_LOOK, fit });
+
+/** How much of a drawing may be cut off to fill the frame. */
+const SMALL_LOSS = 0.1;
+
+/** A drawing in a frame: filling it when the two are about the same shape, else whole. */
+export function newDrawing(assetId: string, size: FrameSize, ratio: number): ImageMark {
+  const shapes = [ratio, size.heightPt / size.widthPt];
+  return newPicture(assetId, size, ratio, Math.min(...shapes) / Math.max(...shapes) < 1 - SMALL_LOSS ? "fit" : "fill");
+}
 
 /** Gives a frame a picture in place of the one it has, or takes it away. */
 export const setPicture = (frameId: string, picture: ImageMark | undefined): Edit =>
@@ -134,19 +143,27 @@ export const setPictureLook =
 
 /* ---------- finding ---------- */
 
-export type FoundFrame = { scene: Scene; sceneIndex: number; frame: Frame; frameIndex: number };
+/** Where frames in no scene are kept, in place of a scene's id. */
+export const UNORGANIZED = "unorganized";
+
+/** `home` is the id of its scene, or UNORGANIZED, and `frames` are all there. */
+export type FoundFrame = { home: string; frames: Frame[]; frame: Frame; frameIndex: number; scene?: Scene; sceneIndex: number };
 
 export function findFrame(project: Project, frameId: string | undefined | null): FoundFrame | null {
   if (!frameId) return null;
-  for (const [sceneIndex, scene] of project.scenes.entries()) {
-    const frameIndex = (scene.frames ?? []).findIndex((frame) => frame.id === frameId);
-    if (frameIndex >= 0) return { scene, sceneIndex, frame: scene.frames![frameIndex]!, frameIndex };
+  const homes = [{ home: UNORGANIZED, frames: project.looseFrames ?? [], sceneIndex: -1 }, ...project.scenes.map((scene, sceneIndex) => ({ home: scene.id, frames: scene.frames ?? [], scene, sceneIndex }))];
+  for (const found of homes) {
+    const frameIndex = found.frames.findIndex((frame) => frame.id === frameId);
+    if (frameIndex >= 0) return { ...found, frame: found.frames[frameIndex]!, frameIndex };
   }
   return null;
 }
 
-/** Every frame, in order. */
-export const allFrames = (project: Project): Frame[] => project.scenes.flatMap((scene) => scene.frames ?? []);
+/** The storyboard as it is printed and presented: the frames of every scene, in order. */
+export const sceneFrames = (project: Project): Frame[] => project.scenes.flatMap((scene) => scene.frames ?? []);
+
+/** Every frame, in order. Those in no scene come first. */
+export const allFrames = (project: Project): Frame[] => [...(project.looseFrames ?? []), ...sceneFrames(project)];
 
 export const framesOf = (project: Project, shotId: string): Frame[] => allFrames(project).filter((frame) => frame.shotId === shotId);
 
@@ -220,13 +237,12 @@ export function frameText(project: Project, frame: Frame): FrameText {
 
 export const createFrame = (shotId?: string): Frame => ({ id: newId(), ...(shotId ? { shotId } : {}), marks: [] });
 
+/** Changes the frames of a scene, or those in none. */
+const changeFrames = (home: string, change: (frames: Frame[]) => Frame[]): Edit =>
+  home === UNORGANIZED ? (project) => withLooseFrames(project, change(project.looseFrames ?? [])) : updateScene(home, (scene) => withFrames(scene, change(scene.frames ?? [])));
+
 /** Adds a frame to a scene, at a place or at the end. */
-export const addFrame = (sceneId: string, frame: Frame, at?: number): Edit =>
-  updateScene(sceneId, (scene) => {
-    const frames = [...(scene.frames ?? [])];
-    frames.splice(at ?? frames.length, 0, frame);
-    return { ...scene, frames };
-  });
+export const addFrame = (home: string, frame: Frame, at?: number): Edit => changeFrames(home, (frames) => [...frames.slice(0, at ?? frames.length), frame, ...frames.slice(at ?? frames.length)]);
 
 export function updateFrame(frameId: string, recipe: (frame: Frame) => Frame): Edit {
   return (project) => {
@@ -234,7 +250,7 @@ export function updateFrame(frameId: string, recipe: (frame: Frame) => Frame): E
     if (!found) return project;
     const next = recipe(found.frame);
     if (next === found.frame) return project;
-    return updateScene(found.scene.id, (scene) => ({ ...scene, frames: scene.frames!.map((frame) => (frame === found.frame ? next : frame)) }))(project);
+    return changeFrames(found.home, (frames) => frames.map((frame) => (frame === found.frame ? next : frame)))(project);
   };
 }
 
@@ -262,32 +278,69 @@ export const deleteFrame =
   (frameId: string): Edit =>
   (project) => {
     const found = findFrame(project, frameId);
-    return found ? updateScene(found.scene.id, (scene) => withFrames(scene, scene.frames!.filter((frame) => frame !== found.frame)))(project) : project;
+    return found ? changeFrames(found.home, (frames) => frames.filter((frame) => frame !== found.frame))(project) : project;
   };
 
 /** A frame of the same shot with the same drawing, for the next moment of it. */
 export const copyOfFrame = (frame: Frame): Frame => ({ ...structuredClone(frame), id: newId(), marks: copyMarks(frame.marks) });
 
+/** Where frames can go: among those of a scene or of UNORGANIZED, before one or at the end; to a shot; or to a new shot at the end of a scene. */
+export type FramePlace = { home: string; before?: string } | { shotId: string } | { home: string; newShot: Shot };
+
+/** Moves frames, in the order they are in now. */
+export const moveFrames =
+  (frameIds: string[], to: FramePlace): Edit =>
+  (project) => {
+    const moving = allFrames(project).filter((frame) => frameIds.includes(frame.id));
+    if (moving.length === 0) return project;
+    if ("shotId" in to) return moving.reduce((p, { id }) => frameToShot(id, to.shotId)(p), project);
+    if (to.home !== UNORGANIZED && !project.scenes.some((scene) => scene.id === to.home)) return project;
+    if ("newShot" in to) {
+      // One frame with a caption tells what the new shot is, as when a shot is made for it.
+      const caption = moving.length === 1 ? moving[0]!.caption?.trim() : undefined;
+      const withShot = addShot(to.home, caption ? { ...to.newShot, notes: caption } : to.newShot)(project);
+      return moveFrames(frameIds, { shotId: to.newShot.id })(caption ? setFrameCaption(moving[0]!.id, undefined)(withShot) : withShot);
+    }
+    return placeFrames(moving, to.home, to.before)(project);
+  };
+
+/** Puts frames in a row. Those from another scene lose their shot, and keep what they said. */
+const placeFrames =
+  (moving: Frame[], home: string, before?: string): Edit =>
+  (project) => {
+    const coming = moving.map((frame) => (findFrame(project, frame.id)!.home === home ? frame : unlinked(frame, findShot(project, frame.shotId)?.shot)));
+    const homes = new Set(moving.map((frame) => findFrame(project, frame.id)!.home));
+    // Put before one that moves along, they go before the next one that stays.
+    const there = (home === UNORGANIZED ? project.looseFrames : project.scenes.find((scene) => scene.id === home)?.frames) ?? [];
+    const at = there.findIndex((frame) => frame.id === before);
+    const next = at < 0 ? undefined : there.slice(at).find((frame) => !moving.includes(frame));
+    const from = there.indexOf(moving[0]!);
+    if (from >= 0 && moving.every((frame, i) => there[from + i] === frame) && there[from + moving.length] === next) return project;
+    const without = [...homes].reduce((p, one) => changeFrames(one, (frames) => frames.filter((frame) => !moving.includes(frame)))(p), project);
+    return changeFrames(home, (frames) => {
+      const place = next ? frames.indexOf(next) : frames.length;
+      return [...frames.slice(0, place), ...coming, ...frames.slice(place)];
+    })(without);
+  };
+
 /**
- * Moves a frame to a place among the frames of a scene. A linked frame stays in
- * the scene of its shot. The shot list never changes.
+ * Makes a frame one of a shot. A drawing takes the place of a frame of the shot that is
+ * still empty. Else a frame of the same scene stays where it is, and one from
+ * elsewhere comes after those the shot has.
  */
-export const moveFrame =
-  (frameId: string, toSceneId: string, toIndex: number): Edit =>
+const frameToShot =
+  (frameId: string, shotId: string): Edit =>
   (project) => {
     const found = findFrame(project, frameId);
-    if (!found || !project.scenes.some((scene) => scene.id === toSceneId)) return project;
-    const same = found.scene.id === toSceneId;
-    if (same ? found.frameIndex === toIndex : !!found.frame.shotId) return project;
-    return {
-      ...project,
-      scenes: project.scenes.map((scene) => {
-        if (scene.id !== found.scene.id && scene.id !== toSceneId) return scene;
-        const frames = (scene.frames ?? []).filter((frame) => frame !== found.frame);
-        if (scene.id === toSceneId) frames.splice(Math.max(0, Math.min(frames.length, toIndex)), 0, found.frame);
-        return withFrames(scene, frames);
-      }),
-    };
+    const shot = findShot(project, shotId);
+    if (!found || !shot || found.frame.shotId === shotId) return project;
+    const frame: Frame = { ...found.frame, shotId };
+    const blank = frame.marks.length > 0 ? shot.scene.frames?.find((one) => one.shotId === shotId && one.marks.length === 0) : undefined;
+    if (!blank && found.scene === shot.scene) return linkFrame(frameId, shotId)(project);
+    const without = deleteFrame(frameId)(project);
+    if (!blank) return updateScene(shot.scene.id, (scene) => withFrameInOrder(scene, frame))(without);
+    const caption = frame.caption ?? blank.caption;
+    return updateFrame(blank.id, () => ({ ...frame, ...(caption !== undefined ? { caption } : {}) }))(without);
   };
 
 /** Links a frame to a shot, or to none. It stays where it is, and keeps a caption of its own. */
@@ -306,14 +359,15 @@ export const setFrameCaption = (frameId: string, caption: string | undefined): E
     return caption === undefined ? rest : { ...rest, caption };
   });
 
-/** Makes a shot for a frame: after the shot of the frame before it, with the frame's caption as its notes. */
+/** Makes a shot for a frame of a scene: after the shot of the frame before it, with the frame's caption as its notes. */
 export const shotForFrame =
   (frameId: string, shot: Shot): Edit =>
   (project) => {
     const found = findFrame(project, frameId);
-    if (!found) return project;
-    const places = found.scene.frames!.slice(0, found.frameIndex).map((frame) => found.scene.shots.findIndex((one) => one.id === frame.shotId) + 1);
-    const at = places.filter(Boolean).pop() ?? found.scene.shots.length;
+    if (!found?.scene) return project;
+    const { shots } = found.scene;
+    const places = found.frames.slice(0, found.frameIndex).map((frame) => shots.findIndex((one) => one.id === frame.shotId) + 1);
+    const at = places.filter(Boolean).pop() ?? shots.length;
     const caption = found.frame.caption?.trim();
     const { caption: _moved, ...rest } = found.frame;
     return updateScene(found.scene.id, (scene) => ({

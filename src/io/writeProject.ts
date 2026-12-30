@@ -8,7 +8,7 @@ import type { Project } from "../model/types";
  */
 export function serializeProject(project: Project, now: Date = new Date(), compact = false): string {
   const out: Omit<Project, "version"> & { version: 2 | 3 | 4 } = {
-    version: project.days?.length || project.takes?.length || project.scenes.some((scene) => scene.shots.some((shot) => shot.onSet)) ? 4 : project.boards?.length || project.rooms?.length || project.scenes.some((scene) => scene.setups?.length || scene.frames?.length) ? 3 : 2,
+    version: project.days?.length || project.takes?.length || project.scenes.some((scene) => scene.shots.some((shot) => shot.onSet)) ? 4 : project.boards?.length || project.looseFrames?.length || project.rooms?.length || project.scenes.some((scene) => scene.setups?.length || scene.frames?.length) ? 3 : 2,
     dataRevision: DATA_REVISION,
     savedAt: now.toISOString(),
     appVersion: __APP_VERSION__,
@@ -19,6 +19,7 @@ export function serializeProject(project: Project, now: Date = new Date(), compa
     ...(project.days?.length ? { days: project.days } : {}),
     ...(project.takes?.length ? { takes: project.takes } : {}),
     ...(project.rooms?.length ? { rooms: project.rooms } : {}),
+    ...(project.looseFrames?.length ? { looseFrames: project.looseFrames } : {}),
     ...(project.boards?.length ? { boards: project.boards } : {}),
     marks: project.marks,
     assets: project.assets,

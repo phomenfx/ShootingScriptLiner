@@ -109,6 +109,14 @@
   }
 }
 
+/* What a page is mostly started with. */
+.tool-btn-main,
+.tool-btn-main:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent-strong);
+}
+
 .tool-btn:hover:not(:disabled) {
   background: var(--color-btn-hover);
   color: var(--color-text);

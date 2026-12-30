@@ -20,7 +20,7 @@ import { breakUndoGroup } from "../stores/projectStore";
 import { usePrefsStore } from "../stores/prefsStore";
 import { pasteOutline, selectedOutline } from "./clipboard";
 import { settleWalls } from "./rooms";
-import { copyFrame, frameWantingPicture, setFramePicture } from "./frames";
+import { copyFrames, frameWantingPicture, setFramePicture } from "./frames";
 import { copyBlock } from "./schedule";
 import { copySetup } from "./setups";
 import { isOnSet } from "../stores/sessionStore";
@@ -212,7 +212,7 @@ export function duplicateSelection(): void {
   if (isOnSet(session())) return;
   const selected = session().selection;
   if (selected?.kind === "setup") return copySetup(selected.ids[0]!);
-  if (selected?.kind === "frame") return copyFrame(selected.ids[0]!);
+  if (selected?.kind === "frame") return copyFrames(selected.ids);
   if (selected?.kind === "block") return copyBlock(selected.ids[0]!);
   const outline = selectedOutline();
   if (outline) {
