@@ -1,6 +1,6 @@
 /*
  * The middle of the window: tabs for the script, the setups' plans, the
- * storyboard pages and the tables, and the page of the one in front. The script
+ * storyboard frames and the tables, and the page of the one in front. The script
  * stays mounted behind the others, so it keeps its place, and is what the On set
  * tab shows too.
  */

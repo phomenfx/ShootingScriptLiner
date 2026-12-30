@@ -3,7 +3,7 @@ import { createProject, createScene, createShot } from "./defaults";
 import { createFrame } from "./frames";
 import { gearList, readAmount } from "./gearList";
 import type { DrawOp, PrintPage } from "./printLayout";
-import { DEFAULT_SHEET_PDF, drawnPages, frameGrid, gearLayout, setupTableLayout, type SheetPdfOptions } from "./sheetPdf";
+import { DEFAULT_SHEET_PDF, drawnPages, frameGrid, gearLayout, setupTableLayout, turnStoryboard, type SheetPdfOptions } from "./sheetPdf";
 import { newPlanItem } from "../lib/planItems";
 import { blankSheet } from "./rooms";
 import { createSetup } from "./setups";
@@ -98,39 +98,66 @@ describe("gear list", () => {
 });
 
 describe("storyboard pages", () => {
-  it("turns the page so the frames are as big as they can be", () => {
-    expect(frameGrid("letter", 1, 9 / 16, 60)).toMatchObject({ landscape: true, cols: 1, rows: 1 });
-    expect(frameGrid("letter", 6, 9 / 16, 60)).toMatchObject({ landscape: false, cols: 2, rows: 3 });
-    expect(frameGrid("letter", 4, 16 / 9, 60)).toMatchObject({ cols: 4, rows: 1 });
+  const all = { number: true, details: true, caption: true };
+  const grid = (frameColumns: number, frameRows: number, storyboard: "auto" | "landscape" | "portrait", ratio = 9 / 16, has = all) =>
+    frameGrid({ paper: "letter", frameColumns, frameRows, direction: { ...options().direction, storyboard } }, ratio, has);
+
+  it("has the columns and rows it is given, whatever is under the frames", () => {
+    for (const has of [all, { number: true, details: false, caption: false }, { number: false, details: false, caption: false }])
+      for (const ratio of [9 / 16, 1 / 2.39, 3 / 4, 16 / 9]) expect(grid(3, 2, "landscape", ratio, has)).toMatchObject({ landscape: true, cols: 3, rows: 2 });
   });
 
-  it("keeps the page the way it is asked to be, and divides it to suit", () => {
-    for (const direction of ["landscape", "portrait"] as const) {
-      for (const per of [1, 2, 4, 6] as const) expect(frameGrid("letter", per, 9 / 16, 60, direction).landscape).toBe(direction === "landscape");
-    }
-    expect(frameGrid("letter", 6, 9 / 16, 60, "landscape")).toMatchObject({ cols: 3, rows: 2 });
+  it("turns the page so the frames are as big as they can be, when that is left to it", () => {
+    expect(grid(3, 2, "auto").landscape).toBe(true);
+    expect(grid(2, 3, "auto").landscape).toBe(false);
+  });
+
+  it("leaves the frames most of their place, however many there are", () => {
+    for (const direction of ["landscape", "portrait"] as const)
+      for (let cols = 1; cols <= 6; cols++) for (let rows = 1; rows <= 6; rows++) {
+        const { cellH, words, frameW } = grid(cols, rows, direction);
+        expect(words.textH).toBeLessThan(cellH * 0.5);
+        expect(frameW).toBeGreaterThan(50);
+      }
+  });
+
+  it("swaps columns and rows when the page is turned, and only then", () => {
+    const p = sample();
+    p.scenes[0]!.frames = [createFrame()];
+    const wide = options({ direction: { ...options().direction, storyboard: "landscape" } });
+    expect(turnStoryboard(p, wide, "portrait")).toMatchObject({ direction: { storyboard: "portrait" }, frameColumns: 2, frameRows: 3 });
+    expect(turnStoryboard(p, wide, "landscape").frameColumns).toBeUndefined();
+    expect(turnStoryboard(p, options(), "landscape").frameColumns).toBeUndefined();
+    expect(turnStoryboard(p, options(), "portrait")).toMatchObject({ frameColumns: 2, frameRows: 3 });
+    expect(turnStoryboard(p, wide, "auto").frameColumns).toBeUndefined();
+  });
+
+  it("prints places left over as empty frames", () => {
+    const p = sample();
+    p.scenes[0]!.frames = [createFrame(), createFrame()];
+    const [page] = drawnPages(p, "storyboard", options(), extra);
+    const empty = page!.ops.filter((op) => op.op === "frame");
+    expect(empty).toHaveLength(4);
+    // The third is beside the second, the same size.
+    const [first, second] = sheets(page!);
+    expect(empty[0]).toMatchObject({ y: second!.y, w: second!.w });
+    expect(empty[0]!.x - second!.x).toBeCloseTo(second!.x - first!.x);
   });
 
   it("puts so many frames on a page, each scene on a new one, inside the edges", () => {
     const p = sample();
     p.scenes[0]!.frames = [...p.scenes[0]!.shots.map((shot) => createFrame(shot.id)), createFrame(p.scenes[0]!.shots[0]!.id)];
     p.scenes[1]!.frames = [createFrame()];
-    const pages = drawnPages(p, "storyboard", options({ framesPerPage: 2 }), extra);
+    const pages = drawnPages(p, "storyboard", options({ frameColumns: 1, frameRows: 2 }), extra);
     expect(pages.map((page) => sheets(page).length)).toEqual([2, 2, 1]);
     expect(texts(pages[0]!.ops)).toEqual(expect.arrayContaining(["1A", "She looks up", "Page 1 of 3"]));
     expect(texts(pages[1]!.ops)).toContain("1A.2");
     for (const page of pages) for (const op of sheets(page)) expect(op.x + op.w).toBeLessThanOrEqual(page.widthPt - 35);
-    expect(drawnPages(p, "storyboard", options({ framesPerPage: 2, sceneOnNewPage: false }), extra).map((page) => sheets(page).length)).toEqual([2, 2, 1]);
-    expect(drawnPages(p, "storyboard", options({ framesPerPage: 6, sceneOnNewPage: false }), extra)).toHaveLength(1);
+    expect(drawnPages(p, "storyboard", options({ frameColumns: 1, frameRows: 2, sceneOnNewPage: false }), extra).map((page) => sheets(page).length)).toEqual([2, 2, 1]);
+    expect(drawnPages(p, "storyboard", options({ sceneOnNewPage: false }), extra)).toHaveLength(1);
     expect(drawnPages(p, "storyboard", options({ sceneIds: [p.scenes[1]!.id] }), extra)).toHaveLength(1);
   });
 
-  it("adds whole pages at their own size", () => {
-    const p = sample();
-    p.boards = [{ id: "b", name: "Page 1", sheet: { widthPt: 500, heightPt: 300, marks: [] } }];
-    expect(drawnPages(p, "storyboard", options(), extra)).toMatchObject([{ widthPt: 500, heightPt: 300 }]);
-    expect(drawnPages(p, "storyboard", options({ boards: false }), extra)).toHaveLength(0);
-  });
 });
 
 describe("setup sheets", () => {

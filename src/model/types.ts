@@ -94,9 +94,6 @@ export type Sheet = {
 
 export type PlanScale = { unit: "ft" | "m"; pt: number };
 
-/** A storyboard page. */
-export type Board = { id: string; name: string; sheet: Sheet };
-
 /** One storyboard frame. Every frame is as big as the project's frame shape says. */
 export type Frame = {
   id: string;
@@ -692,8 +689,6 @@ export type Project = {
   rooms?: Room[];
   /** Storyboard frames that are in no scene yet, such as drawings just imported. None is linked to a shot. */
   looseFrames?: Frame[];
-  /** Storyboard pages, in order. */
-  boards?: Board[];
   marks: Mark[];
   assets: Asset[];
   /** Guide lines dragged out of the rulers. */

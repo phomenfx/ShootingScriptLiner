@@ -7,10 +7,11 @@ import { collectMarkFontFamilies } from "../lib/projectFonts";
 import { touchesShape } from "../lib/shapeGeometry";
 import { createProject, createScene, createShot } from "./defaults";
 import { addMarks, deleteMarks, putGuide, updateShot } from "./edits";
+import { addFrame, createFrame, UNORGANIZED } from "./frames";
 import { insertOutline, outlineClipOf } from "./outlineClipboard";
 import { lineCountsByShot } from "./shotList";
 import { addSetup, createSetup, deleteSetup, duplicateSetup, findSetup } from "./setups";
-import { addBoard, boardSheet, changedDrawing, createBoard, deleteBoard, duplicateBoard, findSheet, onSheet, renameBoard, setupSheet, sheetView, updateSheet } from "./sheets";
+import { changedDrawing, findSheet, frameSheet, onSheet, setupSheet, sheetView, updateSheet } from "./sheets";
 import type { LineMark, Project, ShapeMark, TextMark } from "./types";
 
 const shape = (id: string, patch: Partial<ShapeMark> = {}): ShapeMark => ({ id, kind: "shape", page: 1, shape: "rectangle", x: 100, y: 100, widthPt: 200, heightPt: 100, rotation: 0, color: "#111111", stroke: { pattern: "solid", widthPt: 2 }, ...patch });
@@ -94,63 +95,57 @@ describe("sheets", () => {
     expect(findSheet(deleteSetup("S")(drawn), plan)).toBeUndefined();
   });
 
-  it("storyboard pages are added, named, copied and removed", () => {
-    const { project } = sample();
-    const a = createBoard(project);
-    const one = addBoard(a)(project);
-    const b = createBoard(one);
-    const two = addBoard(b, a.id)(one);
-    expect(two.boards!.map((x) => x.name)).toEqual(["Page 1", "Page 2"]);
-    expect(renameBoard(a.id, " Opening ")(two).boards![0]!.name).toBe("Opening");
-    expect(renameBoard(a.id, "  ")(two)).toBe(two);
-    const drawn = onSheet(boardSheet(a.id), addMarks([shape("A")]))(two);
-    const copied = duplicateBoard(a.id, "C")(drawn);
-    expect(copied.boards!.map((x) => x.id)).toEqual([a.id, "C", b.id]);
-    expect(copied.boards![1]!.sheet.marks[0]!.id).not.toBe("A");
-    expect(deleteBoard(b.id)(deleteBoard(a.id)(two)).boards).toBeUndefined();
-  });
-
   it("an undo knows which page it changed", () => {
     const { project, shotId } = sample();
     const drawn = onSheet(plan, addMarks([shape("A")]))(project);
     expect(changedDrawing(project, drawn)).toEqual({ ref: "setup:S" });
     expect(changedDrawing(project, addMarks([shape("A")])(project))).toEqual({ ref: null });
     expect(changedDrawing(project, updateShot(shotId, (s) => ({ ...s, notes: "x" }))(project))).toBeUndefined();
-    const board = createBoard(project);
-    const withBoard = addBoard(board)(project);
-    expect(changedDrawing(deleteBoard(board.id)(withBoard), withBoard)).toEqual({ ref: boardSheet(board.id) });
-    expect(changedDrawing(withBoard, deleteBoard(board.id)(withBoard))).toBeUndefined();
+    const frame = createFrame();
+    const withFrame = addFrame(UNORGANIZED, frame)(project);
+    expect(changedDrawing(withFrame, onSheet(frameSheet(frame.id), addMarks([shape("A")]))(withFrame))).toEqual({ ref: frameSheet(frame.id) });
   });
 
   it("saves and reads back the same, with the pictures and fonts sheets use", async () => {
     const { project } = sample();
     putAsset("P", new Blob([new Uint8Array([1])], { type: "image/png" }));
-    const board = createBoard(project);
-    let p = addBoard(board)({ ...project, assets: [{ id: "P", name: "p.png", type: "image/png", widthPx: 1, heightPx: 1 }] });
-    p = onSheet(boardSheet(board.id), addMarks([{ id: "I", kind: "image", page: 1, x: 0, y: 0, widthPt: 10, assetId: "P" }, { ...sample().note, shotId: undefined, text: "hi", color: "#000000", style: { ...sample().note.style, font: "Odd Font" } }]))(p);
+    const frame = createFrame();
+    let p = addFrame(UNORGANIZED, frame)({ ...project, assets: [{ id: "P", name: "p.png", type: "image/png", widthPx: 1, heightPx: 1 }] });
+    p = onSheet(frameSheet(frame.id), addMarks([{ id: "I", kind: "image", page: 1, x: 0, y: 0, widthPt: 10, assetId: "P" }, { ...sample().note, shotId: undefined, text: "hi", color: "#000000", style: { ...sample().note.style, font: "Odd Font" } }]))(p);
     p = onSheet(plan, addMarks([shape("A")]))(p);
     const json = serializeProject(p);
     expect(JSON.parse(json).version).toBe(3);
     const read = readProjectJson(json);
     expect(read.notices).toEqual([]);
-    expect(read.project.boards).toEqual(JSON.parse(json).boards);
+    expect(read.project.looseFrames).toEqual(JSON.parse(json).looseFrames);
     expect(findSheet(read.project, plan)).toEqual(findSheet(p, plan));
     expect(collectMarkFontFamilies(p)).toContain("Odd Font");
     const zip = await buildProjectZip(p, null, () => new Blob([new Uint8Array([1])], { type: "image/png" }));
     expect(Object.keys((await readProjectFile(new File([zip], "p.zip"))).assets)).toEqual(["P"]);
     // A project without sheets is written as before.
-    expect(serializeProject({ ...project, scenes: [] })).not.toContain("boards");
+    expect(serializeProject({ ...project, scenes: [] })).not.toContain("looseFrames");
   });
 
   it("damaged sheets are skipped piece by piece", () => {
     const { project } = sample();
-    const raw = JSON.parse(serializeProject(addBoard(createBoard(project))(project)));
-    raw.boards[0].sheet = { widthPt: -4, marks: [{ kind: "line" }, null] };
-    raw.boards.push({ name: "no id" });
+    const raw = JSON.parse(serializeProject(updateSheet(plan, (sheet) => ({ ...sheet, marks: [shape("A")] }))(project)));
+    raw.scenes[0].setups[0].plan = { widthPt: -4, marks: [{ kind: "line" }, null] };
     const read = readProjectJson(JSON.stringify(raw));
-    expect(read.project.boards).toHaveLength(1);
-    expect(read.project.boards![0]!.sheet).toEqual({ widthPt: 792, heightPt: 612, marks: [] });
-    expect(read.notices).toHaveLength(3);
+    expect(findSheet(read.project, plan)).toEqual({ widthPt: 792, heightPt: 612, marks: [] });
+    expect(read.notices).toHaveLength(2);
+  });
+
+  it("whole storyboard pages of older saves open as frames, once", () => {
+    const { project } = sample();
+    const page = (id: string, marks: unknown[]) => ({ id, name: `Page ${id}`, sheet: { widthPt: 960, heightPt: 1080, marks } });
+    const raw = { ...JSON.parse(serializeProject(project)), boards: [page("1", [shape("A", { x: 0, y: 0, widthPt: 960, heightPt: 1080 })]), page("2", [])] };
+    const read = readProjectJson(JSON.stringify(raw));
+    // A frame is 480 x 270 points: the page is a quarter of its size, in the middle.
+    expect(read.project.looseFrames).toMatchObject([{ id: "1", caption: "Page 1", marks: [{ x: 120, y: 0, widthPt: 240, heightPt: 270, stroke: { widthPt: 0.5 } }] }]);
+    expect(read.notices).toEqual(["A storyboard page is now a frame in Unorganized, on the Storyboards tab."]);
+    const again = readProjectJson(serializeProject(read.project));
+    expect(again.project.looseFrames).toEqual(read.project.looseFrames);
+    expect(again.notices).toEqual([]);
   });
 });
 

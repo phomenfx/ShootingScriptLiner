@@ -19,13 +19,21 @@ describe("the export window", () => {
     const read = readExportChoices({ shotListPdf: { paper: "a4" }, linedPdf: 3, other: {} });
     expect(read).toEqual({ shotListPdf: { ...DEFAULT_EXPORTS.shotListPdf, paper: "a4" } });
   });
+
+  it("reads the frames on a page of older saves as columns and rows", () => {
+    const sheet = (saved: object) => readExportChoices({ sheetPdf: saved }).sheetPdf!;
+    expect(sheet({ framesPerPage: 6 })).toEqual(DEFAULT_EXPORTS.sheetPdf);
+    expect(sheet({ framesPerPage: 6, direction: { storyboard: "portrait" } })).toMatchObject({ frameColumns: 2, frameRows: 3 });
+    expect(sheet({ framesPerPage: 1 })).toMatchObject({ frameColumns: 1, frameRows: 1 });
+    expect(sheet({ frameColumns: 5, frameRows: 40 })).toMatchObject({ frameColumns: 5, frameRows: 2 });
+  });
 });
 
 describe("frames on their printed pages", () => {
   const project = createProject();
   project.scenes = [{ ...createScene(), id: "k", frames: ["a", "b", "c"].map(frame) }, { ...createScene(), id: "l", frames: [frame("d")] }, { ...createScene(), id: "m" }];
   project.looseFrames = [frame("loose")];
-  const pages = (more = {}) => framePages(project, { ...DEFAULT_SHEET_PDF, framesPerPage: 2, ...more }, { measure });
+  const pages = (more = {}) => framePages(project, { ...DEFAULT_SHEET_PDF, frameColumns: 1, frameRows: 2, ...more }, { measure });
 
   it("has them in order, a scene to a page, without those in no scene", () => {
     expect(pages().map(({ sceneId, places }) => [sceneId, places.map(({ frame: { id } }) => id).join()])).toEqual([["k", "a,b"], ["k", "c"], ["l", "d"]]);
@@ -36,7 +44,7 @@ describe("frames on their printed pages", () => {
   });
 
   it("keeps every frame on its page, and off the others", () => {
-    const [{ widthPt, heightPt, places }] = pages({ framesPerPage: 6, sceneOnNewPage: false }) as [ReturnType<typeof pages>[number]];
+    const [{ widthPt, heightPt, places }] = pages({ frameColumns: 3, sceneOnNewPage: false }) as [ReturnType<typeof pages>[number]];
     for (const { x, y, w, h } of places) expect(x >= 0 && y >= 0 && x + w <= widthPt && y + h <= heightPt).toBe(true);
     for (const [i, one] of places.entries()) for (const other of places.slice(i + 1)) expect(one.x + one.w <= other.x || other.x + other.w <= one.x || one.y + one.h <= other.y || other.y + other.h <= one.y).toBe(true);
   });

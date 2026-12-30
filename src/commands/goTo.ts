@@ -36,10 +36,6 @@ export function goTo(to: Place): void {
       return void (findSetup(p, to.id) && showSetup(to.id));
     case "frame":
       return void (findFrame(p, to.id) && showFrame(to.id));
-    case "board":
-      session().setTab("storyboards");
-      session().setBoardView("pages");
-      return session().setBoardId(to.id);
     case "mark": {
       const mark = p.marks.find((m) => m.id === to.id);
       if (!mark) return;

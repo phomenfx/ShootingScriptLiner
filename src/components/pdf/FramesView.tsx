@@ -21,7 +21,7 @@ const NO_FRAMES_YET: Frame[] = [];
 export function FramesView() {
   const project = useProjectStore((s) => s.project);
   const selection = useSessionStore((s) => s.selection);
-  const view = useSessionStore((s) => (s.boardView === "sheets" ? "sheets" : "frames"));
+  const view = useSessionStore((s) => s.boardView);
   const onSheets = view === "sheets";
   const columns = useSessionStore((s) => s.frameColumns[view]);
   const folded = useSessionStore((s) => s.foldedFrames);
@@ -187,13 +187,15 @@ export function FramesView() {
         <span className="script-spacer" />
         <span className="sheet-count">{plural(frames.length, "frame")}</span>
         <span className="script-sep" />
-        <button type="button" className="script-iconbtn" title={onSheets ? "Smaller pages" : "Smaller frames"} disabled={columns >= 6} onClick={() => setFrameColumns(view, columns + 1)}>
-          <Minus size={14} strokeWidth={1.75} />
-        </button>
-        <span className="sheet-count">{columns} across</span>
-        <button type="button" className="script-iconbtn" title={onSheets ? "Bigger pages" : "Bigger frames"} disabled={columns <= 1} onClick={() => setFrameColumns(view, columns - 1)}>
-          <Plus size={14} strokeWidth={1.75} />
-        </button>
+        <span className="frames-across">
+          <button type="button" className="script-iconbtn" title={onSheets ? "Smaller pages" : "Smaller frames"} disabled={columns >= 6} onClick={() => setFrameColumns(view, columns + 1)}>
+            <Minus size={14} strokeWidth={1.75} />
+          </button>
+          <span className="sheet-count">{onSheets ? plural(columns, "page") : columns} across</span>
+          <button type="button" className="script-iconbtn" title={onSheets ? "Bigger pages" : "Bigger frames"} disabled={columns <= 1} onClick={() => setFrameColumns(view, columns - 1)}>
+            <Plus size={14} strokeWidth={1.75} />
+          </button>
+        </span>
       </div>
     </div>
   );

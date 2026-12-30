@@ -1,13 +1,12 @@
-import { FileImage, FileText, LayoutGrid } from "lucide-react";
+import { FileText, LayoutGrid } from "lucide-react";
 import { useSessionStore, type BoardView } from "../../stores/sessionStore";
 
 const VIEWS: { id: BoardView; label: string; title: string; Icon: typeof LayoutGrid }[] = [
   { id: "frames", label: "Frames", title: "Frames, linked to shots", Icon: LayoutGrid },
   { id: "sheets", label: "Sheets", title: "Your frames on pages, as they print", Icon: FileText },
-  { id: "pages", label: "Board PDFs", title: "Storyboards from a PDF, to box frames on, and pages to draw on", Icon: FileImage },
 ];
 
-/** Storyboards tab: the frames by scene, as printed pages, or pages for free drawing. */
+/** Storyboards tab: the frames by scene, or as printed pages. */
 export function BoardSwitch() {
   const view = useSessionStore((s) => s.boardView);
   return (

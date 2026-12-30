@@ -1,18 +1,16 @@
 /** The tabs above the page, and the sheets the drawing tabs show. */
 import { createScene } from "../model/defaults";
 import { addScene, type Edit } from "../model/edits";
-import { newId } from "../lib/ids";
 import { addSetup, createSetup, findSetup, nextSetupName, setupOf } from "../model/setups";
 import { findShot } from "../model/edits";
 import { findFrame } from "../model/frames";
-import { addBoard, changedDrawing, createBoard, deleteBoard, duplicateBoard, frameIdOf, renameBoard, updateSheet, type SheetRef } from "../model/sheets";
+import { changedDrawing, updateSheet, type SheetRef } from "../model/sheets";
 import type { Project, Scene } from "../model/types";
-import { currentSheet, openBoardId, openSetupId, shownTab } from "../stores/drawing";
+import { currentSheet, openSetupId, shownTab } from "../stores/drawing";
 import { breakUndoGroup, useProjectStore } from "../stores/projectStore";
-import { usePrefsStore } from "../stores/prefsStore";
 import type { StageTab } from "../stores/sessionStore";
 import { drawnFrameId, openFrame } from "./frames";
-import { confirm, project, session } from "./shared";
+import { project, session } from "./shared";
 
 function step(edit: Edit): void {
   breakUndoGroup();
@@ -66,17 +64,13 @@ function showSheet(ref: SheetRef): void {
   if (ref.startsWith("setup:")) {
     s.setTab("setups");
     s.setPlanId(id);
-  } else if (frameIdOf(ref)) {
+  } else {
     // Among all frames a change shows as it is; only a frame being drawn on gives way to it.
     if (drawnFrameId()) return openFrame(id);
     s.setTab("storyboards");
     s.setBoardView("frames");
     s.setFrameId(null);
     s.select("frame", id);
-  } else {
-    s.setTab("storyboards");
-    s.setBoardView("pages");
-    s.setBoardId(id);
   }
 }
 
@@ -118,44 +112,6 @@ export function stepSetup(by: 1 | -1): void {
   const all = p.scenes.flatMap((scene) => scene.setups ?? []);
   const next = all[all.findIndex((setup) => setup.id === openSetupId(p, session().planId)) + by];
   if (next) session().select("setup", next.id);
-}
-
-/* ---------- storyboard pages ---------- */
-
-/** Adds a page after the open one, the same size as it. */
-export function newBoard(): void {
-  const p = project();
-  const open = p.boards?.find((board) => board.id === openBoardId(p, session().boardId));
-  const board = createBoard(p, open?.sheet);
-  step(addBoard(board, open?.id));
-  session().setBoardId(board.id);
-}
-
-export function copyBoard(boardId: string): void {
-  const id = newId();
-  step(duplicateBoard(boardId, id));
-  session().setBoardId(id);
-}
-
-export const nameBoard = (boardId: string, name: string): void => step(renameBoard(boardId, name));
-
-export function stepBoard(by: 1 | -1): void {
-  const p = project();
-  const next = p.boards?.[p.boards.findIndex((board) => board.id === openBoardId(p, session().boardId)) + by];
-  if (next) session().setBoardId(next.id);
-}
-
-/** Removes a page, asking first when something is drawn on it. The one before it opens. */
-export async function removeBoard(boardId: string): Promise<void> {
-  const boards = project().boards ?? [];
-  const at = boards.findIndex((board) => board.id === boardId);
-  const board = boards[at];
-  if (!board) return;
-  if (board.sheet.marks.length > 0 && usePrefsStore.getState().confirmDeletes && !(await confirm(`Delete ${board.name} and everything drawn on it?`, "Delete", true))) return;
-  session().clearSelection();
-  step(deleteBoard(boardId));
-  const near = boards[at - 1] ?? boards[at + 1];
-  if (near) session().setBoardId(near.id);
 }
 
 /** Changes the size of the page in front. What is drawn stays where it is. */

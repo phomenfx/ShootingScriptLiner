@@ -26,6 +26,8 @@ export type DrawOp =
   | { op: "fill"; x: number; y: number; w: number; h: number; gray: number; /** In place of the gray, and how much of it: 1 is all. */ color?: string; amount?: number }
   | { op: "line"; x1: number; y1: number; x2: number; y2: number; widthPt: number; gray: number }
   | { op: "box"; x: number; y: number; size: number; widthPt: number; ticked?: boolean }
+  /** An empty storyboard frame. */
+  | { op: "frame"; x: number; y: number; w: number; h: number }
   | { op: "dot"; x: number; y: number; r: number; color: string }
   /** `y` is the text's baseline. Text that goes up is read from the side, with its baseline at `x`. */
   | { op: "text"; x: number; y: number; text: string; sizePt: number; bold: boolean; gray: number; up?: true }

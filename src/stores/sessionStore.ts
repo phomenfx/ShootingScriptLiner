@@ -22,8 +22,8 @@ type Selection = { kind: SelectionKind; ids: string[] } | null;
 
 /** The tabs above the page. */
 export type SetupTab = "setup" | "plan" | "values";
-/** The Storyboards tab: frames by scene, the same as printed pages, or whole pages from a PDF. */
-export type BoardView = "frames" | "sheets" | "pages";
+/** The Storyboards tab: frames by scene, or the same as printed pages. */
+export type BoardView = "frames" | "sheets";
 
 export type StageTab = "script" | "setups" | "storyboards" | "table" | "onset";
 
@@ -79,8 +79,6 @@ type SessionState = {
   setTab: (tab: StageTab) => void;
   planId: string | null;
   setPlanId: (setupId: string) => void;
-  boardId: string | null;
-  setBoardId: (boardId: string) => void;
   /** Zoom on the drawing tabs. The script's is a preference. */
   sheetZoom: { setups: number; storyboards: number };
   setSheetZoom: (tab: "setups" | "storyboards", percent: number) => void;
@@ -89,7 +87,7 @@ type SessionState = {
   /** Which part of a setup Properties shows. It stays while going from setup to setup. */
   setupTab: SetupTab;
   setSetupTab: (tab: SetupTab) => void;
-  /** The Storyboards tab: frames in order, or the pages for free drawing. */
+  /** The Storyboards tab: frames in order, or on the pages they print on. */
   boardView: BoardView;
   setBoardView: (view: BoardView) => void;
   /** The frame being drawn on. Null: all of them show. */
@@ -299,7 +297,7 @@ function clampPage(page: number, pageCount: number): number {
 }
 
 /** Tools only one tab has. */
-const isTabTool = (tool: ActiveTool) => tool === "plan" || tool === "arrow" || tool === "push" || tool === "pull" || tool === "crop";
+const isTabTool = (tool: ActiveTool) => tool === "plan" || tool === "arrow" || tool === "push" || tool === "pull";
 
 const DEFAULT_INK: Ink = { color: "#212121", widthPt: 2.5 };
 const MAX_COLUMNS = 6;
@@ -316,8 +314,6 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setTab: (tab) => set((s) => (s.tab === tab ? s : { tab, ...(tab === "table" ? { tabBefore: s.tab } : {}), ...(s.tab === "onset" && s.selection?.kind === "shot" ? { shotBefore: s.selection.ids[0]! } : {}), ...withoutMarks(s), ...(keepsWith(s.selection) ? {} : { selection: null }), ...((tab === "script" && s.activeTool === "eraser") || isTabTool(s.activeTool) ? { activeTool: "select" as const } : {}) })),
   planId: null,
   setPlanId: (planId) => set((s) => (s.planId === planId ? s : { planId, ...withoutMarks(s) })),
-  boardId: null,
-  setBoardId: (boardId) => set((s) => (s.boardId === boardId ? s : { boardId, ...withoutMarks(s) })),
   sheetZoom: { setups: 100, storyboards: 100 },
   setSheetZoom: (tab, percent) => set((s) => ({ sheetZoom: { ...s.sheetZoom, [tab]: clampViewerZoomPercent(percent) } })),
   markTab: "own",
@@ -504,7 +500,6 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       selection: null,
       tab: "script",
       planId: null,
-      boardId: null,
       boardView: "frames",
       frameId: null,
       presenting: null,

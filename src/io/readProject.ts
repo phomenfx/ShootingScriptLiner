@@ -8,11 +8,11 @@
  */
 import { DATA_REVISION } from "../model/defaults";
 import type {
-  Board,
   Frame,
   GuideLine,
   Asset,
   Mark,
+  Project,
   Sheet,
   Room, Scene,
   ScriptInfo,
@@ -21,6 +21,7 @@ import type {
 import { isClockTime } from "../model/schedule";
 import { blankSheet } from "../model/rooms";
 import { framesFollowShots } from "../model/frameLinks";
+import { frameSize, marksInFrame } from "../model/frames";
 import { migrateV1 } from "./migrateV1";
 import { ProjectReadError, type ReadResult, Skip, isRecord, nonEmpty, num, optString } from "./readValues";
 import { datesToDays, type OldProject, readDays } from "./readDays";
@@ -231,18 +232,17 @@ function readFrames(rawProject: Record<string, unknown>, scenes: Scene[], ctx: M
   return read(rawProject.looseFrames, "in no scene").map(({ shotId: _none, ...frame }) => frame);
 }
 
-function readBoards(raw: unknown, ctx: MarkContext, notices: string[]): Board[] {
-  const boards: Board[] = [];
-  (Array.isArray(raw) ? raw : []).forEach((rawBoard, index) => {
-    const id = isRecord(rawBoard) ? nonEmpty(rawBoard.id) : undefined;
-    if (!isRecord(rawBoard) || !id || boards.some((board) => board.id === id)) {
-      notices.push(`Skipped storyboard page ${index + 1}: it has no id of its own.`);
-      return;
-    }
-    const name = nonEmpty(rawBoard.name) ?? `Page ${index + 1}`;
-    boards.push({ id, name, sheet: readSheet(rawBoard.sheet, ctx, notices, `on storyboard page ${name}`) });
+/** Older saves could have whole storyboard pages. Each opens as a frame, so nothing drawn on them is lost. */
+function readOldPages(raw: unknown, settings: Project["settings"], ctx: MarkContext, notices: string[]): Frame[] {
+  const frames = (Array.isArray(raw) ? raw : []).flatMap((page: unknown, index): Frame[] => {
+    const id = isRecord(page) ? nonEmpty(page.id) : undefined;
+    if (!isRecord(page) || !id) return [];
+    const caption = nonEmpty(page.name) ?? `Page ${index + 1}`;
+    const sheet = readSheet(page.sheet, ctx, notices, `on storyboard page ${caption}`);
+    return sheet.marks.length > 0 ? [{ id, caption, marks: marksInFrame(sheet, frameSize({ settings })) }] : [];
   });
-  return boards;
+  if (frames.length > 0) notices.push(`${frames.length === 1 ? "A storyboard page is now a frame" : `${frames.length} storyboard pages are now frames`} in Unorganized, on the Storyboards tab.`);
+  return frames;
 }
 
 function readV2(input: unknown): ReadResult {
@@ -278,10 +278,9 @@ function readV2(input: unknown): ReadResult {
   };
   const marks = readMarkList(raw.marks, ctx, seenIds, notices);
   readPlans(raw.scenes, scenes, ctx, notices);
-  const looseFrames = readFrames(raw, scenes, ctx, notices);
+  const looseFrames = [...readFrames(raw, scenes, ctx, notices), ...readOldPages(raw.boards, settings, ctx, notices)];
   const rooms = readRooms(raw.rooms, ctx, notices);
   checkRoomLinks(scenes, rooms);
-  const boards = readBoards(raw.boards, ctx, notices);
 
   const project: OldProject = {
     version: 2,
@@ -294,7 +293,6 @@ function readV2(input: unknown): ReadResult {
   };
   if (rooms.length > 0) project.rooms = rooms;
   if (looseFrames.length > 0) project.looseFrames = looseFrames;
-  if (boards.length > 0) project.boards = boards;
   const setupIds = new Set(scenes.flatMap((scene) => (scene.setups ?? []).map((setup) => setup.id)));
   const setupOrder = (Array.isArray(raw.setupOrder) ? raw.setupOrder : []).filter((id, i, all): id is string => setupIds.has(id) && all.indexOf(id) === i);
   if (setupOrder.length > 0) project.setupOrder = setupOrder;

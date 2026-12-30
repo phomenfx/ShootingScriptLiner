@@ -6,7 +6,7 @@ import { setupOf, shotsOf } from "../model/setups";
 import { fieldOn } from "../model/shotFields";
 import { listScenes } from "../model/shotList";
 import type { Project, Scene } from "../model/types";
-import { framesOfSetup, type PageBox } from "../commands/frames";
+import { framesOfSetup } from "../commands/frames";
 import type { ContextMenuItem } from "./ContextMenu";
 
 /** Frames of a shot, by name, and one more of it. */
@@ -67,12 +67,6 @@ const shotChoices = (project: Project, pick: (to: { shotId: string } | { home: s
       { label: "Not linked to a shot", onSelect: () => pick({ home: scene.id }) },
     ],
   }));
-
-/** Which shot the box drawn on a storyboard page is of. */
-export function cropMenu(project: Project, box: PageBox): ContextMenuItem[] {
-  if (project.scenes.length === 0) return [{ heading: "Add a scene first, then box its frames." }];
-  return [{ heading: "Which shot is this?" }, ...shotChoices(project, (to) => void commands.frameFromPage(box, to))];
-}
 
 /** Everywhere frames can go: along their scene, to Unorganized, or to a scene and a shot of it. */
 export function moveMenu(project: Project, frameIds: string[]): ContextMenuItem[] {

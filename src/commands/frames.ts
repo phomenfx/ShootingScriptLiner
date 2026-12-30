@@ -1,14 +1,12 @@
 /** Storyboard frames: adding, opening, linking, pictures, and showing them full screen. */
 import { cutPage, type BoardPage } from "../io/boardPages";
-import { cropPicture } from "../lib/cropPicture";
 import type { PickKeys } from "../lib/picking";
 import type { Quad } from "../lib/findBoxes";
 import { isMoveBox, shadeColor } from "../lib/ink";
 import { newId } from "../lib/ids";
-import { markBounds } from "../lib/markBounds";
-import { assetBlob, putAsset } from "../lib/assetStore";
+import { putAsset } from "../lib/assetStore";
 import { createScene, createShot } from "../model/defaults";
-import { addScene, copyMarks, findShot, updateMark, type Edit } from "../model/edits";
+import { addScene, findShot, updateMark, type Edit } from "../model/edits";
 import {
   addFrame,
   addFrameForShot,
@@ -35,9 +33,8 @@ import {
 } from "../model/frames";
 import { sceneNumber } from "../model/numbering";
 import { shotsOf } from "../model/setups";
-import { addBoard, boardSheet, createBoard, findSheet, sheetView } from "../model/sheets";
 import type { Asset, Frame, ImageMark, Mark, Project, Scene } from "../model/types";
-import { applyDrawing, openBoardId, openFrameId, shownTab } from "../stores/drawing";
+import { applyDrawing, openFrameId, shownTab } from "../stores/drawing";
 import { breakUndoGroup, useProjectStore } from "../stores/projectStore";
 import { pick } from "./picking";
 import { usePrefsStore } from "../stores/prefsStore";
@@ -370,7 +367,7 @@ export const removeFramePicture = (frameId: string): void => step(setPicture(fra
 /** The frame a picture pasted or dropped now belongs to: the one open when it has none yet, or the one picked among all frames. */
 export function frameWantingPicture(): string | undefined {
   const p = project();
-  if (shownTab(p, session().tab) !== "storyboards" || session().boardView === "pages") return undefined;
+  if (shownTab(p, session().tab) !== "storyboards") return undefined;
   const open = findFrame(p, drawnFrameId());
   if (open) return pictureOf(open.frame.marks) ? undefined : open.frame.id;
   const { selection } = session();
@@ -411,115 +408,3 @@ export async function addBoards(pages: (BoardPage & { boxes: Quad[] })[]): Promi
   s.flashNotice({ text: `${added.length} ${added.length === 1 ? "frame" : "frames"} added to Unorganized. Drag them to their scenes and shots.`, over: true });
   return true;
 }
-
-/* ---------- storyboard pages from a file ---------- */
-
-/** The longer side of a page made from a picture, in points. */
-const PAGE_LONG_PT = 792;
-
-/** Adds the pages of a PDF, or a picture, as storyboard pages to box frames on. */
-export async function importBoardPages(): Promise<void> {
-  const file = await pickFile(`.pdf,application/pdf,${PICTURES}`);
-  if (file) await addBoardPages(file);
-}
-
-export async function addBoardPages(file: File): Promise<void> {
-  const added: { asset: Asset; widthPt: number; heightPt: number }[] = [];
-  const busy = { text: `Reading ${file.name}…` };
-  session().flashNotice(busy);
-  try {
-    if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
-      const { pagePictures } = await import("../io/boardPdf");
-      await pagePictures(file, ({ blob, widthPx, heightPx, widthPt, heightPt }, number) => {
-        const asset: Asset = { id: newId(), name: `${file.name}, page ${number}`, type: "image/jpeg", widthPx, heightPx };
-        putAsset(asset.id, blob);
-        added.push({ asset, widthPt, heightPt });
-      });
-    } else {
-      const asset = await storePicture(file);
-      if (asset) {
-        const k = PAGE_LONG_PT / Math.max(asset.widthPx, asset.heightPx);
-        added.push({ asset, widthPt: asset.widthPx * k, heightPt: asset.heightPx * k });
-      }
-    }
-  } catch (error) {
-    notify(errorText(error, `${file.name} could not be read.`));
-    return;
-  } finally {
-    session().clearNotice(busy);
-  }
-  if (added.length === 0) return;
-  let first = "";
-  step((p) => {
-    let next: Project = { ...p, assets: [...p.assets, ...added.map(({ asset }) => asset)] };
-    for (const [i, { asset, widthPt, heightPt }] of added.entries()) {
-      const board = createBoard(next);
-      const size = { widthPt, heightPt };
-      const name = added.length > 1 ? `${file.name.replace(/\.[^.]+$/, "")} ${i + 1}` : file.name.replace(/\.[^.]+$/, "");
-      first ||= board.id;
-      next = addBoard({ ...board, name, sheet: { ...size, marks: [newPicture(asset.id, size, asset.heightPx / Math.max(1, asset.widthPx))] } })(next);
-    }
-    return next;
-  });
-  const s = session();
-  s.setTab("storyboards");
-  s.setBoardView("pages");
-  s.setBoardId(first);
-  s.setActiveTool("crop");
-}
-
-export type PageBox = { x: number; y: number; widthPt: number; heightPt: number };
-
-/** A mark moved and scaled from a page into a frame. */
-function scaled(mark: Mark, k: number, dx: number, dy: number): Mark {
-  const at = <T extends { x: number; y: number }>(p: T): T => ({ ...p, x: p.x * k + dx, y: p.y * k + dy });
-  const stroke = "stroke" in mark && mark.stroke ? { stroke: { ...mark.stroke, widthPt: mark.stroke.widthPt * k } } : {};
-  if (mark.kind === "line") return { ...mark, ...stroke, points: mark.points.map(at) } as Mark;
-  if (mark.kind === "text")
-    return { ...at(mark), style: { ...mark.style, sizePt: mark.style.sizePt * k }, ...(mark.widthPt ? { widthPt: mark.widthPt * k } : {}), ...(mark.minHeightPt ? { minHeightPt: mark.minHeightPt * k } : {}) };
-  if (mark.kind === "image") return { ...at(mark), widthPt: mark.widthPt * k };
-  return { ...at(mark), ...stroke, widthPt: mark.widthPt * k, heightPt: mark.heightPt * k } as Mark;
-}
-
-/**
- * Makes a frame out of the box drawn on the open storyboard page: the piece of
- * the page's picture under it, and what is drawn inside it. The page stays as it is.
- */
-export async function frameFromPage(box: PageBox, to: { shotId: string } | { home: string }): Promise<void> {
-  const p = project();
-  const boardId = openBoardId(p, session().boardId);
-  const ref = boardId ? boardSheet(boardId) : null;
-  const sheet = findSheet(p, ref);
-  if (!sheet) return;
-  const size = frameSize(p);
-  const frame = createFrame();
-  const assets: Asset[] = [];
-
-  const picture = pictureOf(sheet.marks);
-  const source = picture && assetBlob(picture.assetId);
-  if (picture && source) {
-    const asset = p.assets.find((one) => one.id === picture.assetId)!;
-    const px = asset.widthPx / picture.widthPt;
-    const piece = await cropPicture(source, { x: (box.x - picture.x) * px, y: (box.y - picture.y) * px, width: box.widthPt * px, height: box.heightPt * px });
-    if (piece) {
-      const cut: Asset = { id: newId(), name: asset.name, type: asset.type, widthPx: piece.widthPx, heightPx: piece.heightPx };
-      putAsset(cut.id, piece.blob);
-      assets.push(cut);
-      frame.marks.push({ ...newPicture(cut.id, size, piece.heightPx / piece.widthPx) });
-    }
-  }
-
-  const k = Math.max(size.widthPt / box.widthPt, size.heightPt / box.heightPt);
-  const view = sheetView(p, ref);
-  const inside = sheet.marks.filter((mark) => {
-    if (mark === picture) return false;
-    const b = markBounds(view, mark);
-    const [x, y] = [(b.left + b.right) / 2, (b.top + b.bottom) / 2];
-    return x >= box.x && x <= box.x + box.widthPt && y >= box.y && y <= box.y + box.heightPt;
-  });
-  frame.marks.push(...copyMarks(inside).map((mark) => scaled(mark, k, (size.widthPt - box.widthPt * k) / 2 - box.x * k, (size.heightPt - box.heightPt * k) / 2 - box.y * k)));
-
-  step((now) => moveFrames([frame.id], to)(addFrame(UNORGANIZED, frame)({ ...now, assets: [...now.assets, ...assets] })));
-  session().flashNotice({ text: "shotId" in to ? `Frame ${frameLabel(project(), frame.id)} added.` : "Added to the frames, not linked to a shot.", over: true, action: { label: "Show it", run: () => showFrame(frame.id) } });
-}
-

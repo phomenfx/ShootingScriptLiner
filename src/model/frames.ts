@@ -8,7 +8,7 @@ import { addShot, copyMarks, findShot, updateScene, type Edit } from "./edits";
 import { mapFrames, shotCaptionText, unlinked, withFrameInOrder, withFrames, withLooseFrames } from "./frameLinks";
 import { shotIdLabel } from "./shotList";
 import { projectColumns } from "./shotTable";
-import type { Frame, ImageMark, Mark, Project, Scene, Shot } from "./types";
+import type { Frame, ImageMark, Mark, Project, Scene, Sheet, Shot } from "./types";
 
 /* ---------- shape ---------- */
 
@@ -26,9 +26,9 @@ const FRAME_WIDTH = 480;
 
 export type FrameSize = { widthPt: number; heightPt: number };
 
-export const frameShape = (project: Project) => FRAME_SHAPES.find((shape) => shape.id === project.settings.storyboard?.shape) ?? DEFAULT_SHAPE;
+export const frameShape = (project: Pick<Project, "settings">) => FRAME_SHAPES.find((shape) => shape.id === project.settings.storyboard?.shape) ?? DEFAULT_SHAPE;
 
-export const frameSize = (project: Project): FrameSize => ({ widthPt: FRAME_WIDTH, heightPt: Math.round(FRAME_WIDTH / frameShape(project).ratio) });
+export const frameSize = (project: Pick<Project, "settings">): FrameSize => ({ widthPt: FRAME_WIDTH, heightPt: Math.round(FRAME_WIDTH / frameShape(project).ratio) });
 
 /** A mark moved up or down. */
 function lowered(mark: Mark, dy: number): Mark {
@@ -54,6 +54,23 @@ export const setFrameShape =
       ...(frame.guides ? { guides: frame.guides.map((guide) => (guide.axis === "y" ? { ...guide, at: guide.at + dy } : guide)) } : {}),
     }));
   };
+
+/** A mark moved and scaled. */
+function scaled(mark: Mark, k: number, dx: number, dy: number): Mark {
+  const at = <T extends { x: number; y: number }>(p: T): T => ({ ...p, x: p.x * k + dx, y: p.y * k + dy });
+  const stroke = "stroke" in mark && mark.stroke ? { stroke: { ...mark.stroke, widthPt: mark.stroke.widthPt * k } } : {};
+  if (mark.kind === "line") return { ...mark, ...stroke, points: mark.points.map(at) } as Mark;
+  if (mark.kind === "text")
+    return { ...at(mark), style: { ...mark.style, sizePt: mark.style.sizePt * k }, ...(mark.widthPt ? { widthPt: mark.widthPt * k } : {}), ...(mark.minHeightPt ? { minHeightPt: mark.minHeightPt * k } : {}) };
+  if (mark.kind === "image") return { ...at(mark), widthPt: mark.widthPt * k };
+  return { ...at(mark), ...stroke, widthPt: mark.widthPt * k, heightPt: mark.heightPt * k } as Mark;
+}
+
+/** What is drawn on a whole page, small enough to fit in a frame and in the middle of it. */
+export function marksInFrame({ widthPt, heightPt, marks }: Sheet, size: FrameSize): Mark[] {
+  const k = Math.min(size.widthPt / widthPt, size.heightPt / heightPt);
+  return marks.map((mark) => scaled(mark, k, (size.widthPt - widthPt * k) / 2, (size.heightPt - heightPt * k) / 2));
+}
 
 /* ---------- pictures ---------- */
 

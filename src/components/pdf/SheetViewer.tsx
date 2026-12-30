@@ -1,5 +1,5 @@
-/* The page of a drawing tab: a setup's plan, or a storyboard page. */
-import { ChevronDown, ChevronLeft, ChevronRight, Copy, Crop, FileUp, Link2, Plus, Trash2 } from "lucide-react";
+/* The page of a drawing tab: a setup's plan, or a storyboard frame. */
+import { ChevronLeft, ChevronRight, Copy, Link2, Plus, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as commands from "../../commands";
 import { isTyping } from "../../hooks/useGlobalShortcuts";
@@ -8,19 +8,16 @@ import { useTouchGestures } from "../../hooks/useTouchGestures";
 import { PDF_PAGE_PAD_X, PDF_PAGE_PAD_Y, scaleToFitBox } from "../../lib/pdfViewport";
 import { allFrames, findFrame, frameLabel } from "../../model/frames";
 import { sceneNumber } from "../../model/numbering";
-import { frameIdOf, isFrameSheet, pageShape, PAGE_SIZES } from "../../model/sheets";
+import { frameIdOf, isFrameSheet } from "../../model/sheets";
 import { roomOf, setupsInRoom } from "../../model/rooms";
 import { findSetup } from "../../model/setups";
-import type { Sheet } from "../../model/types";
-import { openBoardId, openSetupId, SheetContext, useDrawing, useSheetRef, useStageZoom } from "../../stores/drawing";
+import { openSetupId, SheetContext, useDrawing, useSheetRef, useStageZoom } from "../../stores/drawing";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
-import { Menu, type MenuEntry } from "../topbar/Menu";
 import { AnnotationLayer } from "./AnnotationLayer";
 import { NoticeArea } from "../NoticeArea";
 import { NewSetupMenu } from "../scenes/NewSetupMenu";
-import { BoardSwitch } from "./BoardSwitch";
 import { FramesView } from "./FramesView";
 import { FrameStrip } from "./FrameStrip";
 import { FrameToolbar } from "./FrameToolbar";
@@ -36,8 +33,7 @@ const scrolled = new Map<string, { left: number; top: number }>();
 /** The storyboard shows all its frames until one is opened to draw on. */
 export function SheetViewer({ tab }: { tab: "setups" | "storyboards" }) {
   const page = useDrawing().script?.pages[0];
-  const frames = useSessionStore((s) => tab === "storyboards" && s.boardView !== "pages");
-  return frames && !page ? <FramesView /> : <SheetPage tab={tab} />;
+  return tab === "storyboards" && !page ? <FramesView /> : <SheetPage tab={tab} />;
 }
 
 function SheetPage({ tab }: { tab: "setups" | "storyboards" }) {
@@ -79,31 +75,25 @@ function SheetPage({ tab }: { tab: "setups" | "storyboards" }) {
       if (!by || isTyping(e.target) || document.querySelector('[role="dialog"], [role="menu"]')) return;
       e.preventDefault();
       if (tab === "setups") commands.stepSetup(by);
-      else if (onFrame) commands.stepFrame(by);
-      else commands.stepBoard(by);
+      else commands.stepFrame(by);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [tab, onFrame]);
+  }, [tab]);
 
   return (
     <SheetContext.Provider value={ref}>
       <div className="pdf-viewer" ref={viewerRef}>
         {page && tab === "setups" && <PlanToolbar />}
-        {onFrame ? <FrameToolbar /> : tab === "setups" ? <ScriptToolbar /> : <ScriptToolbar lead={<BoardLead />} tail={page && <BoardTools />} />}
+        {onFrame ? <FrameToolbar /> : <ScriptToolbar />}
         {!page && (
           <div className="pdf-placeholder-inner">
-            <p className="pdf-placeholder-title">{tab === "setups" ? "No setups yet" : "No board PDFs yet"}</p>
-            <p>{tab === "setups" ? "A setup is one camera and lighting position. Each has a page to draw its plan on." : "Import a storyboard PDF and box its drawings to make them frames, or add a blank page to sketch on."}</p>
+            <p className="pdf-placeholder-title">No setups yet</p>
+            <p>A setup is one camera and lighting position. Each has a page to draw its plan on.</p>
             <div className="pdf-placeholder-actions">
-              <button type="button" onClick={tab === "setups" ? commands.newSetupHere : commands.newBoard}>
-                {tab === "setups" ? "Add a setup" : "Add a page"}
+              <button type="button" onClick={commands.newSetupHere}>
+                Add a setup
               </button>
-              {tab === "storyboards" && (
-                <button type="button" onClick={() => void commands.importBoardPages()}>
-                  Storyboard PDF…
-                </button>
-              )}
             </div>
           </div>
         )}
@@ -130,41 +120,15 @@ function SheetPage({ tab }: { tab: "setups" | "storyboards" }) {
         {page && toolHints && <ToolHint />}
         {page && (
           <div className="script-bottombar">
-            {tab === "storyboards" && !onFrame && <PageSize page={page} />}
             {tab === "setups" && <SetupShows />}
             <span className="script-spacer" />
-            {onFrame ? <FramePages /> : tab === "setups" ? <SetupPages /> : <BoardPages />}
+            {onFrame ? <FramePages /> : <SetupPages />}
             <span className="script-sep" />
             <PdfZoomControls />
           </div>
         )}
       </div>
     </SheetContext.Provider>
-  );
-}
-
-/** The page's size and which way it lies. */
-function PageSize({ page }: { page: Pick<Sheet, "widthPt" | "heightPt"> }) {
-  const { short, long, wide, size } = pageShape(page);
-  const set = (a: number, b: number, across: boolean) => commands.setSheetSize(across ? b : a, across ? a : b);
-  const entries: MenuEntry[] = [
-    ...PAGE_SIZES.map((s): MenuEntry => ({ kind: "radio", label: s.label, checked: s === size, onSelect: () => set(s.widthPt, s.heightPt, wide) })),
-    { kind: "separator" },
-    { kind: "radio", label: "Upright", checked: !wide, onSelect: () => set(short, long, false) },
-    { kind: "radio", label: "On its side", checked: wide, onSelect: () => set(short, long, true) },
-  ];
-  return (
-    <Menu
-      triggerClassName="script-view-picker"
-      triggerLabel="Page size"
-      trigger={
-        <>
-          <span>{size?.label ?? "Custom"}</span>
-          <ChevronDown size={12} strokeWidth={1.75} />
-        </>
-      }
-      entries={entries}
-    />
   );
 }
 
@@ -237,31 +201,6 @@ function SetupPages() {
   );
 }
 
-const BoardLead = () => (
-  <>
-    <BoardSwitch />
-    <span className="script-sep" />
-  </>
-);
-
-/** Turning a storyboard made elsewhere into frames. */
-function BoardTools() {
-  const on = useSessionStore((s) => s.activeTool === "crop");
-  return (
-    <>
-      <span className="script-sep" />
-      <button type="button" className={on ? "plan-tool on" : "plan-tool"} aria-pressed={on} title="Box a drawing on this page to make it a frame" onClick={() => useSessionStore.getState().setActiveTool(on ? "select" : "crop")}>
-        <Crop size={15} strokeWidth={1.75} />
-        <span>Box a frame</span>
-      </button>
-      <button type="button" className="plan-tool" title="Adds the pages of a storyboard PDF, or a picture" onClick={() => void commands.importBoardPages()}>
-        <FileUp size={15} strokeWidth={1.75} />
-        <span>Import pages…</span>
-      </button>
-    </>
-  );
-}
-
 function FramePages() {
   const project = useProjectStore((s) => s.project);
   const found = findFrame(project, frameIdOf(useSheetRef()));
@@ -280,45 +219,6 @@ function FramePages() {
         <Copy size={14} strokeWidth={1.75} />
       </button>
       <button type="button" className="script-iconbtn" title="Delete this frame" onClick={() => void commands.removeFrames([found.frame.id])}>
-        <Trash2 size={14} strokeWidth={1.75} />
-      </button>
-    </>
-  );
-}
-
-function BoardPages() {
-  const project = useProjectStore((s) => s.project);
-  const boardId = useSessionStore((s) => s.boardId);
-  const boards = project.boards ?? [];
-  const at = boards.findIndex((board) => board.id === openBoardId(project, boardId));
-  const board = boards[at];
-  if (!board) return null;
-  return (
-    <>
-      <label className="script-field sheet-name-field" title="Page name">
-        <input
-          key={`${board.id}/${board.name}`}
-          type="text"
-          aria-label="Page name"
-          defaultValue={board.name}
-          onBlur={(e) => {
-            commands.nameBoard(board.id, e.target.value);
-            if (!e.target.value.trim()) e.target.value = board.name;
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") e.currentTarget.value = board.name;
-            if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
-          }}
-        />
-      </label>
-      <Step what="page" at={at} count={boards.length} onStep={commands.stepBoard} />
-      <button type="button" className="script-iconbtn" title="Add a page" onClick={commands.newBoard}>
-        <Plus size={15} strokeWidth={1.75} />
-      </button>
-      <button type="button" className="script-iconbtn" title="Duplicate this page" onClick={() => commands.copyBoard(board.id)}>
-        <Copy size={14} strokeWidth={1.75} />
-      </button>
-      <button type="button" className="script-iconbtn" title="Delete this page" onClick={() => void commands.removeBoard(board.id)}>
         <Trash2 size={14} strokeWidth={1.75} />
       </button>
     </>

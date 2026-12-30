@@ -8,7 +8,7 @@
 import { BUILT_IN_PATTERNS, patternText, readPattern } from "../model/coveragePatterns";
 import type { ExportChoices } from "../model/exports";
 import { PAPERS } from "../model/printLayout";
-import { FRAMES_PER_PAGE, SHEET_KINDS } from "../model/sheetPdf";
+import { gridOfOld, MOST_FRAMES, SHEET_KINDS } from "../model/sheetPdf";
 import type { PrefsValues } from "../stores/prefsStore";
 import {
   COLOR_THEMES,
@@ -221,9 +221,9 @@ const ENTRIES: Entry[] = [
 
   { section: "Storyboard, setups and gear PDF (my defaults)" },
   inside("sheetPdf", "paper", ["paper"], ...PAPER),
-  inside("sheetPdf", "framesPerPage", ["framesPerPage"], `Storyboard frames on a page: ${FRAMES_PER_PAGE.join(", ")}`, oneOf(FRAMES_PER_PAGE)),
+  inside("sheetPdf", "frameColumns", ["frameColumns"], `Storyboard: frames side by side on a page, 1 to ${MOST_FRAMES}`, range(1, MOST_FRAMES)),
+  inside("sheetPdf", "frameRows", ["frameRows"], `Storyboard: frames one below the other on a page, 1 to ${MOST_FRAMES}`, range(1, MOST_FRAMES)),
   inside("sheetPdf", "sceneOnNewPage", ["sceneOnNewPage"], "Storyboard: a new page for each scene: true or false", bool),
-  inside("sheetPdf", "boards", ["boards"], "Storyboard: board PDFs, after the frames: true or false", bool),
   inside("sheetPdf", "setupsAs", ["setupsAs"], 'Setups: "sheets", "table" or "csv"', oneOf(["sheets", "table", "csv"])),
   inside("sheetPdf", "setupOrder", ["setupOrder"], 'Setups in "script" or "shooting" order', oneOf(["script", "shooting"])),
   inside("sheetPdf", "rooms", ["rooms"], "Setups: a page for each room, with every camera: true or false", bool),
@@ -299,6 +299,9 @@ export type SettingsImport = {
   skipped: string[];
 };
 
+/** Settings of older versions that are gone. A file that still has them is fine. */
+const GONE = ["sheetPdf.boards", "sheetPdf.framesPerPage"];
+
 /** Reads a settings file over the current preferences. Throws when the file isn't readable at all. */
 export function readSettingsFile(textIn: string, current: FileSettings): SettingsImport {
   let data: unknown;
@@ -316,10 +319,11 @@ export function readSettingsFile(textIn: string, current: FileSettings): Setting
   const s: FileSettings = structuredClone(current);
   const skipped: string[] = [];
   let applied = 0;
+  if ("sheetPdf.framesPerPage" in values) Object.assign(s.exports.sheetPdf, gridOfOld(values["sheetPdf.framesPerPage"], values["sheetPdf.direction.storyboard"]));
   const byKey = new Map(SETTINGS.map((x) => [x.key, x]));
   applied += readProfiles(values, s, skipped);
   for (const [key, raw] of Object.entries(values)) {
-    if (key === "version" || isProfileKey(key)) continue;
+    if (key === "version" || isProfileKey(key) || GONE.includes(key)) continue;
     const setting = byKey.get(key);
     if (!setting) {
       skipped.push(`${key}: not a setting this app knows`);

@@ -27,8 +27,6 @@ import { usePrefsStore } from "../../stores/prefsStore";
 import { breakUndoGroup } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import type { NormalizedPoint } from "../../types/annotations";
-import { cropMenu } from "../boardMenus";
-import { openMenuAt } from "../ContextMenu";
 import { LineGraphic } from "./LineGraphic";
 import { pageHits } from "./pageHits";
 import { openEmptyMenu, openGuideMenu, openMarkMenu, openMarksMenu } from "./pageMenus";
@@ -50,13 +48,11 @@ type Props = {
 /** How finely the eraser's path is checked. */
 const ERASE_STEP_PX = 4;
 
-/** A box smaller than this on a storyboard page was a click. */
-const MIN_CROP_PT = 12;
 const NO_IDS: string[] = [];
 const NOTHING: ReadonlySet<string> = new Set();
 
 /** Tools that show a cross to draw with. */
-const DRAW_TOOLS = ["line", "arrow", "shape", "pen", "polygon", "image", "eraser", "plan", "push", "pull", "crop"];
+const DRAW_TOOLS = ["line", "arrow", "shape", "pen", "polygon", "image", "eraser", "plan", "push", "pull"];
 
 /** The nearest point that is on the page. */
 const onPage = (n: NormalizedPoint): NormalizedPoint => ({ x: clamp01(n.x), y: clamp01(n.y) });
@@ -259,12 +255,6 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       return;
     }
 
-    if (activeTool === "crop") {
-      const startPx = eventPx(e);
-      marqueeRef.current = { start: startPx, end: startPx, add: false };
-      capture(e);
-      return;
-    }
     if (activeTool === "text") {
       addText({
         id: newId(),
@@ -540,11 +530,6 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       setMarquee(null);
       const box = boxBetween(m.start, m.end);
       const inPt = scaleBox(box, ptPerPx);
-      if (activeTool === "crop") {
-        const crop = { x: inPt.left, y: inPt.top, widthPt: inPt.right - inPt.left, heightPt: inPt.bottom - inPt.top };
-        if (crop.widthPt >= MIN_CROP_PT && crop.heightPt >= MIN_CROP_PT) openMenuAt(e.clientX, e.clientY, cropMenu(v2Project, crop));
-        return;
-      }
       if (box.right - box.left < 3 && box.bottom - box.top < 3) {
         if (!m.add) useSessionStore.getState().clearSelection();
         return;

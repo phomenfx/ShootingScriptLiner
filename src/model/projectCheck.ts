@@ -12,7 +12,7 @@ import { setupMinutes, setupOf } from "./setups";
 import type { Project, Scene, Shot } from "./types";
 
 /** Somewhere to go: something in the project, or a page of the script. */
-export type Place = { kind: "scene" | "shot" | "setup" | "frame" | "mark" | "board"; id: string } | { kind: "page"; page: number };
+export type Place = { kind: "scene" | "shot" | "setup" | "frame" | "mark"; id: string } | { kind: "page"; page: number };
 
 export type CheckItem = { label: string; detail?: string; to: Place };
 export type CheckGroup = { id: string; label: string; items: CheckItem[] };

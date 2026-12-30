@@ -15,7 +15,7 @@ export type HintState = {
   item?: string;
   /** The plan tool stays on after it places something. */
   several?: boolean;
-  /** Drawing on a setup's plan or a storyboard page. */
+  /** Drawing on a setup's plan or a storyboard frame. */
   sheet?: boolean;
   /** That page is a floor plan. */
   plan?: boolean;
@@ -42,7 +42,6 @@ export function toolHint({ tool, planKind = "camera", drawing, selected, pointPi
   if (tool === "arrow") return "Drag to where the arrow should point. Hold Shift to keep it straight.";
   if (tool === "push") return "Drag a box around what the camera ends on. It keeps the shape of the frame.";
   if (tool === "pull") return "Drag a box around where the camera starts. It keeps the shape of the frame.";
-  if (tool === "crop") return "Drag a box around one drawing to make it a frame, then choose its shot.";
   if (tool === "text") return "Click where the note should go.";
   if (tool === "shape") return "Drag to draw the shape, or click for the usual size. Hold Shift for equal sides.";
   if (tool === "pen") return "Drag to draw freely. Hold Shift for a straight piece.";

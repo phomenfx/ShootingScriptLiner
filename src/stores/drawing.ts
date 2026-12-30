@@ -6,14 +6,14 @@ import { createContext, useContext, useRef } from "react";
 import type { Edit } from "../model/edits";
 import { findSetup } from "../model/setups";
 import { findFrame } from "../model/frames";
-import { boardSheet, frameSheet, onSheet, setupSheet, sheetView, type SheetRef } from "../model/sheets";
+import { frameSheet, onSheet, setupSheet, sheetView, type SheetRef } from "../model/sheets";
 import { fieldOn } from "../model/shotFields";
 import type { Project } from "../model/types";
 import { applyIntoLastStep, useProjectStore } from "./projectStore";
 import { usePrefsStore } from "./prefsStore";
-import { useSessionStore, type BoardView, type StageTab, type TableOf } from "./sessionStore";
+import { useSessionStore, type StageTab, type TableOf } from "./sessionStore";
 
-type Where = { tab: StageTab; planId: string | null; boardId: string | null; boardView: BoardView; frameId: string | null };
+type Where = { tab: StageTab; planId: string | null; frameId: string | null };
 
 /** The tab in front. Setups turned off in Settings have no tab. */
 export const shownTab = (project: Project, tab: StageTab): StageTab => (tab === "setups" && !fieldOn(project, "setup") ? "script" : tab);
@@ -28,24 +28,16 @@ export const showsScript = (tab: StageTab): boolean => tab === "script" || tab =
 export const openSetupId = (project: Project, planId: string | null): string | undefined =>
   findSetup(project, planId ?? undefined)?.setup.id ?? project.scenes.flatMap((scene) => scene.setups ?? [])[0]?.id;
 
-/** The storyboard page that is open: the last one used, or the first there is. */
-export const openBoardId = (project: Project, boardId: string | null): string | undefined =>
-  (project.boards?.find((board) => board.id === boardId) ?? project.boards?.[0])?.id;
-
 /** The frame being drawn on, if it is still there. */
-export const openFrameId = (project: Project, { boardView, frameId }: Pick<Where, "boardView" | "frameId">): string | undefined =>
-  boardView === "pages" ? undefined : findFrame(project, frameId)?.frame.id;
+export const openFrameId = (project: Project, { frameId }: Pick<Where, "frameId">): string | undefined => findFrame(project, frameId)?.frame.id;
 
-function refFor(project: Project, { tab, planId, boardId, ...board }: Where): SheetRef {
+function refFor(project: Project, { tab, planId, frameId }: Where): SheetRef {
   const shown = shownTab(project, tab);
   if (shown === "setups") return setupSheet(openSetupId(project, planId) ?? "");
-  if (shown === "storyboards") {
-    if (board.boardView === "pages") return boardSheet(openBoardId(project, boardId) ?? "");
-    // With all frames showing there is no page to draw on, and nothing is drawn.
-    return frameSheet(openFrameId(project, board) ?? "");
-  }
+  // With all frames showing there is no page to draw on, and nothing is drawn.
+  if (shown === "storyboards") return frameSheet(openFrameId(project, { frameId }) ?? "");
   // A table has no page to draw on.
-  if (shown === "table") return boardSheet("");
+  if (shown === "table") return setupSheet("");
   return null;
 }
 
@@ -76,10 +68,8 @@ export function useSheetRef(): SheetRef {
   const around = useContext(SheetContext);
   const tab = useSessionStore((s) => s.tab);
   const planId = useSessionStore((s) => s.planId);
-  const boardId = useSessionStore((s) => s.boardId);
-  const boardView = useSessionStore((s) => s.boardView);
   const frameId = useSessionStore((s) => s.frameId);
-  const front = useProjectStore((s) => refFor(s.project, { tab, planId, boardId, boardView, frameId }));
+  const front = useProjectStore((s) => refFor(s.project, { tab, planId, frameId }));
   return around === undefined ? front : around;
 }
 

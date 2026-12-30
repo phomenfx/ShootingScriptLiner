@@ -1,29 +1,25 @@
 /*
  * Sheets: blank pages to draw on besides the script. A setup can have one (its
- * plan), a project has any number of storyboard pages, and each storyboard frame
- * is one.
+ * plan), and each storyboard frame is one.
  *
  * Drawing works on a "view" of the project where the sheet stands in for the
  * script: its marks, its one page and its guide lines. So a sheet's marks never
  * mix with the script's, and never count toward pages or coverage.
  */
-import { newId } from "../lib/ids";
 import { shotCaption } from "./captions";
-import { copySheet, findShot, unlinkMark, type Edit } from "./edits";
-import { blankSheet, planOf, roomOf, writePlan } from "./rooms";
+import { findShot, unlinkMark, type Edit } from "./edits";
+import { planOf, roomOf, writePlan } from "./rooms";
 import { allFrames, findFrame, frameSize, updateFrame } from "./frames";
 import { findSetup } from "./setups";
-import type { Board, Mark, Project, Sheet } from "./types";
+import type { Mark, Project, Sheet } from "./types";
 
-/** Which page is being drawn on: `setup:ID`, `board:ID`, `frame:ID`, or null for the script. */
-export type SheetRef = `setup:${string}` | `board:${string}` | `frame:${string}` | null;
+/** Which page is being drawn on: `setup:ID`, `frame:ID`, or null for the script. */
+export type SheetRef = `setup:${string}` | `frame:${string}` | null;
 
 export const setupSheet = (setupId: string): SheetRef => `setup:${setupId}`;
-export const boardSheet = (boardId: string): SheetRef => `board:${boardId}`;
 export const frameSheet = (frameId: string): SheetRef => `frame:${frameId}`;
 
 const idOf = (ref: string) => ref.slice(ref.indexOf(":") + 1);
-const isSetup = (ref: string) => ref.startsWith("setup:");
 export const isFrameSheet = (ref: SheetRef): boolean => !!ref?.startsWith("frame:");
 /** The frame a page is, if it is one. */
 export const frameIdOf = (ref: SheetRef): string | undefined => (ref && isFrameSheet(ref) ? idOf(ref) : undefined);
@@ -50,7 +46,6 @@ export function findSheet(project: Project, ref: SheetRef): Sheet | undefined {
     const frame = findFrame(project, idOf(ref))?.frame;
     return frame && { ...frameSize(project), marks: frame.marks, ...(frame.guides ? { guides: frame.guides } : {}) };
   }
-  if (!isSetup(ref)) return project.boards?.find((board) => board.id === idOf(ref))?.sheet;
   const found = findSetup(project, idOf(ref));
   return found ? planOf(project, found.setup) : undefined;
 }
@@ -98,10 +93,8 @@ export const updateSheet =
     if (!ref || !sheet) return project;
     const next = recipe(sheet);
     if (next === sheet) return project;
-    if (isSetup(ref)) return writePlan(idOf(ref), sheet, next)(project);
-    if (isFrameSheet(ref))
-      return updateFrame(idOf(ref), ({ guides: _before, ...frame }) => ({ ...frame, marks: next.marks, ...(next.guides ? { guides: next.guides } : {}) }))(project);
-    return { ...project, boards: project.boards!.map((board) => (board.id === idOf(ref) ? { ...board, sheet: next } : board)) };
+    if (!isFrameSheet(ref)) return writePlan(idOf(ref), sheet, next)(project);
+    return updateFrame(idOf(ref), ({ guides: _before, ...frame }) => ({ ...frame, marks: next.marks, ...(next.guides ? { guides: next.guides } : {}) }))(project);
   };
 
 /** Runs an edit on the view of a sheet, and puts what it did to marks and guide lines back in the sheet. */
@@ -130,68 +123,15 @@ export const onSheet =
     })(after);
   };
 
-/** Everything drawn on in the project: rooms, plans of setups, frames, then storyboard pages. */
+/** Everything drawn on in the project: rooms, plans of setups, then frames. */
 const allSheets = (project: Project): Pick<Sheet, "marks">[] => [
   ...(project.rooms ?? []).map((room) => room.sheet),
   ...project.scenes.flatMap((scene) => (scene.setups ?? []).flatMap((setup) => (setup.plan ? [setup.plan] : []))),
   ...allFrames(project),
-  ...(project.boards ?? []).map((board) => board.sheet),
 ];
 
 /** Every mark anywhere, on the script or a sheet. For what marks need, such as fonts and pictures. */
 export const everyMark = (project: Project): Mark[] => [...project.marks, ...allSheets(project).flatMap((sheet) => sheet.marks)];
-
-/* ---------- storyboard pages ---------- */
-
-/** The next free name: Page 1, Page 2… */
-function nextBoardName(project: Project): string {
-  const names = new Set((project.boards ?? []).map((board) => board.name));
-  let n = names.size + 1;
-  while (names.has(`Page ${n}`)) n += 1;
-  return `Page ${n}`;
-}
-
-export const createBoard = (project: Project, like?: Sheet): Board => ({
-  id: newId(),
-  name: nextBoardName(project),
-  sheet: like ? { ...blankSheet(), widthPt: like.widthPt, heightPt: like.heightPt } : blankSheet(),
-});
-
-/** Adds a page after another one, or at the end. */
-export const addBoard =
-  (board: Board, afterId?: string): Edit =>
-  (project) => {
-    const boards = [...(project.boards ?? [])];
-    const at = boards.findIndex((b) => b.id === afterId);
-    boards.splice(at < 0 ? boards.length : at + 1, 0, board);
-    return { ...project, boards };
-  };
-
-/** A copy of a page, right after it. */
-export const duplicateBoard =
-  (boardId: string, newBoardId: string): Edit =>
-  (project) => {
-    const board = project.boards?.find((b) => b.id === boardId);
-    return board ? addBoard({ id: newBoardId, name: nextBoardName(project), sheet: copySheet(board.sheet) }, boardId)(project) : project;
-  };
-
-export const renameBoard =
-  (boardId: string, name: string): Edit =>
-  (project) => {
-    const text = name.trim();
-    const board = project.boards?.find((b) => b.id === boardId);
-    if (!board || !text || board.name === text) return project;
-    return { ...project, boards: project.boards!.map((b) => (b === board ? { ...b, name: text } : b)) };
-  };
-
-export const deleteBoard =
-  (boardId: string): Edit =>
-  (project) => {
-    if (!project.boards?.some((b) => b.id === boardId)) return project;
-    const { boards, ...rest } = project;
-    const kept = boards!.filter((b) => b.id !== boardId);
-    return kept.length > 0 ? { ...rest, boards: kept } : rest;
-  };
 
 /* ---------- finding a change ---------- */
 
@@ -207,7 +147,6 @@ export function changedDrawing(before: Project, after: Project, open?: SheetRef)
   const refs: SheetRef[] = [
     ...after.scenes.flatMap((scene) => (scene.setups ?? []).map((setup) => setupSheet(setup.id))),
     ...allFrames(after).map((frame) => frameSheet(frame.id)),
-    ...(after.boards ?? []).map((board) => boardSheet(board.id)),
   ];
   // A page that came back counts too: it had no sheet before.
   const differs = (ref: SheetRef) => drawnOn(after, ref).some((part, i) => part !== drawnOn(before, ref)[i]);
@@ -221,7 +160,7 @@ function drawnOn(project: Project, ref: SheetRef): unknown[] {
     const frame = findFrame(project, idOf(ref))?.frame;
     return [frame?.marks, frame?.guides];
   }
-  if (!ref || !isSetup(ref)) return [findSheet(project, ref)];
+  if (!ref) return [];
   const setup = findSetup(project, idOf(ref))?.setup;
   return setup ? [setup.plan, setup.hidden, roomOf(project, setup)?.sheet] : [];
 }

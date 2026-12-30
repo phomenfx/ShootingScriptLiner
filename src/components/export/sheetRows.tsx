@@ -1,10 +1,10 @@
 /** The export window's choices for the storyboard, setups, gear list, takes and day report. */
 import type { ExportExtra } from "../../commands";
 import * as commands from "../../commands";
-import { FRAMES_PER_PAGE, hasSheets, SHEET_KINDS, type SheetKind } from "../../model/sheetPdf";
+import { hasSheets, MOST_FRAMES, SHEET_KINDS, turnStoryboard, type SheetKind } from "../../model/sheetPdf";
 import { reportDays } from "../../model/takeExports";
 import type { Project } from "../../model/types";
-import { Segmented, type Row } from "../settings/fields";
+import { NumberField, Segmented, type Row } from "../settings/fields";
 import { Choose, paperRow, sceneRow, Ticks } from "./exportParts";
 
 type Extra = { value: ExportExtra; set: (patch: Partial<ExportExtra>) => void };
@@ -12,8 +12,8 @@ type Extra = { value: ExportExtra; set: (patch: Partial<ExportExtra>) => void };
 const options = () => commands.sheetPdfOptions();
 const set = (patch: Partial<ReturnType<typeof options>>) => commands.changeExport("sheetPdf", patch);
 
-const paper = (kind: SheetKind): Row =>
-  paperRow(options().paper, (to) => set({ paper: to }), options().direction[kind], (turn) => set({ direction: { ...options().direction, [kind]: turn } }), kind === "storyboard");
+const paper = (kind: Exclude<SheetKind, "storyboard">): Row =>
+  paperRow(options().paper, (to) => set({ paper: to }), options().direction[kind], (turn) => set({ direction: { ...options().direction, [kind]: turn } }));
 
 const also = (project: Project, kind: SheetKind, extra: Extra): Row => ({
   label: "Also in this PDF",
@@ -32,24 +32,29 @@ const also = (project: Project, kind: SheetKind, extra: Extra): Row => ({
 const scenes = (project: Project): Row => sceneRow(project, options().sceneIds, (sceneIds) => set({ sceneIds }));
 
 export function storyboardRows(project: Project, extra: Extra): Row[] {
-  const { framesPerPage, sceneOnNewPage, boards } = options();
+  const { frameColumns, frameRows, sceneOnNewPage } = options();
   return [
     scenes(project),
     {
       label: "Frames on a page",
       hint: "What is written under them is chosen in Under frames, on the Storyboards tab.",
-      control: (id) => <Choose id={id} value={String(framesPerPage)} options={FRAMES_PER_PAGE.map((n) => ({ value: String(n), label: String(n) }))} onChange={(n) => set({ framesPerPage: Number(n) as typeof framesPerPage })} />,
+      control: (id) => (
+        <span className="set-inline">
+          <NumberField id={id} label="Columns of frames" value={frameColumns} min={1} max={MOST_FRAMES} unit="columns" onChange={(n) => set({ frameColumns: Math.round(n) })} />
+          <NumberField label="Rows of frames" value={frameRows} min={1} max={MOST_FRAMES} unit="rows" onChange={(n) => set({ frameRows: Math.round(n) })} />
+        </span>
+      ),
     },
     {
       label: "Extras",
       control: () => (
         <Ticks
-          items={[{ id: "sceneOnNewPage", label: "New page for each scene", on: sceneOnNewPage }, ...(project.boards?.length ? [{ id: "boards", label: "Board PDFs, after the frames", on: boards }] : [])]}
+          items={[{ id: "sceneOnNewPage", label: "New page for each scene", on: sceneOnNewPage }]}
           onTick={(id, on) => set({ [id]: on })}
         />
       ),
     },
-    paper("storyboard"),
+    paperRow(options().paper, (to) => set({ paper: to }), options().direction.storyboard, (turn) => set(turnStoryboard(project, options(), turn)), true),
     also(project, "storyboard", extra),
   ];
 }

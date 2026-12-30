@@ -1,4 +1,4 @@
-/* Search everything: scenes, shots, setups, storyboard frames and pages, and notes on the script. */
+/* Search everything: scenes, shots, setups, storyboard frames, and notes on the script. */
 import { frameCaption, frameLabels } from "./frames";
 import { sceneTitle, type Place } from "./projectCheck";
 import { choiceLabel } from "./registry";
@@ -51,7 +51,6 @@ export function searchAll(project: Project, query: string): SearchGroup[] {
     for (const frame of scene.frames ?? []) lookAtFrame(frame, place);
   }
   for (const frame of project.looseFrames ?? []) lookAtFrame(frame, "Unorganized");
-  for (const board of project.boards ?? []) look(inFrames, board.name, written(board.sheet.marks), { label: board.name, detail: "Page", to: { kind: "board", id: board.id } });
   for (const mark of project.marks) {
     if (mark.kind === "text" && mark.text) look(inNotes, "", [mark.text], { label: mark.text.replace(/\s+/g, " "), detail: `Page ${mark.page}`, to: { kind: "mark", id: mark.id } });
   }

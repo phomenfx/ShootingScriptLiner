@@ -10,7 +10,7 @@ import { roomOf } from "./rooms";
 import { dayTitle, setupsInShooting } from "./schedule";
 import { setupMinutes, setupsInScript, shotsOf, type FoundSetup } from "./setups";
 import { setupColumns, type SetupColumn } from "./setupTable";
-import { boardSheet, findSheet, frameSheet, setupSheet } from "./sheets";
+import { findSheet, frameSheet, setupSheet } from "./sheets";
 import { formatMinutes, joined, projectColumns, splitList } from "./shotTable";
 import type { Frame, Project, Scene } from "./types";
 
@@ -24,7 +24,8 @@ export const SHEET_KINDS: { id: SheetKind; label: string; file: string }[] = [
   { id: "gear", label: "Gear list", file: "gear-list" },
 ];
 
-export const FRAMES_PER_PAGE = [1, 2, 4, 6] as const;
+/** The most frames side by side on a page, and one below the other. */
+export const MOST_FRAMES = 6;
 
 /** "auto" turns the page whichever way makes the frames biggest; only the storyboard has it. */
 export type PageDirection = "auto" | "landscape" | "portrait";
@@ -35,10 +36,10 @@ export type SheetPdfOptions = {
   direction: Record<SheetKind, PageDirection>;
   /** Scenes to print; null prints every scene. */
   sceneIds: string[] | null;
-  framesPerPage: (typeof FRAMES_PER_PAGE)[number];
+  /** Frames side by side, and one below the other. */
+  frameColumns: number;
+  frameRows: number;
   sceneOnNewPage: boolean;
-  /** Storyboard pages, after the frames. */
-  boards: boolean;
   /** Setups: a sheet for each, the table of them, or that as a spreadsheet. */
   setupsAs: "sheets" | "table" | "csv";
   /** Setup sheets and the setup table: in script order or in shooting order. */
@@ -53,9 +54,9 @@ export const DEFAULT_SHEET_PDF: SheetPdfOptions = {
   paper: "letter",
   direction: { storyboard: "auto", setups: "landscape", setupTable: "landscape", gear: "portrait" },
   sceneIds: null,
-  framesPerPage: 6,
+  frameColumns: 3,
+  frameRows: 2,
   sceneOnNewPage: true,
-  boards: true,
   setupsAs: "sheets",
   setupOrder: "script",
   rooms: false,
@@ -86,7 +87,7 @@ const setupsOf = (project: Project, options: SheetPdfOptions): FoundSetup[] => {
 
 /** Whether there is anything of a kind to print. */
 export function hasSheets(project: Project, kind: SheetKind): boolean {
-  if (kind === "storyboard") return sceneFrames(project).length > 0 || !!project.boards?.length;
+  if (kind === "storyboard") return sceneFrames(project).length > 0;
   if (kind === "gear") return gearList(project).length > 0;
   return project.scenes.some((scene) => !!scene.setups?.length);
 }
@@ -134,26 +135,62 @@ const FOOT = SMALL_PT + 10;
 
 /* ---------- storyboard ---------- */
 
-const GRIDS: Record<SheetPdfOptions["framesPerPage"], [cols: number, rows: number][]> = {
-  1: [[1, 1]],
-  2: [[1, 2], [2, 1]],
-  4: [[2, 2], [4, 1], [1, 4]],
-  6: [[2, 3], [3, 2], [1, 6], [6, 1]],
-};
 const GAP = 16;
+/** From one line of words to the next, for each point of their size. */
+const LINE = 1.28;
 
-/** The page divided, and turned when the direction is left to it, so that the frames come out as big as they can. */
-export function frameGrid(paper: PaperId, perPage: SheetPdfOptions["framesPerPage"], ratio: number, textH: number, direction: PageDirection = "auto") {
-  const turns = direction === "auto" ? [true, false] : [direction === "landscape"];
-  const grids = turns.flatMap((landscape) =>
-    GRIDS[perPage].map(([cols, rows]) => {
-      const { widthPt, heightPt } = paperSize(paper, landscape);
-      const cellW = (widthPt - MARGIN * 2 - GAP * (cols - 1)) / cols;
-      const cellH = (heightPt - TOP - MARGIN - FOOT - GAP * (rows - 1)) / rows;
-      return { landscape, cols, rows, cellW, cellH, frameW: Math.min(cellW, (cellH - textH) / ratio) };
-    })
-  );
+/** The words under each frame: their size, the lines they get, and the room those take. */
+type Words = { size: number; details: number; caption: number; textH: number };
+
+/** Room for words only where some frame has them, and less of it when that leaves the frames too little. */
+function wordsIn(cellH: number, perPage: number, has: { number: boolean; details: boolean; caption: boolean }): Words {
+  const size = perPage === 1 ? 12 : perPage === 2 ? 10.5 : 9;
+  const most = perPage === 1 ? 5 : 3;
+  const tries = [...Array.from({ length: most }, (_, i) => ({ size, details: 2, caption: most - i })), { size, details: 1, caption: 1 }, { size: 7, details: 1, caption: 1 }];
+  const all = tries.map((one): Words => {
+    const details = has.details ? one.details : has.number ? 1 : 0;
+    const lines = details + (has.caption ? one.caption : 0);
+    return { ...one, details, textH: lines ? lines * one.size * LINE + 6 : 0 };
+  });
+  return all.find(({ textH }) => textH <= cellH * 0.45) ?? all[all.length - 1]!;
+}
+
+type Shape = Pick<SheetPdfOptions, "paper" | "direction" | "frameColumns" | "frameRows">;
+
+/** The page divided into columns and rows. When the direction is left to it, it is turned so that the frames come out biggest. */
+export function frameGrid({ paper, direction, frameColumns: cols, frameRows: rows }: Shape, ratio: number, has: { number: boolean; details: boolean; caption: boolean }) {
+  const turns = direction.storyboard === "auto" ? [true, false] : [direction.storyboard === "landscape"];
+  const grids = turns.map((landscape) => {
+    const { widthPt, heightPt } = paperSize(paper, landscape);
+    const cellW = (widthPt - MARGIN * 2 - GAP * (cols - 1)) / cols;
+    const cellH = (heightPt - TOP - MARGIN - FOOT - GAP * (rows - 1)) / rows;
+    const words = wordsIn(cellH, cols * rows, has);
+    return { landscape, cols, rows, cellW, cellH, words, frameW: Math.min(cellW, (cellH - words.textH) / ratio) };
+  });
   return grids.reduce((best, one) => (one.frameW > best.frameW + 0.5 ? one : best));
+}
+
+/** The frames to print, what is written under each, and the page they are laid out on. */
+function storyboardLayout(project: Project, options: SheetPdfOptions) {
+  const scenes = scenesOf(project, options).filter((scene) => scene.frames?.length);
+  const { widthPt, heightPt } = frameSize(project);
+  const ratio = heightPt / widthPt;
+  const texts = new Map<Frame, FrameText>(scenes.flatMap((scene) => scene.frames!.map((frame) => [frame, frameText(project, frame)] as const)));
+  const some = (part: keyof FrameText) => [...texts.values()].some((text) => text[part]);
+  return { scenes, ratio, texts, grid: frameGrid(options, ratio, { number: some("number"), details: some("details"), caption: some("caption") }) };
+}
+
+/** Turns the storyboard's pages. Columns and rows change places with them: 3 wide and 2 tall is 2 wide and 3 tall on an upright page. */
+export function turnStoryboard(project: Project, options: SheetPdfOptions, to: PageDirection): Partial<SheetPdfOptions> {
+  const turns = to !== "auto" && (to === "landscape") !== storyboardLayout(project, options).grid.landscape;
+  return { direction: { ...options.direction, storyboard: to }, ...(turns && { frameColumns: options.frameRows, frameRows: options.frameColumns }) };
+}
+
+/** Columns and rows for the "1, 2, 4 or 6 frames on a page" of older saves. */
+export function gridOfOld(perPage: unknown, direction: unknown): Partial<SheetPdfOptions> {
+  const upright = direction === "portrait";
+  const [frameColumns, frameRows] = perPage === 1 ? [1, 1] : perPage === 2 ? (upright ? [1, 2] : [2, 1]) : perPage === 4 ? [2, 2] : upright ? [2, 3] : [3, 2];
+  return { frameColumns, frameRows };
 }
 
 /** A frame's place on a page: what it takes up with its words, and in that the frame itself. */
@@ -163,23 +200,17 @@ export type FramePage = PrintPage & { places: FramePlace[]; sceneId?: string };
 
 /** The frames as they print, page by page. */
 export function framePages(project: Project, options: SheetPdfOptions, extra: PrintExtra): FramePage[] {
-  const scenes = scenesOf(project, options).filter((scene) => scene.frames?.length);
-  const { widthPt, heightPt } = frameSize(project);
-  const ratio = heightPt / widthPt;
-  const per = options.framesPerPage;
-  const size = per === 1 ? 12 : per === 2 ? 10.5 : 9;
-  const lh = size * 1.28;
+  const { scenes, ratio, texts, grid } = storyboardLayout(project, options);
+  const per = grid.cols * grid.rows;
+  const { size, textH, details: detailLines, caption: captionLines } = grid.words;
+  const lh = size * LINE;
   const measure = (bold: boolean) => (t: string) => extra.measure(t, size, bold);
-
-  // Room for text only where some frame has it: one or two lines of details, and the caption.
-  const texts = new Map<Frame, FrameText>(scenes.flatMap((scene) => scene.frames!.map((frame) => [frame, frameText(project, frame)] as const)));
-  const some = (has: (text: FrameText) => unknown) => [...texts.values()].some(has);
-  const captionLines = per === 1 ? 5 : 3;
-  const lines = (some((t) => t.details) ? 2 : some((t) => t.number) ? 1 : 0) + (some((t) => t.caption) ? captionLines : 0);
-  const textH = lines ? lines * lh + 6 : 0;
-  const grid = frameGrid(options.paper, per, ratio, textH, options.direction.storyboard);
   const page = paperSize(options.paper, grid.landscape);
   const frameH = grid.frameW * ratio;
+  const placeOf = (i: number) => {
+    const cellX = MARGIN + (i % grid.cols) * (grid.cellW + GAP);
+    return { cellX, x: cellX + (grid.cellW - grid.frameW) / 2, y: TOP + Math.floor(i / grid.cols) * (grid.cellH + GAP) };
+  };
 
   const groups: { title: string; frames: Frame[]; sceneId?: string }[] = options.sceneOnNewPage
     ? scenes.map((scene) => ({ title: sceneTitle(project, scene), frames: scene.frames!, sceneId: scene.id }))
@@ -191,9 +222,8 @@ export function framePages(project: Project, options: SheetPdfOptions, extra: Pr
       const ops: DrawOp[] = [];
       const places: FramePlace[] = [];
       frames.slice(n * per, (n + 1) * per).forEach((frame, i) => {
-        const cellX = MARGIN + (i % grid.cols) * (grid.cellW + GAP);
-        const x = cellX + (grid.cellW - grid.frameW) / 2;
-        let y = TOP + Math.floor(i / grid.cols) * (grid.cellH + GAP);
+        const { cellX, x, y: top } = placeOf(i);
+        let y = top;
         ops.push({ op: "sheet", ref: frameSheet(frame.id)!, x, y, w: grid.frameW });
         const text = texts.get(frame)!;
         // Upright frames are narrow: their words may use the whole cell.
@@ -204,25 +234,21 @@ export function framePages(project: Project, options: SheetPdfOptions, extra: Pr
         if (text.number || text.details) {
           const indent = text.number ? extra.measure(text.number, size, true) + size * 0.7 : 0;
           if (text.number) ops.push(textOp(left, y, text.number, size, { bold: true }));
-          const details = text.details ? fitLines(text.details, width - indent, 2, measure(false)) : [""];
+          const details = text.details ? fitLines(text.details, width - indent, detailLines, measure(false)) : [""];
           details.forEach((line, j) => line && ops.push(textOp(left + indent, y + j * lh, line, size, { gray: 0.3 })));
           y += details.length * lh;
         }
         if (text.caption) fitLines(text.caption, width, captionLines, measure(false)).forEach((line, j) => ops.push(textOp(left, y + j * lh, line, size)));
       });
+      // Places with no frame are boxes to draw in by hand.
+      for (let i = places.length; i < per; i++) {
+        const { x, y } = placeOf(i);
+        ops.push({ op: "frame", x, y, w: grid.frameW, h: frameH });
+      }
       return { ...page, ops, places, sceneId, title, right };
     })
   );
   return withTitles<FramePage>(pages, extra);
-}
-
-function storyboardPages(project: Project, options: SheetPdfOptions, extra: PrintExtra): PrintPage[] {
-  const boards = options.boards ? (project.boards ?? []) : [];
-  return [
-    ...framePages(project, options, extra),
-    // Whole pages print at their own size, with nothing added.
-    ...boards.map(({ id, sheet }): PrintPage => ({ widthPt: sheet.widthPt, heightPt: sheet.heightPt, ops: [{ op: "sheet", ref: boardSheet(id)!, x: 0, y: 0, w: sheet.widthPt }] })),
-  ];
 }
 
 /* ---------- setup sheets ---------- */
@@ -424,4 +450,4 @@ export function gearLayout(project: Project, options: SheetPdfOptions, extra: Pr
 
 /** The pages of the kinds that are drawn rather than listed. */
 export const drawnPages = (project: Project, kind: "storyboard" | "setups", options: SheetPdfOptions, extra: PrintExtra): PrintPage[] =>
-  kind === "storyboard" ? storyboardPages(project, options, extra) : setupPages(project, options, extra);
+  kind === "storyboard" ? framePages(project, options, extra) : setupPages(project, options, extra);

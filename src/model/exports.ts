@@ -4,7 +4,7 @@
  */
 import { DEFAULT_PDF_OPTIONS, type PdfExportOptions } from "./pdfOptions";
 import { daysToPrint, DEFAULT_SCHEDULE_PDF, type SchedulePdfOptions } from "./schedulePdf";
-import { DEFAULT_SHEET_PDF, hasSheets, SHEET_KINDS, type SheetPdfOptions } from "./sheetPdf";
+import { DEFAULT_SHEET_PDF, gridOfOld, hasSheets, MOST_FRAMES, SHEET_KINDS, type SheetPdfOptions } from "./sheetPdf";
 import { DEFAULT_SHOT_LIST_PDF, type ShotListPdfOptions } from "./shotListPdf";
 import { reportDays } from "./takeExports";
 import type { Project } from "./types";
@@ -57,13 +57,27 @@ function readDirections(raw: unknown): SheetPdfOptions["direction"] {
   return direction;
 }
 
+/** Saved columns and rows of frames, or those of an older save's number of frames on a page. */
+function readFrameGrid({ frameColumns, frameRows, framesPerPage }: Record<string, unknown>, direction: SheetPdfOptions["direction"]): Partial<SheetPdfOptions> {
+  if (framesPerPage !== undefined) return gridOfOld(framesPerPage, direction.storyboard);
+  const count = (value: unknown, usual: number) => (Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MOST_FRAMES ? (value as number) : usual);
+  return { frameColumns: count(frameColumns, DEFAULT_SHEET_PDF.frameColumns), frameRows: count(frameRows, DEFAULT_SHEET_PDF.frameRows) };
+}
+
+/** What setups and frames print with. */
+function readSheetPdf(saved: Record<string, unknown>): SheetPdfOptions {
+  const { framesPerPage: _old, ...rest } = saved;
+  const direction = readDirections(saved.direction);
+  return { ...DEFAULT_SHEET_PDF, ...rest, direction, ...readFrameGrid(saved, direction) };
+}
+
 /** Saved choices, with the defaults for what was added since. */
 export function readExportChoices(raw: unknown): Partial<ExportChoices> {
   const choices: Record<string, object> = {};
   if (!isRecord(raw)) return choices;
   for (const [group, usual] of Object.entries(DEFAULT_EXPORTS)) {
     const saved = raw[group];
-    if (isRecord(saved)) choices[group] = { ...usual, ...saved, ...(group === "sheetPdf" && { direction: readDirections(saved.direction) }) };
+    if (isRecord(saved)) choices[group] = group === "sheetPdf" ? readSheetPdf(saved) : { ...usual, ...saved };
   }
   return choices;
 }

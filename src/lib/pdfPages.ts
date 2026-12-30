@@ -77,6 +77,9 @@ export async function pageWriter(doc: PDFDocument, family: string, paint: MarkPa
     }
   };
 
+  /** The edge of a sheet or a frame. */
+  const outline = (page: PDFPage, x: number, y: number, width: number, height: number) => page.drawRectangle({ x, y, width, height, borderColor: grayscale(0.35), borderWidth: 0.75 });
+
   const drawOp = async (page: PDFPage, H: number, o: DrawOp, project: Project) => {
     if (o.op === "fill") page.drawRectangle({ x: o.x, y: H - o.y - o.h, width: o.w, height: o.h, color: o.color ? hexColor(o.color, o.amount) : grayscale(o.gray) });
     else if (o.op === "line") page.drawLine({ start: { x: o.x1, y: H - o.y1 }, end: { x: o.x2, y: H - o.y2 }, thickness: o.widthPt, color: grayscale(o.gray) });
@@ -85,6 +88,7 @@ export async function pageWriter(doc: PDFDocument, family: string, paint: MarkPa
       const at = (x: number, y: number) => ({ x: o.x + o.size * x, y: H - o.y - o.size * y });
       for (const [start, end] of o.ticked ? TICK : []) page.drawLine({ start: at(...start), end: at(...end), thickness: o.widthPt * 1.75, color: grayscale(0.1), lineCap: LineCapStyle.Round });
     }
+    else if (o.op === "frame") outline(page, o.x, H - o.y - o.h, o.w, o.h);
     else if (o.op === "dot") page.drawCircle({ x: o.x, y: H - o.y, size: o.r, color: hexColor(o.color) });
     else if (o.op === "text") {
       const { font, clean } = face(o.bold);
@@ -100,7 +104,7 @@ export async function pageWriter(doc: PDFDocument, family: string, paint: MarkPa
       await paint(page, 1, w, h, sheet.view, undefined, sheet);
       if (o.sizes) drawSizes(page, sheet, h);
       page.pushOperators(popGraphicsState());
-      page.drawRectangle({ x: o.x, y: H - o.y - h * k, width: o.w, height: h * k, borderColor: grayscale(0.35), borderWidth: 0.75 });
+      outline(page, o.x, H - o.y - h * k, o.w, h * k);
     }
   };
 
