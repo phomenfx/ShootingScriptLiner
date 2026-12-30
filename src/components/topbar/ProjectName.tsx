@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { UNTITLED } from "../../model/defaults";
 import { setName } from "../../model/edits";
 import { formatClock } from "../../model/shotTable";
 import { breakUndoGroup, isProjectUnsaved, useProjectStore } from "../../stores/projectStore";
@@ -21,7 +22,7 @@ export function ProjectName() {
       setDraft(name);
       return;
     }
-    const next = draft.trim() || "Untitled";
+    const next = draft.trim() || UNTITLED;
     setDraft(next);
     if (next === name) return;
     breakUndoGroup();
@@ -37,6 +38,13 @@ export function ProjectName() {
         value={draft}
         size={Math.max(8, Math.min(40, draft.length + 1))}
         spellCheck={false}
+        // The first click takes the whole name, to type over it. The next one places the cursor.
+        onMouseDown={(e) => {
+          if (e.button !== 0 || document.activeElement === e.currentTarget) return;
+          e.preventDefault();
+          e.currentTarget.focus();
+          e.currentTarget.select();
+        }}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {

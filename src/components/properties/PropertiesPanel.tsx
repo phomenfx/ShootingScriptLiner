@@ -159,13 +159,22 @@ function PropertiesBody() {
   return (
     <div className="pf">
       <div className="pf-scroll">
-        {project.scenes.length === 0 ? (
-          <ul className="pf-tips">
-            <li>Import your script PDF from the File menu.</li>
-            <li>Add a scene, then its shots, in the Outliner.</li>
-            <li>Pick the Line tool and drag down the page to line a shot.</li>
-            <li>Select a line here to link it to a shot.</li>
-          </ul>
+        {/* Until something is drawn on the script. */}
+        {whole.marks.length === 0 && !schedule ? (
+          <>
+            <p className="pf-empty pf-tips-title">Getting started</p>
+            <ol className="pf-tips">
+              <li>Import your script PDF.</li>
+              <li>Press Detect scenes in the Outliner, or add your own.</li>
+              <li>Pick the Line tool and drag down the page. Hold Ctrl to give the line a new shot.</li>
+              <li>Fill in the shot here.</li>
+              <li>Create overhead setups.</li>
+              <li>Organize your storyboards.</li>
+              <li>Plan your schedule, in the Table tab.</li>
+              <li>Take on set notes.</li>
+              <li>Export as PDF or CSV.</li>
+            </ol>
+          </>
         ) : (
           <p className="pf-empty">{schedule ? "Select a day, a scene, a setup, a shot or a time block." : "Select a scene, a shot, a frame or anything drawn on the page."}</p>
         )}

@@ -22,7 +22,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 - **Project check** (View menu or Alt+P) lists what is still open: shots with no line, lines with no shot, scenes with no shots, and text no line covers. Setups, times, days and storyboard frames are checked once you use them. Click an item to go to it.
 - **Search everything** (Ctrl+Shift+F) finds scenes, shots, setups, storyboard frames and notes from any tab.
 - **Add coverage**: right-click a scene and pick a pattern, like a master, singles and an insert. It finds who is in the scene and adds the shots in one step. Keep a scene's own shots as a pattern, or edit the patterns in Settings.
-- **Detect scenes** from the script's headings, using its printed scene numbers if it has them.
+- **Detect scenes** from the script's headings, using its printed scene numbers if it has them. The button is in the empty Outliner once a script is imported.
 
 ### Scenes and shots
 

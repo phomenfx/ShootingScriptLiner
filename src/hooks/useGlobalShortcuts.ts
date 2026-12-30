@@ -4,7 +4,7 @@ import { isProjectUnsaved, useProjectStore } from "../stores/projectStore";
 import { useSessionStore } from "../stores/sessionStore";
 import { usePrefsStore } from "../stores/prefsStore";
 import { fieldOn } from "../model/shotFields";
-import { COMMAND_BY_ID, comboFromEvent, commandForCombo, currentBindings, hasCtrl, type CommandId } from "../lib/shortcuts";
+import { isMac, COMMAND_BY_ID, comboFromEvent, commandForCombo, currentBindings, hasCtrl, type CommandId } from "../lib/shortcuts";
 
 export function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -96,8 +96,10 @@ export function useGlobalShortcuts() {
       if (id && !id.startsWith("tool.")) {
         const command = COMMAND_BY_ID[id as CommandId];
         const ctrl = hasCtrl(combo!);
-        // In a text field only Ctrl keys of commands meant for that act; the rest are typing.
-        if (typing && !(command.typing && ctrl)) return;
+        // On a Mac, Option and a number type a character.
+        const toTab = command.group === "Tabs" && e.altKey && !isMac();
+        // In a text field only the keys to other tabs and Ctrl keys of commands meant for that act; the rest are typing.
+        if (typing && !(command.typing && ctrl) && !toTab) return;
         if (command.group === "On set" && busyElsewhere(e)) return;
         // Keys without Ctrl wait while a dialog or menu is open.
         if (!ctrl && document.querySelector('[role="dialog"], [role="menu"]')) return;
@@ -105,6 +107,8 @@ export function useGlobalShortcuts() {
         // Paste with nothing copied inside the app: let the browser paste, so a copied picture arrives.
         if (id === "paste" && !commands.hasAppClipboard()) return;
         e.preventDefault();
+        // The box keeps what was typed before it goes.
+        if (typing && toTab) (e.target as HTMLElement).blur();
         ACTIONS[id as CommandId]();
         return;
       }

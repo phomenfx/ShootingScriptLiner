@@ -6,6 +6,7 @@ import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ChevronRight } from "lucide-react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { create } from "zustand";
+import { menuAim } from "../lib/menuAim";
 
 export type ContextMenuItem =
   | { label: string; shortcut?: string; disabled?: boolean; danger?: boolean; /** One of a set: marked when it is the current one. */ checked?: boolean; onSelect: () => void }
@@ -42,7 +43,7 @@ export function MenuRows({ items }: { items: ContextMenuItem[] }) {
       </Dropdown.Label>
     ) : "sub" in item ? (
       <Dropdown.Sub key={index}>
-        <Dropdown.SubTrigger className="menu-item">
+        <Dropdown.SubTrigger {...menuAim} className="menu-item">
           <span className="menu-text">{item.label}</span>
           <ChevronRight className="menu-shortcut" size={13} strokeWidth={1.75} aria-hidden="true" />
         </Dropdown.SubTrigger>
@@ -53,7 +54,7 @@ export function MenuRows({ items }: { items: ContextMenuItem[] }) {
         </Dropdown.Portal>
       </Dropdown.Sub>
     ) : (
-      <Dropdown.Item key={index} className={item.danger ? "menu-item menu-item-danger" : "menu-item"} disabled={item.disabled} onSelect={item.onSelect}>
+      <Dropdown.Item {...menuAim} key={index} className={item.danger ? "menu-item menu-item-danger" : "menu-item"} disabled={item.disabled} onSelect={item.onSelect}>
         {item.checked !== undefined && <span className="menu-mark">{item.checked ? "✓" : ""}</span>}
         <span className="menu-text">{item.label}</span>
         {item.shortcut && <span className="menu-shortcut">{item.shortcut}</span>}

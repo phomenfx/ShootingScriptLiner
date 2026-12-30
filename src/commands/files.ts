@@ -12,10 +12,10 @@ import { compareScript, describeScript, scriptMismatchMessage } from "../io/scri
 import { projectFileStem } from "../io/writeProject";
 import { loadPdfFromCache, savePdfToCache } from "../lib/pdfCache";
 import { assetBlob, clearAssets, loadMissingAssets, putAsset } from "../lib/assetStore";
-import { } from "../model/defaults";
+import { UNTITLED } from "../model/defaults";
 import { fitPicture, isLargePicture } from "../lib/fitPicture";
 import { clearAutosave, copyText, keepAsRestorePoint, readAutosave, startAutosave, type Autosave } from "../io/autosave";
-import { setScript, } from "../model/edits";
+import { setName, setScript } from "../model/edits";
 import { findHeadings, planScenes, usableHeadings, } from "../model/sceneDetect";
 import type { Project, ScriptInfo } from "../model/types";
 import { freshProject,
@@ -326,6 +326,15 @@ export async function saveZip(): Promise<void> {
 }
 
 /** Sets the script PDF the project is lined on. */
+/** A project nobody has named takes the name of its script's file. */
+export function nameAfterScript(fileName: string): void {
+  const name = fileName.replace(/\.pdf$/i, "").trim();
+  if (!name || project().name !== UNTITLED) return;
+  breakUndoGroup();
+  useProjectStore.getState().apply(setName(name));
+  breakUndoGroup();
+}
+
 export async function importPdf(file: File): Promise<void> {
   try {
     const script = await describeScript(await file.arrayBuffer(), file.name);
@@ -341,6 +350,7 @@ export async function importPdf(file: File): Promise<void> {
       if (warning && !(await confirm(warning, "Use this script"))) return;
     }
     await adoptScript(file, script);
+    nameAfterScript(file.name);
   } catch (error) {
     notify(errorText(error, "Could not read this PDF."));
   }

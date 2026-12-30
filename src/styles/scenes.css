@@ -454,19 +454,27 @@
   font-size: var(--font-size);
 }
 
-.scene-list-empty p {
-  margin: 0 0 0.5rem;
+/* The start of an empty project: like an empty tab, with its buttons under each other. */
+.scene-list .scene-list-start {
+  box-sizing: border-box;
+  min-height: calc(100% - 16px);
+  margin: 8px;
+  padding: 8px;
+  text-wrap: balance;
 }
 
-/* Empty list: the hint, then its buttons in a row. */
-div.scene-list-empty {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.scene-list-start .pdf-placeholder-actions {
+  flex-direction: column;
+  width: 11rem;
+  max-width: 100%;
+  margin-top: 6px;
 }
-div.scene-list-empty p {
-  flex-basis: 100%;
-  margin: 0 0 0.25rem;
+
+.scene-list-start button.tool-btn-main,
+.scene-list-start button.tool-btn-main:hover {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent-strong);
 }
 
 /* Setups in the Outliner. */

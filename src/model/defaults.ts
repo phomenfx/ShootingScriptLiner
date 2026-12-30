@@ -109,11 +109,14 @@ export function defaultSettings(): ProjectSettings {
 /** See Project.dataRevision. */
 export const DATA_REVISION = 1;
 
+/** What a project is called until someone names it. */
+export const UNTITLED = "Untitled";
+
 export function createProject(): Project {
   return {
     version: 2,
     dataRevision: DATA_REVISION,
-    name: "Untitled",
+    name: UNTITLED,
     settings: defaultSettings(),
     scenes: [],
     marks: [],

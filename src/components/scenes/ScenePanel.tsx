@@ -408,19 +408,22 @@ export function ScenePanel() {
           onContextMenu={rowMenu}
         >
           {project.scenes.length === 0 && (
-            <div className="scene-list-empty">
-              <p>No scenes yet. Add a scene, then add its shots.</p>
-              <button type="button" className="tool-btn" onClick={commands.newScene}>
-                Add a scene
-              </button>
-              <button type="button" className="tool-btn" onClick={() => session().setImportOpen(true)}>
-                Import shot list…
-              </button>
-              {project.script && (
-                <button type="button" className="tool-btn" onClick={() => void commands.detectScenes()}>
-                  Detect scenes from script
+            <div className="pdf-placeholder-inner scene-list-start">
+              <p className="pdf-placeholder-title">No scenes yet</p>
+              <p>{project.script ? "Find them in your script, or add your own." : "Add a scene, then add its shots."}</p>
+              <div className="pdf-placeholder-actions">
+                {project.script && (
+                  <button type="button" className="tool-btn-main" onClick={() => void commands.detectScenes()}>
+                    Detect scenes
+                  </button>
+                )}
+                <button type="button" onClick={commands.newScene}>
+                  Add a scene
                 </button>
-              )}
+                <button type="button" onClick={() => session().setImportOpen(true)}>
+                  Import shot list…
+                </button>
+              </div>
             </div>
           )}
           {project.scenes.length > 0 && !hasRows && (

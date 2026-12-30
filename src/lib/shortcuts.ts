@@ -145,7 +145,7 @@ export function comboFromEvent(e: Pick<KeyboardEvent, "key" | "code" | "ctrlKey"
   return isBindableKey(parts) ? join(parts) : null;
 }
 
-const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+export const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 /** How a key reads on screen: Cmd instead of Ctrl on a Mac. */
 export function formatCombo(combo: string, mac = isMac()): string {

@@ -1,5 +1,6 @@
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import type { ReactNode } from "react";
+import { menuAim } from "../../lib/menuAim";
 
 export type MenuEntry =
   | { kind: "separator" }
@@ -50,7 +51,7 @@ function MenuEntries({ entries }: { entries: MenuEntry[] }) {
         if (entry.kind === "sub") {
           return (
             <Dropdown.Sub key={index}>
-              <Dropdown.SubTrigger className="menu-item" disabled={entry.disabled}>
+              <Dropdown.SubTrigger {...menuAim} className="menu-item" disabled={entry.disabled}>
                 {hasMarks && <span className="menu-mark" />}
                 <span className="menu-text">{entry.label}</span>
                 <span className="menu-shortcut" aria-hidden="true">›</span>
@@ -66,6 +67,7 @@ function MenuEntries({ entries }: { entries: MenuEntry[] }) {
         if (entry.kind === "check") {
           return (
             <Dropdown.CheckboxItem
+              {...menuAim}
               className="menu-item"
               key={index}
               checked={entry.checked}
@@ -81,7 +83,7 @@ function MenuEntries({ entries }: { entries: MenuEntry[] }) {
         }
         if (entry.kind === "radio") {
           return (
-            <Dropdown.Item className="menu-item" key={index} role="menuitemradio" aria-checked={entry.checked} onSelect={entry.onSelect}>
+            <Dropdown.Item {...menuAim} className="menu-item" key={index} role="menuitemradio" aria-checked={entry.checked} onSelect={entry.onSelect}>
               <span className="menu-mark menu-mark-radio">{entry.checked ? "●" : ""}</span>
               <span className="menu-text">{entry.label}</span>
               {entry.shortcut && <span className="menu-shortcut">{entry.shortcut}</span>}
@@ -89,7 +91,7 @@ function MenuEntries({ entries }: { entries: MenuEntry[] }) {
           );
         }
         return (
-          <Dropdown.Item className="menu-item" key={index} disabled={entry.disabled} title={entry.hint} onSelect={entry.onSelect}>
+          <Dropdown.Item {...menuAim} className="menu-item" key={index} disabled={entry.disabled} title={entry.hint} onSelect={entry.onSelect}>
             {hasMarks && <span className="menu-mark" />}
             <span className="menu-text">{entry.label}</span>
             {entry.shortcut && <span className="menu-shortcut">{entry.shortcut}</span>}
