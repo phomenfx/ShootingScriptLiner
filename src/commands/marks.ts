@@ -7,7 +7,7 @@ import { newId } from "../lib/ids";
 import { removeGuides, shiftMarks, } from "../model/edits";
 import { isPlanKind, PLAN_NAMES, relettered } from "../lib/planItems";
 import { carrying, isJoined, isWall, pushWall, replaceWalls, resizeWall, withOpenings } from "../lib/planWalls";
-import { CLONE_NUDGE_PT, addMarks, cloneMark, findShot, tiedAsBefore, unlinkMark, updateMark, updateSettings } from "../model/edits";
+import { CLONE_NUDGE_PT, addMarks, cloneMark, findShot, tiedAsBefore, unlinkMark, updateMark, updateSettings, type Edit } from "../model/edits";
 import { outlineClipOf, } from "../model/outlineClipboard";
 import { markAsDefaults } from "../model/markDefaults";
 import type { Asset, Mark, } from "../model/types";
@@ -245,9 +245,14 @@ export function linkMarkToShot(markId: string, shotId: string): void {
  * empty, as one undo step. A linked mark follows the shot's color and text.
  */
 export function linkMarksToShot(markIds: string[], shotId: string): void {
-  const p = project();
   breakUndoGroup();
-  applyDrawing((current) =>
+  applyDrawing(linkMarks(markIds, shotId));
+  breakUndoGroup();
+}
+
+export const linkMarks =
+  (markIds: string[], shotId: string): Edit =>
+  (p) =>
     markIds.reduce(
       (acc, id) =>
         updateMark(id, (mark) => {
@@ -266,11 +271,8 @@ export function linkMarksToShot(markIds: string[], shotId: string): void {
           }
           return next;
         })(acc),
-      current
-    )
-  );
-  breakUndoGroup();
-}
+      p
+    );
 
 /** Selects every mark showing on the current page. */
 export function selectAllOnPage(): void {

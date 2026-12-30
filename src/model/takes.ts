@@ -7,14 +7,14 @@
 import { newId } from "../lib/ids";
 import { effectiveShot, type EffectiveShot } from "./captions";
 import { setupColor } from "./colors";
-import { findShot, updateShot, type Edit, type FoundShot } from "./edits";
+import { findShot, setShotOwn, updateShot, type Edit, type FoundShot } from "./edits";
 import { sceneNumber } from "./numbering";
 import { blockName, dayPlans, daysOf, everyTime, itemId, placeOf, putOnDay } from "./schedule";
 import { listOutline } from "./outline";
 import { shotText } from "./scheduleTable";
 import { EXTRA_FIELDS, fieldOn } from "./shotFields";
 import { shotIdLabel, type ListedShot } from "./shotList";
-import type { OnSetValues, Project, Shot, Take, TakeCamera } from "./types";
+import type { OnSetValues, Project, Shot, ShotOwn, Take, TakeCamera } from "./types";
 
 export const RATINGS = [
   { value: "best", label: "Best" },
@@ -39,8 +39,24 @@ export const plannedValue = <K extends OnSetField>({ scene, shot }: FoundShot, f
 /** What a shot is filmed with: what was typed on set, or else what was planned. */
 export const filmedValue = <K extends OnSetField>(found: FoundShot, field: K): OnSetValues[K] => found.shot.onSet?.[field] ?? plannedValue(found, field);
 
-/** Gives a shot its own value on set, or with none lets it follow the plan again. */
-export const setOnSet = <K extends OnSetField>(shotId: string, field: K, value: OnSetValues[K] | undefined): Edit =>
+/** Whether a field comes from the shot's setup or scene until it has its own. */
+export const isFollowed = (field: OnSetField): field is OnSetField & keyof ShotOwn => FOLLOWED.has(field);
+const FOLLOWED = new Set<string>(["movement", "system", "cameras", "audio", "fps", "sync", ...EXTRA_FIELDS.filter((f) => f.inherits).map((f) => f.id)]);
+
+/** Gives a shot its own value on set, or with none lets it follow the plan again. One added on set has no other plan, so there it is the plan. */
+export const setOnSet =
+  <K extends OnSetField>(shotId: string, field: K, value: OnSetValues[K] | undefined): Edit =>
+  (project) => {
+    if (!findShot(project, shotId)?.shot.unplanned || field === "continuity") return setFilmed(shotId, field, value)(project);
+    if (isFollowed(field)) return setShotOwn(shotId, field, value as never)(project);
+    return updateShot(shotId, (shot) => {
+      const next = { ...shot, [field]: value };
+      if (!value?.length) delete next[field as keyof Shot];
+      return next;
+    })(project);
+  };
+
+const setFilmed = <K extends OnSetField>(shotId: string, field: K, value: OnSetValues[K] | undefined): Edit =>
   updateShot(shotId, ({ onSet, ...shot }) => {
     const next = { ...onSet };
     if (value === undefined) delete next[field];
@@ -241,7 +257,7 @@ export const addUnplanned =
   (shot: Shot, after: FoundShot, dayId?: string): Edit =>
   (project) => {
     const { setupId, setupCamera } = after.shot;
-    const added: Shot = { ...shot, ...(setupId && { setupId }), ...(setupCamera !== undefined && { setupCamera }) };
+    const added: Shot = { ...shot, unplanned: true, ...(setupId && { setupId }), ...(setupCamera !== undefined && { setupCamera }) };
     const next = { ...project, scenes: project.scenes.map((scene) => (scene.id === after.scene.id ? { ...scene, shots: [...scene.shots, added] } : scene)) };
     const day = dayOn(project, after.shot.id, dayId);
     const place = everyTime(project, [after.shot.id]).map((id) => placeOf(project, id)!).find((one) => one.day.id === day);

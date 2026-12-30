@@ -39,16 +39,6 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
   const hasStroke = shape.shape !== "highlight";
   const fillable = isFillable(shape) || (shape.shape === "stamp" && capSupportsFill((shape.stamp ?? "arrow") as LineCap));
 
-  const link = (shotId: string) =>
-    step(
-      edits.updateMark(shape.id, (m) => {
-        if (m.kind !== "shape") return m;
-        if (!shotId) return edits.unlinkMark(project, m);
-        const { color: _color, ...rest } = m;
-        return { ...rest, shotId };
-      })
-    );
-
   /** Switching kind keeps the box; settings only the new kind uses get their usual starting values. */
   const setKind = (kind: string) =>
     step(
@@ -77,7 +67,7 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
     <>
       <div className="pf-scroll pf-drawn">
         <Group name="shape-kind" title={shape.shape === "path" ? "Path" : "Shape"}>
-          {onScript && <ShotRow project={project} shotId={shape.shotId ?? ""} onChange={link} />}
+          {onScript && <ShotRow project={project} ids={[shape.id]} shotId={shape.shotId ?? ""} />}
           {shape.shape === "path" && shape.path && (
             <Field label="Ends">
               <Segmented

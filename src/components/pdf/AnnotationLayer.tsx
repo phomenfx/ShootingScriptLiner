@@ -553,7 +553,11 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
       useSessionStore.getState().selectMarks([...before, ...found]);
       return;
     }
-    if (!shapeGestures.up(getPointUnclamped(e), e)) markDrag.up(getPointUnclamped(e), e);
+    if (!shapeGestures.up(getPointUnclamped(e), e) && markDrag.up(getPointUnclamped(e), e)) {
+      // A click with the Line tool picks what is under it.
+      const hit = topHit(e);
+      if (hit) selectMark(hit.id);
+    }
   };
 
   // The action bar sits beside whatever is selected: one mark of any kind, or several together.

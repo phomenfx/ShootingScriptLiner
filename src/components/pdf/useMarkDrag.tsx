@@ -1,5 +1,5 @@
 /* Drawing a line, and dragging lines, captions and notes: by their handles or as a whole. */
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import * as commands from "../../commands";
 import { addLine, addLineJoined, applyMarginContinuationTrim, replaceLine, updateText } from "../../drawing/marks";
 import { labelDragPatch } from "../../gestures/labelDrag";
@@ -9,12 +9,15 @@ import { toLegacyProject } from "../../legacy/legacyView";
 import { cloneLine, createLineFromShot, getLineFontFamily, getLineLabelBold, getLineScriptLabels, getTextDisplayText, getTextLabelBold } from "../../lib/annotationUtils";
 import { distance, normalizedToPx } from "../../lib/coords";
 import { inkLine } from "../../lib/ink";
+import { touchScale } from "../../lib/touch";
 import type { MarginTrimHint } from "../../lib/lineMarginContinuation";
 import { measureViewerText, viewerFontShorthand, type BoxHandle, type TextFrame } from "../../lib/textBox";
 import { shiftBox, unionBox, type Box, type Shift } from "../../model/arrange";
 import * as edits from "../../model/edits";
+import { shotIdLabel } from "../../model/shotList";
+import type { FoundHeading } from "../../model/sceneDetect";
 import { applyDrawing, drawing } from "../../stores/drawing";
-import { breakUndoGroup } from "../../stores/projectStore";
+import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import type { LineAnnotation, NormalizedPoint, TextAnnotation } from "../../types/annotations";
 import type { Project as DrawnProject } from "../../types/project";
@@ -45,6 +48,9 @@ function trimmedFrom({ handle, origin }: Extract<MarkDrag, { type: "handle" }>):
   if (handle.kind !== "vertex") return "center";
   return handle.index === 0 ? "start" : handle.index === origin.points.length - 1 ? "end" : "center";
 }
+
+/** A press that moves less than this, in pixels on screen, is a click. */
+const CLICK_PX = 3;
 
 export function useMarkDrag({
   project,
@@ -77,8 +83,10 @@ export function useMarkDrag({
   const activeTool = useSessionStore((s) => s.activeTool);
   const linkedShotId = useSessionStore((s) => (onScript && s.selection?.kind === "shot" ? s.selection.ids[0] : undefined));
   const dragRef = useRef<MarkDrag | null>(null);
-  /** The line being drawn, on to the pointer. */
-  const [drawn, setDrawn] = useState<{ start: NormalizedPoint; end: NormalizedPoint } | null>(null);
+  /** The line being drawn, on to the pointer, and whether it gets a new shot. */
+  const [drawn, setDrawn] = useState<{ start: NormalizedPoint; end: NormalizedPoint; newShot: boolean } | null>(null);
+  /** The script's headings, which say what scene a line starts in. Read when the first line is begun. */
+  const [headings, setHeadings] = useState<FoundHeading[] | null>(null);
   /** The pointer while drawing a line, after lining up. */
   const drawEnd = useRef<NormalizedPoint | null>(null);
 
@@ -94,7 +102,9 @@ export function useMarkDrag({
   const begin = (drag: MarkDrag) => {
     dragRef.current = drag;
     drawEnd.current = null;
-    if (drag.type === "draw") setDrawn({ start: drag.start, end: drag.start });
+    if (drag.type !== "draw") return;
+    setDrawn({ start: drag.start, end: drag.start, newShot: false });
+    if (onScript) void commands.scriptHeadings().then(setHeadings);
   };
 
   const moveNote = (drag: Extract<MarkDrag, { type: "note-move" }>, dx: number, dy: number, page: { w: number; h: number; scale: number }, e: ReactPointerEvent) => {
@@ -140,7 +150,7 @@ export function useMarkDrag({
     if (drag.type === "draw") {
       const endFor = (at: NormalizedPoint) => drawPreviewEnd(drag.start, at, snapDegrees, e.shiftKey);
       drawEnd.current = pullPointer(pu, [], e, (at) => [endFor(at)]);
-      setDrawn({ start: drag.start, end: endFor(drawEnd.current) });
+      setDrawn({ start: drag.start, end: endFor(drawEnd.current), newShot: onScript && (e.ctrlKey || e.metaKey) });
       return;
     }
     if (drag.type === "handle") {
@@ -158,11 +168,13 @@ export function useMarkDrag({
     else dragLabel(drag, dx, dy, px.scale);
   };
 
-  /** Adds the line that was drawn. Returns its id when the margin rule applies to it. */
-  const finishLine = (start: NormalizedPoint, end: NormalizedPoint, e: ReactPointerEvent): string | null => {
+  /** Where a line starts: its top end, whichever way it was drawn. */
+  const lineStart = (start: NormalizedPoint, end: NormalizedPoint, found: FoundHeading[]) => ({ page: pageNum, y: Math.min(start.y, end.y), headings: found });
+
+  /** Adds the line that was drawn, with a new shot in the scene it starts in when headings are given. Returns its id when the margin rule applies to it. */
+  const finishLine = (start: NormalizedPoint, end: NormalizedPoint, forNewShot?: FoundHeading[]): string | null => {
     if (onFrame) {
       const at = (n: NormalizedPoint) => ({ x: n.x * width * ptPerPx, y: n.y * height * ptPerPx });
-      if (distance(normalizedToPx(start, width, height), normalizedToPx(end, width, height)) < 3) return null;
       const line = inkLine(drawing(), [at(start), at(end)], useSessionStore.getState().ink, activeTool === "arrow");
       breakUndoGroup();
       applyDrawing(edits.addMarks([line]));
@@ -170,9 +182,9 @@ export function useMarkDrag({
       useSessionStore.getState().select("mark", line.id);
       return null;
     }
-    if (onScript && (e.ctrlKey || e.metaKey)) {
-      // Ctrl+drag: a new shot for this line, in one undo step.
-      const shotId = commands.newShotForLine();
+    if (forNewShot) {
+      // The shot and its line are one undo step.
+      const shotId = commands.newShotForLine(lineStart(start, end, forNewShot));
       const line = createLineFromShot(pageNum, [start, end], toLegacyProject(drawing()), shotId);
       addLineJoined(line);
       return line.id;
@@ -182,25 +194,36 @@ export function useMarkDrag({
     return line.id;
   };
 
-  const up = (pu: NormalizedPoint, e: ReactPointerEvent) => {
+  /** Ends the drag. True when it was only a click with a drawing tool, which draws nothing. */
+  const up = (pu: NormalizedPoint, e: ReactPointerEvent): boolean => {
     const drag = dragRef.current;
-    if (!drag) return;
+    if (!drag) return false;
     cancel();
+    // Lines run past the margin only on the script.
+    const trim = (id: string | null, from: MarginTrimHint) => {
+      if (id && onScript) applyMarginContinuationTrim(id, pageHeightPt, from);
+    };
+    if (drag.type === "draw") {
+      if (distance(normalizedToPx(drag.start, width, height), normalizedToPx(pu, width, height)) < CLICK_PX * touchScale()) return true;
+      const end = finishDrawEnd(drag.start, drawEnd.current ?? pu, snapDegrees, e.shiftKey);
+      // Ctrl+drag: a new shot for this line.
+      if (onScript && (e.ctrlKey || e.metaKey)) void commands.scriptHeadings().then((found) => trim(finishLine(drag.start, end, found), "drawEnd"));
+      else trim(finishLine(drag.start, end), "drawEnd");
+      return false;
+    }
     let changed: string | null = null;
-    let from: MarginTrimHint = "drawEnd";
-    if (drag.type === "draw") changed = finishLine(drag.start, finishDrawEnd(drag.start, drawEnd.current ?? pu, snapDegrees, e.shiftKey), e);
-    else if (drag.type === "alt-clone") {
+    let from: MarginTrimHint = "center";
+    if (drag.type === "alt-clone") {
       const copy = cloneLine(drag.origin, pageNum);
       copy.points = clonedLinePoints(drag.origin.points, pu);
       addLine(copy);
       changed = copy.id;
-      from = "center";
     } else if (drag.type === "handle") {
       changed = drag.origin.id;
       from = trimmedFrom(drag);
     }
-    // Lines run past the margin only on the script.
-    if (changed && onScript) applyMarginContinuationTrim(changed, pageHeightPt, from);
+    trim(changed, from);
+    return false;
   };
   const cancel = () => {
     dragRef.current = null;
@@ -208,9 +231,25 @@ export function useMarkDrag({
   };
 
   const [a, b] = drawn ? [normalizedToPx(drawn.start, width, height), normalizedToPx(drawn.end, width, height)] : [];
+  /** The number of the shot it will be, over its top end. */
+  const number = useMemo(() => {
+    if (!drawn || !onScript) return "";
+    if (drawn.newShot) return headings ? commands.nextShotLabel(lineStart(drawn.start, drawn.end, headings)) : "";
+    const { project: whole } = useProjectStore.getState();
+    const found = edits.findShot(whole, linkedShotId);
+    return found ? shotIdLabel(whole, found.sceneIndex, found.shotIndex) : "";
+  }, [drawn, headings, linkedShotId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const top = a && b && (a.y <= b.y ? a : b);
   /** The line being drawn. */
   const layer: ReactNode = a && b && (
-    <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#4a9eff" strokeWidth={2 * labelScale} strokeDasharray={`${4 * labelScale} ${4 * labelScale}`} pointerEvents="none" />
+    <g pointerEvents="none">
+      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#4a9eff" strokeWidth={2 * labelScale} strokeDasharray={`${4 * labelScale} ${4 * labelScale}`} />
+      {number && (
+        <text x={top!.x} y={top!.y - 4 * labelScale} fill="#4a9eff" fontSize={project.defaultLine.fontSizePt * labelScale} fontFamily={project.defaultLine.fontFamily} fontWeight={700} textAnchor="middle">
+          {number}
+        </text>
+      )}
+    </g>
   );
   return { begin, move, up, cancel, layer };
 }

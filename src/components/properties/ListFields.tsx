@@ -6,7 +6,7 @@
 import { X } from "lucide-react";
 import { useId, useState, type KeyboardEvent } from "react";
 import { updateSettings } from "../../model/edits";
-import { rememberSuggestions, suggestionsFor, type SuggestionField } from "../../model/suggestions";
+import { remembersTyped, rememberSuggestions, suggestionsFor, type SuggestionField } from "../../model/suggestions";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 
@@ -43,9 +43,10 @@ export function useOptionList({ label, options, typed, chosen, tags, onPick }: O
       else show(true);
     } else if (e.key === "Enter" && showing && shown[active] !== undefined) onPick(shown[active]);
     else if (e.key === "Escape" && showing) {
-      e.stopPropagation();
       show(false);
     } else return false;
+    // The key is used up: a table's cell around the field doesn't act on it too.
+    e.stopPropagation();
     e.preventDefault();
     return true;
   };
@@ -143,11 +144,16 @@ type TagInputProps = {
   /** Shown text for a stored value, when they differ (tag keys). */
   display?: (value: string) => string;
   onChange: (values: string[]) => void;
+  /** Takes the keyboard at once, with this typed already. */
+  typed?: string;
 };
 
-/** A field of tags with a list. Enter or a semicolon adds one; Backspace on an empty box removes the last. */
-export function TagInput({ values, label, placeholder = "Add…", suggestions, display = (v) => v, onChange }: TagInputProps) {
-  const [draft, setDraft] = useState("");
+/** What ends a tag while typing. */
+const BREAK = /[;,]/;
+
+/** A field of tags with a list. Enter, a comma or a semicolon adds one; Backspace on an empty box removes the last. */
+export function TagInput({ values, label, placeholder = "Add…", suggestions, display = (v) => v, onChange, typed }: TagInputProps) {
+  const [draft, setDraft] = useState(typed ?? "");
   const change = (next: string[]) => {
     breakUndoGroup();
     onChange(next);
@@ -157,7 +163,7 @@ export function TagInput({ values, label, placeholder = "Add…", suggestions, d
     setDraft("");
     list.show(true);
     const next = [...values];
-    for (const part of text.split(";").map((p) => p.trim())) {
+    for (const part of text.split(BREAK).map((p) => p.trim())) {
       if (part && !next.some((v) => same(display(v), part))) next.push(suggestions.find((s) => same(s, part)) ?? part);
     }
     if (next.length > values.length) change(next);
@@ -189,6 +195,7 @@ export function TagInput({ values, label, placeholder = "Add…", suggestions, d
       ))}
       <input
         aria-label={label}
+        autoFocus={typed !== undefined}
         {...list.inputProps}
         value={draft}
         placeholder={placeholder}
@@ -196,7 +203,7 @@ export function TagInput({ values, label, placeholder = "Add…", suggestions, d
         onMouseDown={() => list.show(true)}
         onChange={(e) => {
           list.show(true);
-          if (e.target.value.includes(";")) add(e.target.value);
+          if (BREAK.test(e.target.value)) add(e.target.value);
           else setDraft(e.target.value);
         }}
         onBlur={() => {
@@ -205,8 +212,8 @@ export function TagInput({ values, label, placeholder = "Add…", suggestions, d
         }}
         onKeyDown={(e) => {
           if (list.onKeyDown(e)) return;
-          if (e.key === "Enter" && draft.trim()) {
-            e.preventDefault();
+          if ((e.key === "Enter" || e.key === "Tab") && draft.trim()) {
+            if (e.key === "Enter") e.preventDefault();
             add(draft);
           } else if (e.key === "Backspace" && draft === "" && values.length > 0) change(values.slice(0, -1));
         }}
@@ -218,6 +225,7 @@ export function TagInput({ values, label, placeholder = "Add…", suggestions, d
 
 /** Adds typed values to the project's list for a field. */
 export function rememberTyped(field: SuggestionField, values: string[]) {
+  if (!remembersTyped(field)) return;
   const { project, apply } = useProjectStore.getState();
   const list = suggestionsFor(project, field, usePrefsStore.getState().suggestionDefaults);
   if (rememberSuggestions(project.settings, field, list, values) !== project.settings) apply(updateSettings((s) => rememberSuggestions(s, field, list, values)));

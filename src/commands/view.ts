@@ -16,6 +16,7 @@ import { isOnSet, useSessionStore } from "../stores/sessionStore";
 import { isFrameSheet } from "../model/sheets";
 import type { ViewerLayoutMode } from "../types/viewerLayout";
 import { scriptFileForExport } from "./exporting";
+import { scriptLayout } from "./find";
 import { notify, project, session } from "./shared";
 import { forgetSharedChange } from "./rooms";
 import { closeFrame, drawnFrameId } from "./frames";
@@ -39,19 +40,11 @@ export function jumpToShot(shotId: string): boolean {
   return true;
 }
 
-/** Headings read from the script text, kept while the same script stays open. */
-let headingCache: { key: string; found: FoundHeading[] } | null = null;
-
-async function scriptHeadings(): Promise<FoundHeading[]> {
-  const file = await scriptFileForExport();
-  if (!file) return [];
-  const key = `${file.name}:${file.size}`;
-  if (headingCache?.key === key) return headingCache.found;
+/** Headings in the script's own text, with where they are. None when it can't be read. */
+export async function scriptHeadings(): Promise<FoundHeading[]> {
   try {
-    const { readScriptLines } = await import("../io/scriptText");
-    const found = findHeadings(await readScriptLines(file));
-    headingCache = { key, found };
-    return found;
+    const file = await scriptFileForExport();
+    return file ? findHeadings((await scriptLayout(file)).map(({ lines }) => lines)) : [];
   } catch {
     return [];
   }

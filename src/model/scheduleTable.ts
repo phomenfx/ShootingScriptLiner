@@ -75,6 +75,7 @@ const shotColumn = (column: TableColumn): DayColumn => ({
   label: column.label,
   width: column.width,
   readOnly: column.readOnly,
+  tags: column.tags,
   cycles: column.cycles,
   read: (project, scene, row) => sharedValue(column, project, scene, cellShots(row)),
   write:

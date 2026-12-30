@@ -29,27 +29,36 @@ beforeEach(() => {
 });
 
 describe("the shot that is up", () => {
-  it("is the first left, the one selected, or the first left of a selected setup", () => {
+  it("is the first left, or the one picked in the day's list", () => {
     expect([up(), now().dayId]).toEqual(["a", "one"]);
+    commands.setShotStatus("a", "shot");
+    expect(up()).toBe("b");
     commands.pickSetShot("c");
     expect(up()).toBe("c");
-    commands.setShotStatus("a", "shot");
-    openSchedule();
-    session().select("setup", "x");
-    commands.showTab("onset");
-    expect(up()).toBe("b");
     commands.pickSetDay(undefined);
     expect([up(), now().dayId]).toEqual(["d", undefined]);
   });
 
-  it("comes along from a line on the script, and to the schedule", () => {
-    useProjectStore.getState().apply((p) => ({ ...p, marks: [{ id: "m", kind: "text", page: 1, x: 0, y: 0, text: "", shotId: "c" } as never] }));
-    commands.showTab("script");
-    session().select("mark", "m");
-    commands.showTab("onset");
-    expect(up()).toBe("c");
+  it("is the same again after another tab, where it was picked or not", () => {
+    commands.pickSetShot("c");
     openSchedule();
     expect(session().selection).toEqual({ kind: "shot", ids: ["c"] });
+    session().select("shot", "b");
+    commands.showTab("onset");
+    expect(up()).toBe("c");
+    // The day too, and its sound.
+    commands.pickSetDay(undefined);
+    commands.showTab("script");
+    session().select("setup", "x");
+    commands.showTab("onset");
+    expect([up(), now().dayId]).toEqual(["d", undefined]);
+    commands.showSound();
+    commands.showTab("script");
+    session().select("shot", "a");
+    commands.showTab("onset");
+    expect(now().sound).toBe(true);
+    commands.openOnSet("b", "one");
+    expect([up(), now().dayId, now().sound]).toEqual(["b", "one", false]);
   });
 
   it("goes on to the next one left when filmed, as one step", () => {

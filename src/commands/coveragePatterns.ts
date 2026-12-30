@@ -11,11 +11,8 @@ export const coveragePatterns = (): CoveragePattern[] => usePrefsStore.getState(
 
 export const openCoverage = (sceneId: string): void => session().setCoverageFor(sceneId);
 
-/** The project's cast: the list in Settings, then anyone else in a shot. */
-export const castList = (): string[] => {
-  const p = project();
-  return [...new Set([...suggestionsFor(p, "cast", usePrefsStore.getState().suggestionDefaults), ...p.scenes.flatMap((scene) => scene.shots.flatMap((shot) => shot.cast ?? []))])];
-};
+/** The project's cast: whoever is in it, then names added in Settings. */
+export const castList = (): string[] => suggestionsFor(project(), "cast", {});
 
 /** Who is in a scene, from its shots, plans and the script's text. */
 export async function peopleOfScene(sceneId: string): Promise<string[]> {

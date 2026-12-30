@@ -4,13 +4,13 @@
  */
 import { cameraNames, effectiveSetup } from "./captions";
 import { choiceLabel, keyForText } from "./registry";
-import { EXTRA_FIELDS, fieldOn } from "./shotFields";
+import { EXTRA_FIELDS, fieldOn, type SceneList } from "./shotFields";
 import { sceneNumber } from "./numbering";
 import { roomOf } from "./rooms";
 import { dayText, daysOf, moveInShooting, sendToTyped, setupItems, setupsInShooting, setupStarts } from "./schedule";
 import { findSetup, setSetupValue, setupMinutes, setupNamed, shotsOf, updateSetup } from "./setups";
 import { shotIdLabel } from "./shotList";
-import { camerasFromLenses, camerasFromNames, formatClock, formatMinutes, joined, lensText, parseMinutes, splitList, type CellValue, type TableColumn } from "./shotTable";
+import { camerasFromLenses, camerasFromNames, formatClock, formatMinutes, joined, lensText, parseMinutes, splitList, splitTags, type CellValue, type TableColumn } from "./shotTable";
 import type { CameraRow, Project, Scene, Setup, SetupDefaults } from "./types";
 
 export type SetupColumn = TableColumn<Setup>;
@@ -66,7 +66,7 @@ function valueColumn<K extends keyof SetupDefaults>(
   };
 }
 
-const list = (field: "movement" | "system" | "audio", label: string, width: number) => valueColumn(field, field, label, width, (v) => joined(v), (t) => splitList(t));
+const list = (field: "movement" | "system" | "audio" | SceneList, label: string, width: number): SetupColumn => ({ ...valueColumn(field, field, label, width, (v) => joined(v), (t) => splitTags(t)), tags: field });
 
 const COLUMNS: SetupColumn[] = [
   { id: "setup", label: "Setup", width: 5.5, read: (_p, _s, setup) => ({ text: setup.name }), write: (_p, setup, text) => renameSetup(setup.id, text) },
@@ -102,7 +102,7 @@ const COLUMNS: SetupColumn[] = [
   list("system", "System", 7),
   ...EXTRA_FIELDS.flatMap((f): SetupColumn[] => {
     if (!f.inherits) return [];
-    return [f.list ? valueColumn(f.id, f.id, f.label, f.width, (v) => joined(v), (t) => splitList(t)) : valueColumn(f.id, f.id, f.label, f.width, (v) => v ?? "", (t) => t.trim())];
+    return [f.list ? list(f.id, f.label, f.width) : valueColumn(f.id, f.id, f.label, f.width, (v) => v ?? "", (t) => t.trim())];
   }),
   list("audio", "Audio", 6),
   valueColumn("fps", "fps", "FPS", 3.5, (v) => v ?? "", (t) => t.trim()),

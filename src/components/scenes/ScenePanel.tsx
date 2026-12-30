@@ -13,6 +13,7 @@ import * as edits from "../../model/edits";
 import { findFrame } from "../../model/frames";
 import type { Level } from "../../model/levels";
 import { listOutline, type Outline } from "../../model/outline";
+import { choiceEntries, choiceLabel } from "../../model/registry";
 import { whichDays } from "../../model/schedule";
 import { findSetup, setupOf } from "../../model/setups";
 import { fieldOn } from "../../model/shotFields";
@@ -203,7 +204,39 @@ const SceneGroup = memo(function SceneGroup({ listed, project, where, levels, un
   );
 }, sameGroup);
 
-/** Right-click on a row: selects it, then offers what can be done with it. */
+/** Rows that give several shots a status or priority. */
+function choiceMenu(project: Project, field: "status" | "priority", shotIds: string[]): ContextMenuItem[] {
+  if (!fieldOn(project, field)) return [];
+  const { lists } = project.settings;
+  const now = new Set(shotIds.map((id) => edits.findShot(project, id)?.shot[field]));
+  const set = (value: string) => step((p) => shotIds.reduce((next, id) => edits.updateShot(id, (shot) => ({ ...shot, [field]: value }))(next), p));
+  return [
+    {
+      label: field === "status" ? "Status" : "Priority",
+      sub: choiceEntries(field, lists).map(({ key }) => ({ label: choiceLabel(field, key, lists), checked: now.size === 1 && now.has(key), onSelect: () => set(key) })),
+    },
+  ];
+}
+
+/** Right-click on one of several picked shots: only what works on all of them. */
+function shotsMenu(e: MouseEvent, project: Project, shotIds: string[]) {
+  const setups = fieldOn(project, "setup") ? setupMenu(project, shotIds) : [];
+  openContextMenu(e, [
+    { heading: plural(shotIds.length, "shot") },
+    { label: "Cut", shortcut: keysFor("cut"), onSelect: commands.cut },
+    { label: "Copy", shortcut: keysFor("copy"), onSelect: commands.copy },
+    { label: "Duplicate", shortcut: keysFor("duplicate"), onSelect: commands.duplicateSelection },
+    "separator",
+    ...choiceMenu(project, "status", shotIds),
+    ...choiceMenu(project, "priority", shotIds),
+    ...(setups.length > 0 ? [{ label: "Setup", sub: setups }] : []),
+    { label: "Hide on the script", shortcut: keysFor("hideShot"), onSelect: commands.hideSelectedShot },
+    "separator",
+    { label: "Delete shots", shortcut: "Del", danger: true, onSelect: commands.deleteSelection },
+  ]);
+}
+
+/** Right-click on a row: selects it, unless it is one of several picked, then offers what can be done. */
 function rowMenu(e: MouseEvent) {
   const row = (e.target as Element).closest<HTMLElement>("[data-shot-id], [data-setup-id], [data-scene-id]");
   if (!row) return;
@@ -241,6 +274,8 @@ function rowMenu(e: MouseEvent) {
   ];
 
   if (shotId) {
+    const { selection } = session;
+    if (selection?.kind === "shot" && selection.ids.length > 1 && selection.ids.includes(shotId)) return shotsMenu(e, project, selection.ids);
     session.select("shot", shotId);
     const setups: ContextMenuItem[] = fieldOn(project, "setup") ? [{ label: "Setup", sub: setupMenu(project, [shotId]) }] : [];
     const show: ContextMenuItem[] = [...setups, "separator", { label: "Show on script", onSelect: () => void commands.jumpToShot(shotId) }, ...boardLinks(project, shotId)];

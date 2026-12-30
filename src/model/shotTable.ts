@@ -13,6 +13,7 @@ import { sceneNumber } from "./numbering";
 import { linkShotByName, pickCamera, setupOf } from "./setups";
 import { daysOf, daysText, everyTime, placeOf, sendToTyped } from "./schedule";
 import { shotIdLabel } from "./shotList";
+import type { SuggestionField } from "./suggestions";
 import type { CameraRow, CustomField, ListEntry, Project, Scene, ShootDay, Shot, ShotOwn } from "./types";
 
 export type CellValue = {
@@ -33,6 +34,8 @@ export type TableColumn<Row = Shot> = {
   width: number;
   /** Read-only cells cannot be typed in or pasted into. */
   readOnly?: boolean;
+  /** Holds tags, and offers this list while typing. */
+  tags?: SuggestionField | "tags";
   /** Cycles on click instead of opening an editor. */
   cycles?: "status" | "priority" | "check";
   /** What the column sorts by, when that isn't its text. */
@@ -51,7 +54,12 @@ export const splitList = (text: string) =>
     .split(/[;\n]/)
     .map((part) => part.trim())
     .filter(Boolean);
+/** Tags, where a comma ends one as well. */
+export const splitTags = (text: string) => splitList(text.replace(/,/g, ";"));
 export const joined = (values: string[] | undefined) => (values ?? []).filter(Boolean).join(SEP);
+
+/** Text of tags that are all done, so what is typed next is another. */
+export const endTag = (text: string) => (text ? text + SEP : "");
 
 /** Sets a shot field; empty text removes it. */
 const setField =
@@ -81,8 +89,9 @@ function listColumn(id: "cast" | ShotList, label: string, width: number): TableC
     id,
     label,
     width,
+    tags: id as SuggestionField,
     read: (_p, _s, shot) => ({ text: joined(shot[id]), chips: shot[id] ?? [] }),
-    write: (_p, shot, text) => setField(id, splitList(text))(shot.id),
+    write: (_p, shot, text) => setField(id, splitTags(text))(shot.id),
   };
 }
 
@@ -105,6 +114,7 @@ function inheritedColumn<K extends keyof ShotOwn>(
     id,
     label,
     width,
+    ...(asChips && { tags: id as SuggestionField }),
     read: (project, scene, shot) => {
       const e = effectiveShot(scene, shot) as Record<string, unknown>;
       const value = e[id] as NonNullable<ShotOwn[K]> | undefined;
@@ -125,7 +135,7 @@ function inheritedColumn<K extends keyof ShotOwn>(
 function tagEdit(project: Project, shot: Shot, text: string): edits.Edit {
   const known: ListEntry[] = project.settings.lists.tags ?? [];
   const added = [...known];
-  const keys = splitList(text).map((label) => {
+  const keys = splitTags(text).map((label) => {
     const hit = added.find((tag) => tag.key === label || tag.label.toLowerCase() === label.toLowerCase());
     if (hit) return hit.key;
     const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "tag";
@@ -270,6 +280,7 @@ const ALL_COLUMNS: TableColumn[] = [
     id: "tags",
     label: "Tags",
     width: 8,
+    tags: "tags",
     read: (p, _s, shot) => {
       const labels = (shot.tags ?? []).map((tag) => choiceLabel("tags", tag, p.settings.lists));
       return { text: joined(labels), chips: labels };
@@ -291,8 +302,8 @@ const ALL_COLUMNS: TableColumn[] = [
     read: (_p, _s, shot) => ({ text: formatMinutes(shot.estimatedMinutes) }),
     write: (_p, shot, text) => setField("estimatedMinutes", parseMinutes(text))(shot.id),
   },
-  inheritedColumn("movement", "Movement", 7, (v) => joined(v), (t) => splitList(t), true),
-  inheritedColumn("system", "System", 7, (v) => joined(v), (t) => splitList(t), true),
+  inheritedColumn("movement", "Movement", 7, (v) => joined(v), (t) => splitTags(t), true),
+  inheritedColumn("system", "System", 7, (v) => joined(v), (t) => splitTags(t), true),
   {
     ...CAMERA_COLUMN,
     id: "camera",
@@ -315,7 +326,7 @@ const ALL_COLUMNS: TableColumn[] = [
     id: "lens",
     parts: (text) => splitList(text.replace(/\+/g, ";")),
   },
-  inheritedColumn("audio", "Audio", 6, (v) => joined(v), (t) => splitList(t), true),
+  inheritedColumn("audio", "Audio", 6, (v) => joined(v), (t) => splitTags(t), true),
   inheritedColumn("fps", "FPS", 3.5, (v) => v ?? "", (t) => t.trim()),
   inheritedColumn(
     "sync",
@@ -339,7 +350,7 @@ const ALL_COLUMNS: TableColumn[] = [
   inheritedColumn("time", "Time of day", 6, (v) => v ?? "", (t) => t.trim()),
   ...EXTRA_FIELDS.map((f): TableColumn => {
     if (!f.list) return f.inherits ? inheritedColumn(f.id, f.label, f.width, (v) => v ?? "", (t) => t.trim()) : textColumn(f.id, f.label, f.width);
-    return f.inherits ? inheritedColumn(f.id, f.label, f.width, (v) => joined(v), (t) => splitList(t), true) : listColumn(f.id, f.label, f.width);
+    return f.inherits ? inheritedColumn(f.id, f.label, f.width, (v) => joined(v), (t) => splitTags(t), true) : listColumn(f.id, f.label, f.width);
   }),
   {
     id: "pages",

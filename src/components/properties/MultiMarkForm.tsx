@@ -54,7 +54,7 @@ export function MultiMarkInspector({ project, ids }: { project: Project; ids: st
       <div className="pf-scroll pf-drawn">
         <Group name="multi-arrange" title={`${marks.length} marks`}>
           <p className="pf-none">{summary}. Drag any of them to move them together; the color bar recolors them all.</p>
-          {onScript && <ShotRow project={project} label="Link all to shot" shotId={[...shotIds][0]!} mixed={shotIds.size > 1} onChange={(shotId) => commands.linkMarksToShot(ids, shotId)} />}
+          {onScript && <ShotRow project={project} ids={ids} label="Link all to shot" shotId={[...shotIds][0]!} mixed={shotIds.size > 1} />}
           <div className="pf-arrange">
             {ARRANGE.map(({ title, Icon, run, least = 2 }) => (
               <button

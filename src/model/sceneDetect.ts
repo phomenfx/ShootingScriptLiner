@@ -5,6 +5,7 @@
  */
 import { createScene } from "./defaults";
 import { insertSceneAt, numberBetween, sceneNumber as sceneNumberOf, sceneNumbers as sceneNumbersOf } from "./numbering";
+import type { TextLine } from "./findText";
 import type { Project, Scene, SceneHeading } from "./types";
 
 export type FoundHeading = {
@@ -14,6 +15,8 @@ export type FoundHeading = {
   label?: string;
   heading: SceneHeading;
   page: number;
+  /** How far down the page it is, from 0 to 1, when that was read. */
+  top?: number;
 };
 
 const INDICATOR = /^(INT\.?\s*\/\s*EXT\.?|EXT\.?\s*\/\s*INT\.?|I\s*\/\s*E\.?|INT\.|EXT\.|EST\.|INT|EXT|EST)(?=\s)/i;
@@ -34,7 +37,7 @@ function tidyIndicator(raw: string): string {
 }
 
 /** One line of script text as a heading, or null. */
-export function parseSceneHeading(line: string): Omit<FoundHeading, "page"> | null {
+export function parseSceneHeading(line: string): Omit<FoundHeading, "page" | "top"> | null {
   let text = line.replace(/\s+/g, " ").trim();
   let number: number | undefined;
   let label: string | undefined;
@@ -59,12 +62,13 @@ export function parseSceneHeading(line: string): Omit<FoundHeading, "page"> | nu
 }
 
 /** Headings in reading order from the lines of each page. */
-export function findHeadings(pages: string[][]): FoundHeading[] {
+export function findHeadings(pages: (string | TextLine)[][]): FoundHeading[] {
   const found: FoundHeading[] = [];
   pages.forEach((lines, index) => {
     for (const line of lines) {
-      const hit = parseSceneHeading(line);
-      if (hit) found.push({ ...hit, page: index + 1 });
+      const [text, top] = typeof line === "string" ? [line] : [line.text, line.top];
+      const hit = parseSceneHeading(text);
+      if (hit) found.push({ ...hit, page: index + 1, ...(top !== undefined && { top }) });
     }
   });
   return found;
@@ -93,6 +97,17 @@ export function scenePage(project: Project, index: number, found: FoundHeading[]
   if (numbered) return numbered.page;
   if (used.length === project.scenes.length) return used[index]?.page;
   return undefined;
+}
+
+/** A line is often started a little over its scene's heading: this much of the page still counts. */
+const OVER_HEADING = 0.02;
+
+/** The scene a place on the script is in, `y` from 0 to 1. Undefined when the script has no headings, or the scene isn't in the list. */
+export function sceneAt(project: Project, found: FoundHeading[], page: number, y: number): Scene | undefined {
+  const used = usableHeadings(found);
+  const above = used.filter((h) => h.page < page || (h.page === page && (h.top ?? 0) - OVER_HEADING <= y)).length;
+  const index = scenesOfHeadings(project, used)[Math.max(0, above - 1)];
+  return index === undefined ? undefined : project.scenes[index];
 }
 
 const isBlank = (scene: Scene) => !scene.heading.indicator.trim() && !scene.heading.location.trim() && !scene.heading.time.trim();

@@ -152,7 +152,7 @@ type SessionState = {
   setFoldedScenes: (itemIds: string[]) => void;
   /** The day the On set tab is on when no shot says so: "" is what is on no day, and null not chosen yet. */
   onSetDay: string | null;
-  /** The shot that was up last. It is up again when nothing is selected, or when undo takes a new one away. */
+  /** The shot that was up last. It is up again on coming back to the tab, or when undo takes a new one away. */
   shotBefore: string | null;
   /** On set shows the sound recorded with no shot. */
   soundOnly: boolean;
@@ -313,7 +313,7 @@ const withoutMarks = (s: SessionState): Partial<SessionState> => (s.selection?.k
 export const useSessionStore = create<SessionState>((set, get) => ({
   selection: null,
   tab: "script",
-  setTab: (tab) => set((s) => (s.tab === tab ? s : { tab, ...(tab === "table" ? { tabBefore: s.tab } : {}), ...withoutMarks(s), ...(keepsWith(s.selection) ? {} : { selection: null }), ...((tab === "script" && s.activeTool === "eraser") || isTabTool(s.activeTool) ? { activeTool: "select" as const } : {}) })),
+  setTab: (tab) => set((s) => (s.tab === tab ? s : { tab, ...(tab === "table" ? { tabBefore: s.tab } : {}), ...(s.tab === "onset" && s.selection?.kind === "shot" ? { shotBefore: s.selection.ids[0]! } : {}), ...withoutMarks(s), ...(keepsWith(s.selection) ? {} : { selection: null }), ...((tab === "script" && s.activeTool === "eraser") || isTabTool(s.activeTool) ? { activeTool: "select" as const } : {}) })),
   planId: null,
   setPlanId: (planId) => set((s) => (s.planId === planId ? s : { planId, ...withoutMarks(s) })),
   boardId: null,

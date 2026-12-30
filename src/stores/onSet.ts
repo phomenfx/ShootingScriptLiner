@@ -1,7 +1,6 @@
 /* What the On set tab is on: a day, and one of its shots or the sound recorded with no shot. */
 import { findShot, type FoundShot } from "../model/edits";
-import { findSetup, shotsOf } from "../model/setups";
-import { dayOn, firstOn, firstToFilm, looseTakes, openDay, takesOf } from "../model/takes";
+import { dayOn, firstOn, looseTakes, openDay, takesOf } from "../model/takes";
 import type { Project, Shot, Take } from "../model/types";
 import { useMemo } from "react";
 import { useProjectStore } from "./projectStore";
@@ -12,14 +11,9 @@ type Session = ReturnType<typeof useSessionStore.getState>;
 /** `dayId` is missing for what is on no day. */
 export type OnSetNow = { dayId?: string; found: FoundShot | null; sound: boolean };
 
-/** The shot that is selected, or the first of a selected setup that is still to film. With neither, the one that was up last. */
-function pickedShot(project: Project, { selection, shotBefore }: Pick<Session, "selection" | "shotBefore">): Shot | undefined {
-  const id = selection?.ids[0];
-  const before = findShot(project, shotBefore ?? undefined);
-  if (selection?.kind === "shot") return (findShot(project, id) ?? before)?.shot;
-  const setup = selection?.kind === "setup" ? findSetup(project, id) : null;
-  return (setup && firstToFilm(shotsOf(setup.scene, setup.setup.id))) ?? before?.shot;
-}
+/** The shot that is selected, or else the one that was up last. */
+const pickedShot = (project: Project, { selection, shotBefore }: Pick<Session, "selection" | "shotBefore">): Shot | undefined =>
+  ((selection?.kind === "shot" && findShot(project, selection.ids[0])) || findShot(project, shotBefore ?? undefined))?.shot;
 
 export function onSetNow(project: Project, { selection, onSetDay, shotBefore, soundOnly }: Pick<Session, "selection" | "onSetDay" | "shotBefore" | "soundOnly">): OnSetNow {
   const picked = soundOnly ? undefined : pickedShot(project, { selection, shotBefore });

@@ -1,14 +1,17 @@
 /* Pieces the tables on the Table tab share: a cell, column widths, zoom, and the switch between them. */
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ArrowDown, Check, Circle, Columns3, Minus, Plus, RotateCcw, Square, SquareCheck, Star, X } from "lucide-react";
-import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
-import { fullOrder, moveColumn, type CellValue, type TableColumn } from "../../model/shotTable";
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { choiceEntries, choiceLabel } from "../../model/registry";
+import { endTag, fullOrder, joined, moveColumn, splitTags, type CellValue, type TableColumn } from "../../model/shotTable";
+import { suggestionsFor, type SuggestionField } from "../../model/suggestions";
 import { TABLE_ZOOM_MAX, TABLE_ZOOM_MIN, usePrefsStore } from "../../stores/prefsStore";
 import { fieldOn } from "../../model/shotFields";
 import { shownTable } from "../../stores/drawing";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore, type TableOf } from "../../stores/sessionStore";
 import type { ContextMenuItem } from "../ContextMenu";
+import { TagInput } from "../properties/ListFields";
 
 type GridCellProps<Row> = {
   /** The row and column, for finding the cell on the page. */
@@ -27,12 +30,12 @@ type GridCellProps<Row> = {
   onDoubleClick: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
   onEditText: (text: string) => void;
-  onEditKey: (e: KeyboardEvent<HTMLInputElement>) => void;
+  onEditKey: (e: KeyboardEvent<HTMLElement>) => void;
   onEditBlur: () => void;
 };
 
 export function GridCell<Row>({ id, column, value, pinned, span, active, editing, children, onClick, onDoubleClick, onContextMenu, onEditText, onEditKey, onEditBlur }: GridCellProps<Row>) {
-  const className = [pinned ? "pin" : "", active ? "active" : "", value.inherited ? "inherited" : "", column.readOnly ? "readonly" : ""].filter(Boolean).join(" ");
+  const className = [pinned ? "pin" : "", editing !== null && column.tags ? "has-tags" : "", active ? "active" : "", value.inherited ? "inherited" : "", column.readOnly ? "readonly" : ""].filter(Boolean).join(" ");
   const chips = value.chips && value.chips.length > 0 && !value.inherited ? value.chips : null;
   return (
     <td
@@ -44,7 +47,9 @@ export function GridCell<Row>({ id, column, value, pinned, span, active, editing
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
     >
-      {editing !== null ? (
+      {editing !== null && column.tags ? (
+        <TagCell field={column.tags} label={column.label} text={editing} onText={onEditText} onKey={onEditKey} onBlur={onEditBlur} />
+      ) : editing !== null ? (
         <input
           className="table-editor"
           autoFocus
@@ -55,6 +60,7 @@ export function GridCell<Row>({ id, column, value, pinned, span, active, editing
           onBlur={onEditBlur}
           // Dragging over the text selects it, and doesn't drag the row.
           onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
         />
       ) : (
         (children ??
@@ -66,6 +72,43 @@ export function GridCell<Row>({ id, column, value, pinned, span, active, editing
         value.text)
       )}
     </td>
+  );
+}
+
+type TagCellProps = {
+  field: SuggestionField | "tags";
+  label: string;
+  /** Tags that are done each end in a semicolon. After the last is what was typed to open the cell. */
+  text: string;
+  onText: (text: string) => void;
+  onKey: (e: KeyboardEvent<HTMLElement>) => void;
+  onBlur: () => void;
+};
+
+/** The box of tags from Properties, over a cell. */
+function TagCell({ field, label, text, onText, onKey, onBlur }: TagCellProps) {
+  const project = useProjectStore((s) => s.project);
+  const myDefaults = usePrefsStore((s) => s.suggestionDefaults);
+  const done = text.slice(0, text.lastIndexOf(";") + 1);
+  const { lists } = project.settings;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // What was typed is in the box now, and counts once it is a tag.
+    onText(done);
+    // The box is wider than most cells, so one at the edge is brought into view.
+    box.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div ref={box} className="table-tags" onKeyDown={onKey} onBlur={onBlur} onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => !(e.target instanceof HTMLInputElement) && e.preventDefault()} onClick={(e) => e.stopPropagation()}>
+      <TagInput
+        values={splitTags(done)}
+        label={label}
+        placeholder=""
+        typed={text.slice(done.length).trim()}
+        suggestions={field === "tags" ? choiceEntries("tags", lists).map(({ key }) => choiceLabel("tags", key, lists)) : suggestionsFor(project, field, myDefaults)}
+        onChange={(tags) => onText(endTag(joined(tags)))}
+      />
+    </div>
   );
 }
 

@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Edit } from "../../model/edits";
-import { parseCellBlock, type TableColumn } from "../../model/shotTable";
+import { endTag, joined, parseCellBlock, splitTags, type TableColumn } from "../../model/shotTable";
 import { rememberingTags } from "../../model/suggestions";
 import type { Project, Scene } from "../../model/types";
 import { usePrefsStore } from "../../stores/prefsStore";
@@ -36,8 +36,8 @@ type GridOptions<Row> = {
 export function useGridCells<Row>({ project, rowIds, columns, find, select, step, paste, fixed, cycle, openMenu, spannedBy = (cell) => cell.columnId }: GridOptions<Row>) {
   const [active, setActive] = useState<Cell | null>(null);
   const [editing, setEditing] = useState<{ cell: Cell; text: string } | null>(null);
-  /** Off once a cell is committed or put back, as leaving its box asks to commit it again. */
-  const typing = useRef(false);
+  /** The text being typed, at once. Null once a cell is committed or put back, as leaving its box asks to commit it again. */
+  const typing = useRef<string | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const zoom = usePrefsStore((s) => s.tableZoom);
 
@@ -67,14 +67,15 @@ export function useGridCells<Row>({ project, rowIds, columns, find, select, step
   };
 
   const commit = () => {
-    if (!editing || !typing.current) return;
-    typing.current = false;
+    if (!editing || typing.current === null) return;
     const column = columnOf(editing.cell.columnId);
     const found = find(editing.cell.rowId);
+    const text = column?.tags ? joined(splitTags(typing.current)) : typing.current;
+    typing.current = null;
     setEditing(null);
     if (!column?.write || !found) return;
-    if (column.read(project, found.scene, found.row).text === editing.text) return;
-    step(remembering(column.write(project, found.row, editing.text)));
+    if (column.read(project, found.scene, found.row).text === text) return;
+    step(remembering(column.write(project, found.row, text)));
   };
 
   /** Starts typing in a cell, over what's there when `text` is given. */
@@ -87,8 +88,11 @@ export function useGridCells<Row>({ project, rowIds, columns, find, select, step
     if (column.readOnly || column.cycles || fixed?.(found.row)) return;
     const value = column.read(project, found.scene, found.row);
     // Inherited values start empty, so typing makes the row's own value.
-    typing.current = true;
-    setEditing({ cell, text: text ?? (value.inherited ? "" : value.text) });
+    type(cell, text ?? (value.inherited ? "" : column.tags ? endTag(value.text) : value.text));
+  };
+  const type = (cell: Cell, text: string) => {
+    typing.current = text;
+    setEditing({ cell, text });
   };
 
   const move = (dRow: number, dCol: number) => {
@@ -146,7 +150,7 @@ export function useGridCells<Row>({ project, rowIds, columns, find, select, step
     }
   };
 
-  const onEditKey = (e: KeyboardEvent<HTMLInputElement>) => {
+  const onEditKey = (e: KeyboardEvent<HTMLElement>) => {
     e.stopPropagation();
     if (e.key === "Enter") {
       e.preventDefault();
@@ -158,7 +162,7 @@ export function useGridCells<Row>({ project, rowIds, columns, find, select, step
       move(0, e.shiftKey ? -1 : 1);
     } else if (e.key === "Escape") {
       e.preventDefault();
-      typing.current = false;
+      typing.current = null;
       setEditing(null);
       gridRef.current?.focus({ preventScroll: true });
     }
@@ -194,7 +198,10 @@ export function useGridCells<Row>({ project, rowIds, columns, find, select, step
     cellProps: (cell: Cell) => ({
       active: active?.rowId === cell.rowId && active.columnId === cell.columnId,
       editing: editing?.cell.rowId === cell.rowId && editing.cell.columnId === cell.columnId ? editing.text : null,
-      onEditText: (text: string) => setEditing((now) => (now ? { ...now, text } : now)),
+      // A box that closes hands back what was in it, once more. That is no longer wanted.
+      onEditText: (text: string) => {
+        if (typing.current !== null) type(cell, text);
+      },
       onEditKey,
       onEditBlur: commit,
     }),

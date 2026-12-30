@@ -2,7 +2,8 @@
  * Suggestion lists for shot fields (shot type, angle, cast, movement…). Each
  * project keeps its own lists; a project without one uses my defaults (saved
  * in this browser), else the built-in starting list. Cast, props and wardrobe
- * belong to one project only and never become defaults.
+ * belong to one project only and never become defaults. Cast is whoever is in
+ * the project now, so a name that is gone is no longer offered.
  */
 import type { Project, ProjectSettings } from "./types";
 
@@ -82,9 +83,24 @@ export const BUILT_IN_SUGGESTIONS: Record<SuggestionField, string[]> = {
   specialEffects: ["Haze", "Smoke", "Fog", "Rain", "Snow", "Wind", "Fire", "Sparks", "Breakaway", "Blood", "Squib"],
 };
 
+/** Where names added in Settings are kept. Older projects have every name ever typed under "cast", which is no longer read. */
+export const CAST_ADDED = "castAdded";
+
+const withoutRepeats = (names: string[]) => names.filter((name, i) => names.findIndex((other) => other.trim().toLowerCase() === name.trim().toLowerCase()) === i);
+
+/** Everyone in the project: in its shots, on its lines and notes, and needed on a day. */
+export const castInUse = (project: Project): string[] =>
+  withoutRepeats([
+    ...usedTags(project, "cast"),
+    ...project.scenes.flatMap((scene) => scene.shots.flatMap((shot) => shot.onSet?.cast ?? [])),
+    ...project.marks.flatMap((mark) => (mark.kind === "line" || mark.kind === "text" ? (mark.own?.cast ?? []) : [])),
+    ...(project.days ?? []).flatMap((day) => (day.cast ?? []).map(({ name }) => name)),
+  ]);
+
 /** The list a field offers in this project. */
 export function suggestionsFor(project: Project, field: SuggestionField, myDefaults: SuggestionLists): string[] {
   const own = project.settings.suggestions?.[field];
+  if (field === "cast") return withoutRepeats([...castInUse(project), ...(project.settings.suggestions?.[CAST_ADDED] ?? [])]);
   if (own) return own;
   if (PROJECT_ONLY.includes(field)) return BUILT_IN_SUGGESTIONS[field];
   return myDefaults[field] ?? BUILT_IN_SUGGESTIONS[field];
@@ -109,8 +125,8 @@ export function rememberSuggestions(
   return { ...settings, suggestions: { ...settings.suggestions, [field]: [...current, ...added] } };
 }
 
-/** Whether values typed in a field join its list: every tag field, and LUT, whose list starts empty. */
-export const remembersTyped = (field: SuggestionField) => field === "lut" || !SUGGESTION_FIELDS.find((f) => f.id === field)!.single;
+/** Whether values typed in a field join its list: every tag field but cast, and LUT, whose list starts empty. */
+export const remembersTyped = (field: SuggestionField) => field !== "cast" && (field === "lut" || !SUGGESTION_FIELDS.find((f) => f.id === field)!.single);
 
 /** The remembering fields kept directly on a shot or its scene (lenses belong to cameras). */
 const TAG_FIELDS = SUGGESTION_FIELDS.map((f) => f.id).filter((id) => id !== "lenses" && remembersTyped(id));
@@ -156,6 +172,6 @@ export function defaultsFromProject(project: Project, myDefaults: SuggestionList
 
 /** A project's lists after going back to my defaults: only the project-only ones stay. */
 export function projectOnlyLists(settings: ProjectSettings): ProjectSettings["suggestions"] {
-  const kept = Object.entries(settings.suggestions ?? {}).filter(([id]) => PROJECT_ONLY.includes(id as SuggestionField));
+  const kept = Object.entries(settings.suggestions ?? {}).filter(([id]) => id === CAST_ADDED || PROJECT_ONLY.includes(id as SuggestionField));
   return kept.length > 0 ? Object.fromEntries(kept) : undefined;
 }

@@ -3,7 +3,7 @@ import { ColorInput } from "../ColorInput";
 import { FIELD_GROUPS, fieldOn } from "../../model/shotFields";
 import { isCustomId } from "../../model/customFields";
 import { allColumns, TABLE_COLUMNS } from "../../model/shotTable";
-import { defaultsFromProject, PROJECT_ONLY, projectOnlyLists, remembersTyped, SUGGESTION_FIELDS, suggestionsFor } from "../../model/suggestions";
+import { CAST_ADDED, castInUse, defaultsFromProject, PROJECT_ONLY, projectOnlyLists, remembersTyped, SUGGESTION_FIELDS, suggestionsFor } from "../../model/suggestions";
 import { clearRevisionTags, REVISION_COLORS, revisionColor } from "../../model/revisions";
 import {
   BookOpen,
@@ -246,7 +246,9 @@ export const suggestionsSection = ({ project, prefs, set }: SettingsParts): Sect
     ...SUGGESTION_FIELDS.filter((f) => fieldOn(project, f.id === "lenses" ? "lens" : f.id)).map((f) => ({
       label: f.label,
       hint:
-        PROJECT_ONLY.includes(f.id)
+        f.id === "cast"
+          ? "Everyone in the project, and names you add here. Someone you take out of every shot leaves the list."
+          : PROJECT_ONLY.includes(f.id)
           ? "Only for this project. It stays with the project and is never saved as your default."
           : !remembersTyped(f.id)
             ? "Offered in the field's dropdown; you can still type anything."
@@ -256,7 +258,11 @@ export const suggestionsSection = ({ project, prefs, set }: SettingsParts): Sect
         <ValueListField
           label={f.label}
           values={suggestionsFor(project, f.id, prefs.suggestionDefaults)}
-          onChange={(values) => set((p) => ({ ...p, suggestions: { ...p.suggestions, [f.id]: values } }))}
+          onChange={(values) => {
+            // Those in the project are on the list by themselves.
+            const there = f.id === "cast" ? castInUse(project) : [];
+            set((p) => ({ ...p, suggestions: { ...p.suggestions, [f.id === "cast" ? CAST_ADDED : f.id]: values.filter((value) => !there.includes(value)) } }));
+          }}
         />
       ),
     })),

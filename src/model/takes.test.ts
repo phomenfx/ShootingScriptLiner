@@ -153,6 +153,17 @@ describe("a day on set", () => {
     const project = run(sample(), (p) => addUnplanned({ ...createShot(p), id: "new" }, findShot(p, "a")!)(p));
     expect(names(project, "one")).toEqual(["setup 1-1", "shot 1A", "shot 1D", "shot 1B", "block Lunch", "shot 1C"]);
   });
+
+  it("takes what is typed for that shot on set as its plan, and leaves planned ones alone", () => {
+    const added = run(sample(), (p) => addUnplanned({ ...createShot(p), id: "new" }, findShot(p, "a")!)(p));
+    const project = run(added, setOnSet("new", "type", "Insert"), setOnSet("new", "cast", ["Ruth"]), setOnSet("new", "tStop", "T4"), setOnSet("new", "continuity", "Cup left"), setOnSet("a", "type", "CU"));
+    const { shot } = findShot(project, "new")!;
+    expect(shot).toMatchObject({ type: "Insert", cast: ["Ruth"], own: { tStop: "T4" }, onSet: { continuity: "Cup left" } });
+    expect(findShot(project, "a")!.shot).toMatchObject({ onSet: { type: "CU" } });
+    const cleared = findShot(run(project, setOnSet("new", "type", undefined), setOnSet("new", "tStop", undefined)), "new")!.shot;
+    expect([cleared.type, cleared.own]).toEqual([undefined, undefined]);
+    expect(findShot(readProjectJson(serializeProject(project)).project, "new")!.shot).toEqual(shot);
+  });
 });
 
 describe("in the project file", () => {

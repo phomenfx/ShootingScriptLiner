@@ -15,7 +15,7 @@ export type OutlineClip = ListClip | { kind: "frames"; frames: Frame[] };
 export type OutlineAnchor = { kind: "shot" | "scene"; id: string } | null;
 
 /** What was filmed stays with the shot it was filmed for. */
-function cloneShot({ onSet: _filmed, ...shot }: Shot): Shot {
+function cloneShot({ onSet: _filmed, unplanned: _added, ...shot }: Shot): Shot {
   return { ...structuredClone(shot), id: newId() };
 }
 

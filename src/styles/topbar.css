@@ -590,7 +590,8 @@
 
 /* Feet, meters or a sketch, asked before the first floor plan. */
 .scale-dialog {
-  max-width: 30rem;
+  width: 30rem;
+  padding: 1.125rem 1.25rem 1rem;
 }
 .scale-title {
   margin: 0 0 0.5rem;
@@ -617,6 +618,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--color-text);
+  font: inherit;
   text-align: left;
   cursor: pointer;
 }

@@ -209,6 +209,23 @@
   font: inherit;
 }
 
+/* Its list and longer rows of tags hang over the cells around it. */
+.shot-table td.has-tags {
+  position: relative;
+  overflow: visible;
+}
+
+.table-tags {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  display: flex;
+  width: max(100%, 16rem);
+  font-style: normal;
+  white-space: normal;
+}
+
 .shot-table-foot {
   display: flex;
   justify-content: space-between;

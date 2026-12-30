@@ -13,7 +13,7 @@ import type { CaptionDivider, } from "../../model/types";
 import { patternFields, } from "../../lib/strokeGeometry";
 import { PatternPicker } from "../properties/PatternPicker";
 import { DEFAULT_OUTLINE, } from "./texts";
-import { strokeTuneRow, NumberField, FontField, EndingField, type Section } from "./fields";
+import { CaptionPreview, strokeTuneRow, NumberField, FontField, EndingField, type Section } from "./fields";
 import type { SettingsParts } from "./useSettingsParts";
 
 const icon = { size: 15, strokeWidth: 1.75 } as const;
@@ -24,7 +24,7 @@ export const captionsSection = ({ s, setCaptions, setCaptionStyle, captionFields
   title: "Captions",
   icon: <List {...icon} />,
   rows: [
-    { label: "Preview", control: <span className="set-preview set-preview-mono">{captionPreview}</span> },
+    { label: "Preview", control: <CaptionPreview style={line.caption}>{captionPreview}</CaptionPreview> },
     {
       label: "Caption font",
       control: <FontField style={line.caption} fonts={fonts} onChange={setCaptionStyle} />,

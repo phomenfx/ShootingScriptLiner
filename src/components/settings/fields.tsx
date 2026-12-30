@@ -1,7 +1,8 @@
 /** The controls Settings rows are made of. */
 import { fromPoints, lengthStep, toPoints, } from "../../lib/units";
 import { EndingPicker, FillToggle } from "../properties/EndingPicker";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ensureViewerFontLoaded } from "../../lib/fonts";
 import type { Ending, LineDefaults, WaveSide } from "../../model/types";
 import { tuneLabel, type TuneField } from "../../lib/strokeGeometry";
 import { editStrokeTune, tunePercent } from "../../model/segments";
@@ -135,6 +136,16 @@ export function PlainNumberField({
 }
 
 /** Font, size and bold for captions or notes. */
+/** What a caption says, in the font it is printed in. */
+export function CaptionPreview({ style, children }: { style: { font: string; bold: boolean }; children: string }) {
+  useEffect(() => void ensureViewerFontLoaded(style.font), [style.font]);
+  return (
+    <span className="set-preview" style={{ fontFamily: style.font, fontWeight: style.bold ? 700 : 400 }}>
+      {children}
+    </span>
+  );
+}
+
 export function FontField({
   style,
   fonts,

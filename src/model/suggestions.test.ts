@@ -3,6 +3,7 @@ import { createProject, createScene, createShot } from "./defaults";
 import { TABLE_COLUMNS } from "./shotTable";
 import { planImport } from "./shotImport";
 import { BUILT_IN_SUGGESTIONS, defaultsFromProject, rememberingTags, rememberSuggestions, suggestionsFor } from "./suggestions";
+import type { Shot } from "./types";
 
 describe("suggestion lists", () => {
   it("use the project's list, else my defaults, else the built-in one", () => {
@@ -24,9 +25,22 @@ describe("suggestion lists", () => {
 
   it("add typed values that are new, once", () => {
     const p = createProject();
-    const next = rememberSuggestions(p.settings, "cast", [], ["Alex", "alex ", "Sam"]);
-    expect(next.suggestions?.cast).toEqual(["Alex", "Sam"]);
-    expect(rememberSuggestions(next, "cast", ["Alex", "Sam"], ["sam"])).toBe(next);
+    const next = rememberSuggestions(p.settings, "props", [], ["Cup", "cup ", "Knife"]);
+    expect(next.suggestions?.props).toEqual(["Cup", "Knife"]);
+    expect(rememberSuggestions(next, "props", ["Cup", "Knife"], ["knife"])).toBe(next);
+  });
+
+  it("offer whoever is in the project as cast, until the last of them is gone", () => {
+    const p = createProject();
+    const [a, b] = ["a", "b"].map((id) => ({ ...createShot(p), id })) as [Shot, Shot];
+    p.scenes = [{ ...createScene(), shots: [a, b] }];
+    p.settings.suggestions = { cast: ["Om"], castAdded: ["Nadia"] };
+    const cast = TABLE_COLUMNS.find((c) => c.id === "cast")!;
+    const type = (shot: Shot, text: string) => rememberingTags(cast.write!(p, shot, text), {});
+    const typed = type(b, "Ruth, Omar")(type(a, "Ru; ruth")(p));
+    expect(typed.scenes[0]!.shots.map((shot) => shot.cast)).toEqual([["Ru", "ruth"], ["Ruth", "Omar"]]);
+    expect(suggestionsFor(typed, "cast", {})).toEqual(["Ru", "ruth", "Omar", "Nadia"]);
+    expect(suggestionsFor(type(a, "")(typed), "cast", {})).toEqual(["Ruth", "Omar", "Nadia"]);
   });
 
   it("add tags typed in the table or imported, keeping my defaults", () => {

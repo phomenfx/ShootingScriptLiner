@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createProject, createScene, createShot } from "./defaults";
 import { sceneNumbers } from "./numbering";
-import { findHeadings, parseSceneHeading, planScenes } from "./sceneDetect";
+import { findHeadings, parseSceneHeading, planScenes, sceneAt } from "./sceneDetect";
 
 describe("reading scene headings", () => {
   it("splits a heading into indicator, location and time", () => {
@@ -81,5 +81,24 @@ describe("using the script's scene numbers", () => {
     const plan = planScenes(first, findHeadings([["6. INT. HALL - DAY", "6A. INT. GARAGE - DAY", "7. EXT. ROOF - NIGHT"]]), true);
     expect(plan.project.scenes.map((s) => s.number)).toEqual(["6", "6A", "7"]);
     expect(plan).toMatchObject({ filled: 1, added: 1, kept: 2 });
+  });
+});
+
+describe("the scene at a place on the script", () => {
+  const line = (text: string, top: number) => ({ text, top, bottom: top + 0.015, spans: [] });
+  const found = findHeadings([[line("FADE IN:", 0.05), line("INT. HALL - DAY", 0.1), line("EXT. ROOF - NIGHT", 0.5)], [line("They run.", 0.1), line("INT. STAIRS - NIGHT", 0.4)]]);
+  const project = planScenes(createProject(), found).project;
+  const at = (page: number, y: number) => project.scenes.indexOf(sceneAt(project, found, page, y)!);
+
+  it("is that of the last heading above it, on its page or one before", () => {
+    expect([at(1, 0.3), at(1, 0.6), at(2, 0.1), at(2, 0.7), at(3, 0.1)]).toEqual([0, 1, 1, 2, 2]);
+  });
+
+  it("counts a line started a little over the heading, and one over the first", () => {
+    expect([at(1, 0.485), at(1, 0.45), at(1, 0.02)]).toEqual([1, 0, 0]);
+  });
+
+  it("is unknown without headings", () => {
+    expect(sceneAt(project, [], 1, 0.3)).toBeUndefined();
   });
 });

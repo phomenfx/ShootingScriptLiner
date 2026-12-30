@@ -38,6 +38,7 @@ import {
 import { addSetup, createSetup, findSetup, nextSetupName, shotsOf } from "../model/setups";
 import { findSheet, onSheet, updateSheet } from "../model/sheets";
 import type { Mark, PlanInfo, PlanScale, Project, Scene, Setup, ShapeMark, Sheet } from "../model/types";
+import { suggestionsFor } from "../model/suggestions";
 import { applyDrawing, currentSheet, drawing, openSetupId, watchDrawing } from "../stores/drawing";
 import { applyIntoLastStep, breakUndoGroup, pointerHeld, useProjectStore } from "../stores/projectStore";
 import type { Notice } from "../stores/sessionStore";
@@ -341,9 +342,8 @@ export function castForPlan(p: Project): string[] {
   const { scene } = findSetup(p, setup.id)!;
   const inShots = shotsOf(scene, setup.id).flatMap((shot) => shot.cast ?? []);
   const inScene = scene.shots.flatMap((shot) => shot.cast ?? []);
-  const all = p.scenes.flatMap((scene) => scene.shots.flatMap((shot) => shot.cast ?? []));
   const there = new Set(planOf(p, setup).marks.flatMap((mark) => (mark.kind === "shape" && mark.shape === "actor" && mark.plan?.label ? [mark.plan.label.trim().toLowerCase()] : [])));
-  return [...new Set([...inShots, ...inScene, ...(p.settings.suggestions?.cast ?? []), ...all])].filter((name) => name.trim() && !there.has(name.trim().toLowerCase()));
+  return [...new Set([...inShots, ...inScene, ...suggestionsFor(p, "cast", {})])].filter((name) => name.trim() && !there.has(name.trim().toLowerCase()));
 }
 
 /** Writes the length of every wall. On a plan without a scale, asks for one first. */

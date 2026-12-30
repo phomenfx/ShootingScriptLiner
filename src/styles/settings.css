@@ -304,11 +304,6 @@
   color: var(--color-text-muted);
 }
 
-.set-preview-mono {
-  font-family: "Courier New", monospace;
-  font-weight: 700;
-}
-
 .set-tags {
   display: flex;
   flex-wrap: wrap;

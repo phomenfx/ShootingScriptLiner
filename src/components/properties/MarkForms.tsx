@@ -34,23 +34,7 @@ function tuneNumber(look: PatternTune, field: TuneField): number {
 /** Picks the shot a mark is linked to. Linking makes the mark follow the shot's color and caption. */
 function LinkRow({ project, mark }: { project: Project; mark: LineMark | TextMark }) {
   const onScript = useSheetRef() === null;
-  if (!onScript) return null;
-  const link = (shotId: string) =>
-    step(
-      edits.updateMark(mark.id, (m) => {
-        if (m.kind !== "line" && m.kind !== "text") return m;
-        if (!shotId) return edits.unlinkMark(project, m);
-        const next = structuredClone(m);
-        next.shotId = shotId;
-        // A newly linked mark follows its shot until told otherwise.
-        delete next.color;
-        delete next.own;
-        if (next.kind === "line") delete next.caption.text;
-        else delete next.text;
-        return next;
-      })
-    );
-  return <ShotRow project={project} shotId={mark.shotId ?? ""} onChange={link} />;
+  return onScript && <ShotRow project={project} ids={[mark.id]} shotId={mark.shotId ?? ""} />;
 }
 
 const NEW_MARKS = "New marks of this kind start with this style (Settings > Mark defaults)";

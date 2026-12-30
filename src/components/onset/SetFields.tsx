@@ -1,12 +1,14 @@
 /* The shot's fields under its takes. They show what is planned in gray, and typing in one says what it was filmed with. */
 import type { ReactNode } from "react";
 import * as commands from "../../commands";
+import { followedValues } from "../../model/captions";
 import type { FoundShot } from "../../model/edits";
 import { framesOf } from "../../model/frames";
 import { fieldOn } from "../../model/shotFields";
 import { shotIdLabel } from "../../model/shotList";
-import { filmedValue, plannedValue, setOnSet, type OnSetField } from "../../model/takes";
-import type { CameraRow, OnSetValues, Project } from "../../model/types";
+import { setupOf } from "../../model/setups";
+import { filmedValue, isFollowed, plannedValue, setOnSet, type OnSetField } from "../../model/takes";
+import type { CameraRow, OnSetValues, Project, ShotOwn } from "../../model/types";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { FrameChips } from "../properties/FrameForm";
 import { Field, Group, Lockable, LockButton, TextInput } from "../properties/parts";
@@ -20,17 +22,21 @@ export function SetFields({ project, found }: { project: Project; found: FoundSh
   const { scene, shot, sceneIndex } = found;
   const on = (id: string) => fieldOn(project, id);
 
+  const setup = setupOf(scene, shot);
+  const what = !shot.unplanned ? "the plan" : setup ? `setup ${setup.name}` : "the scene";
+
   /** What a field shows, how it is changed, and its lock when there is a plan to follow. */
   const follow = <K extends OnSetField>(field: K) => {
-    const planned = plannedValue(found, field);
-    const locked = shot.onSet?.[field] === undefined;
+    // One added on set only follows its setup or scene.
+    const planned = shot.unplanned ? (isFollowed(field) ? (followedValues(scene, shot)[field] as OnSetValues[K]) : undefined) : plannedValue(found, field);
+    const locked = (shot.unplanned ? shot.own?.[field as keyof ShotOwn] : shot.onSet?.[field]) === undefined;
     const set = (value: OnSetValues[K] | undefined) => apply(setOnSet(shot.id, field, isEmpty(value) && isEmpty(planned) ? undefined : value));
     const onToggle = () => {
       breakUndoGroup();
       set(locked ? structuredClone(planned) : undefined);
       breakUndoGroup();
     };
-    return { value: filmedValue(found, field), set, lock: isEmpty(planned) ? undefined : { locked, what: "the plan", onToggle } };
+    return { value: filmedValue(found, field), set, lock: isEmpty(planned) ? undefined : { locked, what, onToggle } };
   };
 
   const setField = (id: string): ReactNode => {

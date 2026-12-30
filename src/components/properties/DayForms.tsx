@@ -10,7 +10,7 @@ import { fieldOn } from "../../model/shotFields";
 import type { Project, ShootDay, TimeBlock } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
 import { onSchedule, useSessionStore } from "../../stores/sessionStore";
-import { rememberTyped, TagInput } from "./ListFields";
+import { TagInput } from "./ListFields";
 import { CommitInput, Field, Footer, FooterButton, Group, Lockable, NumberInput, Select, TextInput } from "./parts";
 
 const apply = useProjectStore.getState().apply;
@@ -118,10 +118,7 @@ export function DayInspector({ project, day }: { project: Project; day: ShootDay
 function CastGroup({ project, day }: { project: Project; day: ShootDay }) {
   const cast = dayCast(dayPlans(project).find((plan) => plan.day === day)!);
   const there = new Set(cast.map(({ name }) => name.toLowerCase()));
-  const add = (names: string[]) => {
-    apply((p) => names.reduce((now, name) => addCast(day.id, name)(now), p));
-    rememberTyped("cast", names);
-  };
+  const add = (names: string[]) => apply((p) => names.reduce((now, name) => addCast(day.id, name)(now), p));
   return (
     <Group name="dayCast" title="Cast">
       <div className="pf-field pf-wide">

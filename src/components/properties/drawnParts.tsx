@@ -15,9 +15,14 @@ import { ColorField, Field, Footer, FooterButton, Group, NumberInput, Select } f
 /* ---------- what it is ---------- */
 
 /** Picks the shot of one or several marks. `mixed` when they are linked to different ones. */
-export function ShotRow({ project, shotId, mixed, label = "Linked shot", onChange }: { project: Project; shotId: string; mixed?: boolean; label?: string; onChange: (shotId: string) => void }) {
+export function ShotRow({ project, ids, shotId, mixed, label = "Linked shot" }: { project: Project; ids: string[]; shotId: string; mixed?: boolean; label?: string }) {
+  const link = (to: string) => {
+    if (to === "new") void commands.linkMarksToNewShot(ids);
+    else if (to !== "mixed") commands.linkMarksToShot(ids, to);
+  };
   const options = [
     ...(mixed ? [{ value: "mixed", label: "Several shots" }] : []),
+    { value: "new", label: "New shot" },
     { value: "", label: "Not linked" },
     ...listScenes(project).flatMap((l) =>
       l.shots.map((item) => ({
@@ -29,9 +34,9 @@ export function ShotRow({ project, shotId, mixed, label = "Linked shot", onChang
   return (
     <Field label="Shot">
       <div className="pf-link">
-        <Select label={label} value={mixed ? "mixed" : shotId} options={options} onChange={(id) => id !== "mixed" && onChange(id)} />
+        <Select label={label} value={mixed ? "mixed" : shotId} options={options} onChange={link} />
         {(mixed || shotId) && (
-          <button type="button" className="pf-icon-btn" title="Unlink" aria-label="Unlink from shot" onClick={() => onChange("")}>
+          <button type="button" className="pf-icon-btn" title="Unlink" aria-label="Unlink from shot" onClick={() => link("")}>
             <X size={13} strokeWidth={1.75} />
           </button>
         )}

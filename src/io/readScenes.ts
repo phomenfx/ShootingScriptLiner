@@ -100,6 +100,7 @@ function readShot(raw: unknown, settings: ProjectSettings): Shot {
   if (own) shot.own = own;
   const onSet = readOnSet(raw.onSet);
   if (onSet) shot.onSet = onSet;
+  if (raw.unplanned === true) shot.unplanned = true;
   if (isRecord(raw.custom)) {
     const custom: Record<string, string> = {};
     for (const { id } of settings.customFields ?? []) {

@@ -1,6 +1,6 @@
 /* The columns of the take table: a shot's takes, or a day's sound with no shot. */
 import { fieldOn } from "./shotFields";
-import { camerasFromLenses, joined, lensText, splitList, type TableColumn } from "./shotTable";
+import { camerasFromLenses, joined, lensText, splitTags, type TableColumn } from "./shotTable";
 import { formatLength, parseLength, ratingLabel, setTake } from "./takes";
 import type { Project, Take, TakeCamera } from "./types";
 
@@ -59,7 +59,7 @@ const COLUMNS: TakeColumn[] = [
     write: (_p, take, typed) => setTake(take.id, { cameras: camerasFromLenses(typed, take.cameras).map((camera, i) => ({ ...take.cameras[i], ...camera })) }),
   },
   { id: "tStop", label: "T-stop", width: 4, read: (_p, _s, take) => ({ text: take.values.tStop ?? "" }), write: (_p, take, typed) => setTake(take.id, { values: { ...take.values, tStop: typed.trim() || undefined } }) },
-  { id: "issues", label: "Issues", width: 8, read: (_p, _s, take) => ({ text: joined(take.issues), chips: take.issues }), write: (_p, take, typed) => setTake(take.id, { issues: splitList(typed) }) },
+  { id: "issues", label: "Issues", width: 8, tags: "issues", read: (_p, _s, take) => ({ text: joined(take.issues), chips: take.issues }), write: (_p, take, typed) => setTake(take.id, { issues: splitTags(typed) }) },
   text("note", "Note", 11),
 ];
 

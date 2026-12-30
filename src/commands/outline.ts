@@ -1,15 +1,19 @@
 /** Shots and scenes: numbers, new shots and hiding. */
 import { createScene, createShot } from "../model/defaults";
-import { addScene, addShot, updateScene, updateShot } from "../model/edits";
-import { findShot, } from "../model/edits";
+import { addScene, addShot, findShot, updateScene, updateShot, type Edit } from "../model/edits";
 import * as numbering from "../model/numbering";
+import { sceneAt, type FoundHeading } from "../model/sceneDetect";
+import { shotIdLabel } from "../model/shotList";
+import type { Shot } from "../model/types";
+import { markBounds } from "../lib/markBounds";
 import {
   breakUndoGroup,
   useProjectStore,
 } from "../stores/projectStore";
 import { usePrefsStore } from "../stores/prefsStore";
-import { linkMarkToShot } from "./marks";
+import { linkMarkToShot, linkMarks } from "./marks";
 import { notify, project, session } from "./shared";
+import { scriptHeadings } from "./view";
 
 /** Links the mark to a shot, or unlinks it when `shotId` is empty. Linking follows the shot. */
 /**
@@ -56,12 +60,14 @@ function selectedShotFound() {
   return null;
 }
 
-/** Ctrl+H: hides the selected shot (or a selected mark's shot), like its eye in the Outliner. */
+/** Ctrl+H: hides the selected shots (or the selected marks' shots), like the eye in the Outliner. */
 export function hideSelectedShot(): void {
   const selection = session().selection;
-  // Several marks: every shot they link to.
+  // Several marks or shots: every one of them.
   const shotIds =
-    selection?.kind === "mark"
+    selection?.kind === "shot"
+      ? selection.ids
+      : selection?.kind === "mark"
       ? [...new Set(project().marks.filter((m) => selection.ids.includes(m.id) && m.kind !== "image").map((m) => (m.kind === "image" ? undefined : m.shotId)))].filter(
           (id): id is string => !!id && !!findShot(project(), id)
         )
@@ -84,30 +90,52 @@ export function hideSelectedScene(): void {
   if (session().selection?.kind === "mark") session().clearSelection();
 }
 
+/** Where a line starts on the script, `y` from 0 to 1, and the headings in it. */
+export type LineStart = { page: number; y: number; headings: FoundHeading[] };
+
 /**
- * Ctrl+drag with the Line tool: makes a new shot for the line being drawn.
- * It goes after the selected shot (or the selected line's shot), at the end of
- * a selected scene, or at the end of the last scene; with no scenes, a scene
- * is made first. Leaves the undo group open so the line joins the same step.
+ * A new shot goes in the scene its line starts in: after the shot in hand when
+ * that is one of its shots, or at the end. When the script has no headings to
+ * go by it follows the shot in hand, or ends the scene that is picked or the
+ * last one. With no scenes, one is made first.
  */
-export function newShotForLine(): string {
+function withNewShot(shot: Shot, { page, y, headings }: LineStart, inHand = selectedShotFound()): Edit {
   const p = project();
-  const selection = session().selection;
-  const anchor = selectedShotFound();
-  const shot = createShot(p);
+  const { selection } = session();
+  const start = sceneAt(p, headings, page, y);
+  if (inHand && (!start || start.id === inHand.scene.id)) return addShot(inHand.scene.id, shot, inHand.shotIndex + 1);
+  const sceneId = start?.id ?? (selection?.kind === "scene" ? selection.ids[0] : p.scenes.at(-1)?.id);
+  if (sceneId) return addShot(sceneId, shot);
+  const scene = createScene();
+  return (current) => addShot(scene.id, shot)(addScene(scene)(current));
+}
+
+/** Ctrl+drag with the Line tool: makes a new shot for the line being drawn. Leaves the undo group open so the line joins the same step. */
+export function newShotForLine(start: LineStart, inHand = selectedShotFound()): string {
+  const shot = createShot(project());
   breakUndoGroup();
-  if (anchor) {
-    useProjectStore.getState().apply(addShot(anchor.scene.id, shot, anchor.shotIndex + 1));
-  } else {
-    let sceneId = selection?.kind === "scene" ? selection.ids[0] : p.scenes[p.scenes.length - 1]?.id;
-    if (!sceneId) {
-      const scene = createScene();
-      useProjectStore.getState().apply(addScene(scene));
-      sceneId = scene.id;
-    }
-    useProjectStore.getState().apply(addShot(sceneId!, shot));
-  }
+  useProjectStore.getState().apply(withNewShot(shot, start, inHand));
   return shot.id;
+}
+
+/** The number that shot would get. */
+export function nextShotLabel(start: LineStart): string {
+  const shot = createShot(project());
+  const after = withNewShot(shot, start)(project());
+  const { sceneIndex, shotIndex } = findShot(after, shot.id)!;
+  return shotIdLabel(after, sceneIndex, shotIndex);
+}
+
+/** Links marks on the script to a new shot, at the end of the scene the first of them starts in, so the others keep their numbers. */
+export async function linkMarksToNewShot(markIds: string[]): Promise<void> {
+  const headings = await scriptHeadings();
+  const p = project();
+  const mark = p.marks.find((one) => one.id === markIds[0]);
+  const paper = mark && p.script?.pages[mark.page - 1];
+  if (!mark || !paper) return;
+  const shotId = newShotForLine({ page: mark.page, y: markBounds(p, mark).top / paper.heightPt, headings }, null);
+  useProjectStore.getState().apply(linkMarks(markIds, shotId));
+  breakUndoGroup();
 }
 
 /** Adds a scene after the last one and selects it. */

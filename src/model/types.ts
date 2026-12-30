@@ -189,6 +189,8 @@ export type Shot = {
   own?: ShotOwn;
   /** What it was filmed with, where that isn't as planned. */
   onSet?: OnSetValues;
+  /** Added on set. Nobody planned it, so what is typed there is its plan. */
+  unplanned?: true;
   /** Values of the project's own columns, by column id. */
   custom?: Record<string, string>;
 } & ShotExtras;

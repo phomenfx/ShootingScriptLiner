@@ -96,7 +96,8 @@ export function useGlobalShortcuts() {
           e.preventDefault();
           commands.deleteSelection();
         }
-      } else if (key === "escape" && !document.querySelector('[role="dialog"], [role="menu"]')) {
+      } else if (key === "escape" && !e.defaultPrevented && !document.querySelector('[role="dialog"], [role="menu"]')) {
+        // One press, one step: a menu that this press closed has already used it.
         commands.deselect();
       }
     };
@@ -113,11 +114,25 @@ export function useGlobalShortcuts() {
       e.preventDefault();
       void commands.addImage(file);
     };
+    // A drop-down keeps the keyboard after a choice is clicked, so tool keys would do nothing. By keyboard it stays, to step on.
+    let clicked = false;
+    const onPress = (e: Event) => {
+      clicked = e.type === "pointerdown" && e.target instanceof HTMLSelectElement;
+    };
+    const onChoice = (e: Event) => {
+      if (clicked && e.target instanceof HTMLSelectElement && !e.target.closest('[role="dialog"]')) e.target.blur();
+    };
+    window.addEventListener("pointerdown", onPress, true);
+    window.addEventListener("keydown", onPress, true);
+    window.addEventListener("change", onChoice);
     window.addEventListener("paste", onPaste);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPress, true);
+      window.removeEventListener("keydown", onPress, true);
+      window.removeEventListener("change", onChoice);
       window.removeEventListener("paste", onPaste);
       window.removeEventListener("beforeunload", onBeforeUnload);
     };
