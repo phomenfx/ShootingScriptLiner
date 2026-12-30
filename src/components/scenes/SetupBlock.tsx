@@ -64,8 +64,10 @@ export function SetupBlock({ listed: { setup, shots, items }, scene, project, fo
             placeholder="Description"
             label={`Description of setup ${name}`}
             editing={editing === 0}
-            startOn="doubleClick"
-            onStart={() => setEditing(0)}
+            onStart={() => {
+              pick();
+              setEditing(0);
+            }}
             onCommit={(text) => commands.applyLinking(setSetupInfo(id, "description", text.trim()))}
             onEnd={end}
           />

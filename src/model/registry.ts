@@ -30,8 +30,9 @@ const BUILT_IN: Record<ChoiceField, ListEntry[]> = {
     { key: "cut", label: "Cut", icon: "ban" },
   ],
   priority: [
-    { key: "nice", label: "Nice to have" },
+    { key: "normal", label: "Normal" },
     { key: "must", label: "Must have", icon: "star", color: "#e0b040" },
+    { key: "nice", label: "Nice to have" },
     { key: "low", label: "Low priority", icon: "arrow-down", color: "#888888" },
   ],
   sync: [

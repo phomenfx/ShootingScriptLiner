@@ -25,9 +25,12 @@ function nextChoice(field: "status" | "priority", key: string, lists: Project["s
 export const nextStatus = (key: string, lists: Project["settings"]["lists"]) =>
   nextChoice("status", key, lists);
 
-/** Nice to have → Must have → Low priority → Nice to have. */
+/** Normal → Must have → Nice to have → Low priority → Normal. */
 export const nextPriority = (key: string, lists: Project["settings"]["lists"]) =>
   nextChoice("priority", key, lists);
+
+/** Whether a priority says nothing special. In projects from before there was Normal, that is what new shots start with. */
+export const isUsualPriority = (project: Project, key: string): boolean => key === "normal" || (key === "nice" && project.settings.general.newShotPriority === "nice");
 
 /** How many lines each shot has on the script. */
 export function lineCountsByShot(project: Project): Map<string, number> {

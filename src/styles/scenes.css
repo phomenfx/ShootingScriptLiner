@@ -269,11 +269,11 @@
   text-overflow: ellipsis;
 }
 
-.scene-heading .inline-value {
+.inline-value {
   cursor: text;
 }
 
-.scene-heading .inline-value:hover {
+.inline-value:hover {
   border-color: var(--color-border-input);
 }
 
@@ -289,7 +289,12 @@
   min-width: 1.5rem;
 }
 
-/* The subject takes the room it needs first. Info that would get only a sliver wraps out of sight. */
+/* The type and subject take the room they need first. Info that would get only a sliver wraps out of sight. */
+.shot-words {
+  display: flex;
+  gap: 0.25rem;
+  min-width: 0;
+}
 .shot-fields:not(:has(.inline-input)) {
   flex-wrap: wrap;
   align-content: flex-start;
@@ -298,10 +303,6 @@
 .shot-fields:not(:has(.inline-input)) > * {
   line-height: 1.25rem;
   padding-block: 0.0625rem;
-}
-.shot-fields .shot-subject {
-  flex: 1000 1 3rem;
-  max-width: max-content;
 }
 .shot-fields .shot-additionalInfo {
   flex: 1 1 2.75rem;

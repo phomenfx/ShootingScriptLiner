@@ -33,7 +33,7 @@ describe("shotList", () => {
   it("cycles status and priority, and starts over from an unknown key", () => {
     const lists = createProject().settings.lists;
     expect(["planned", "shot", "pickup", "cut"].map((k) => nextStatus(k, lists))).toEqual(["shot", "pickup", "cut", "planned"]);
-    expect(["nice", "must", "low"].map((k) => nextPriority(k, lists))).toEqual(["must", "low", "nice"]);
+    expect(["normal", "must", "nice", "low"].map((k) => nextPriority(k, lists))).toEqual(["must", "nice", "low", "normal"]);
     expect(nextStatus("mystery", lists)).toBe("planned");
     expect(nextStatus("cut", { status: [{ key: "custom:reshoot", label: "Reshoot" }] })).toBe("custom:reshoot");
   });

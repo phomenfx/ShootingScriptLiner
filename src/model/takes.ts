@@ -130,7 +130,7 @@ export function nextTake(project: Project, found: FoundShot, dayId: string | und
 /** Sound with no picture: room tone, or a wild line. */
 export const nextSound = (project: Project, scene: string | undefined, dayId: string | undefined, today: string): Take => ({
   ...filled({ id: newId(), scene, ...when(project, dayId, today), ...soundRolling(project) }),
-  name: "",
+  name: "Room tone",
   cameras: [],
   values: {},
 });

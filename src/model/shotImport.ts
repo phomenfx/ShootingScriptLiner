@@ -180,7 +180,8 @@ function choiceWord(field: "status" | "priority", text: string): string {
     if (["cut", "dropped", "omit", "omitted"].includes(t)) return "cut";
   } else {
     if (["high", "must", "must have", "a", "1", "yes"].includes(t)) return "must";
-    if (["medium", "normal", "nice", "nice to have", "b", "2"].includes(t)) return "nice";
+    if (["medium", "normal", "b", "2"].includes(t)) return "normal";
+    if (["nice", "nice to have"].includes(t)) return "nice";
     if (["low", "low priority", "c", "3"].includes(t)) return "low";
   }
   return text;

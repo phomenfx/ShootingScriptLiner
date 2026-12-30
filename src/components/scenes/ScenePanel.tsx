@@ -11,9 +11,9 @@ import { confirm } from "../../commands";
 import { keysFor } from "../../hooks/useShortcutKeys";
 import * as edits from "../../model/edits";
 import { findFrame } from "../../model/frames";
+import type { PickKeys } from "../../lib/picking";
 import type { Level } from "../../model/levels";
 import { listOutline, type Outline } from "../../model/outline";
-import { choiceEntries, choiceLabel } from "../../model/registry";
 import { whichDays } from "../../model/schedule";
 import { findSetup, setupOf } from "../../model/setups";
 import { fieldOn } from "../../model/shotFields";
@@ -29,6 +29,7 @@ import { Segmented } from "../properties/parts";
 import type { DropPlace } from "../schedule/ScheduleDrag";
 import { KeepPlace } from "./KeepPlace";
 import { ListDrag, Sorted } from "./ListDrag";
+import { pickedMenu } from "./shotMenu";
 import { ListTools } from "./ListTools";
 import { NewSetupMenu } from "./NewSetupMenu";
 import { SceneBlock, SceneShots, ShotGroup, ShotRow } from "./rows";
@@ -52,7 +53,7 @@ type Where = "script" | "setups" | "storyboards" | "schedule";
 
 /** What the rows ask of the list. It is always the latest, though a scene is drawn again only when it changes. */
 type Act = {
-  selectShot: (shot: Shot, keys?: { shift: boolean; toggle: boolean }) => void;
+  selectShot: (shot: Shot, keys?: PickKeys) => void;
   deleteScene: (scene: Scene, number: string) => Promise<void>;
 };
 
@@ -204,38 +205,6 @@ const SceneGroup = memo(function SceneGroup({ listed, project, where, levels, un
   );
 }, sameGroup);
 
-/** Rows that give several shots a status or priority. */
-function choiceMenu(project: Project, field: "status" | "priority", shotIds: string[]): ContextMenuItem[] {
-  if (!fieldOn(project, field)) return [];
-  const { lists } = project.settings;
-  const now = new Set(shotIds.map((id) => edits.findShot(project, id)?.shot[field]));
-  const set = (value: string) => step((p) => shotIds.reduce((next, id) => edits.updateShot(id, (shot) => ({ ...shot, [field]: value }))(next), p));
-  return [
-    {
-      label: field === "status" ? "Status" : "Priority",
-      sub: choiceEntries(field, lists).map(({ key }) => ({ label: choiceLabel(field, key, lists), checked: now.size === 1 && now.has(key), onSelect: () => set(key) })),
-    },
-  ];
-}
-
-/** Right-click on one of several picked shots: only what works on all of them. */
-function shotsMenu(e: MouseEvent, project: Project, shotIds: string[]) {
-  const setups = fieldOn(project, "setup") ? setupMenu(project, shotIds) : [];
-  openContextMenu(e, [
-    { heading: plural(shotIds.length, "shot") },
-    { label: "Cut", shortcut: keysFor("cut"), onSelect: commands.cut },
-    { label: "Copy", shortcut: keysFor("copy"), onSelect: commands.copy },
-    { label: "Duplicate", shortcut: keysFor("duplicate"), onSelect: commands.duplicateSelection },
-    "separator",
-    ...choiceMenu(project, "status", shotIds),
-    ...choiceMenu(project, "priority", shotIds),
-    ...(setups.length > 0 ? [{ label: "Setup", sub: setups }] : []),
-    { label: "Hide on the script", shortcut: keysFor("hideShot"), onSelect: commands.hideSelectedShot },
-    "separator",
-    { label: "Delete shots", shortcut: "Del", danger: true, onSelect: commands.deleteSelection },
-  ]);
-}
-
 /** Right-click on a row: selects it, unless it is one of several picked, then offers what can be done. */
 function rowMenu(e: MouseEvent) {
   const row = (e.target as Element).closest<HTMLElement>("[data-shot-id], [data-setup-id], [data-scene-id]");
@@ -275,7 +244,7 @@ function rowMenu(e: MouseEvent) {
 
   if (shotId) {
     const { selection } = session;
-    if (selection?.kind === "shot" && selection.ids.length > 1 && selection.ids.includes(shotId)) return shotsMenu(e, project, selection.ids);
+    if (selection?.kind === "shot" && selection.ids.length > 1 && selection.ids.includes(shotId)) return openContextMenu(e, pickedMenu(project, selection.ids));
     session.select("shot", shotId);
     const setups: ContextMenuItem[] = fieldOn(project, "setup") ? [{ label: "Setup", sub: setupMenu(project, [shotId]) }] : [];
     const show: ContextMenuItem[] = [...setups, "separator", { label: "Show on script", onSelect: () => void commands.jumpToShot(shotId) }, ...boardLinks(project, shotId)];
@@ -355,28 +324,13 @@ export function ScenePanel() {
    * until one of them has its own text. The page moves to its first line, but
    * the line stays unselected so the Line and Note tabs stay hidden.
    */
-  const anchorRef = useRef<string | null>(null);
-  const selectShot = (shot: Shot, keys?: { shift: boolean; toggle: boolean }) => {
-    const current = selection?.kind === "shot" ? selection.ids : highlightedShotId ? [highlightedShotId] : [];
-    if (keys?.shift) {
-      // A run from the last shot clicked to this one, in list order.
-      const order = listed.flatMap((l) => l.shots.map((item) => item.shot.id));
-      const from = order.indexOf(anchorRef.current ?? current[current.length - 1] ?? shot.id);
-      const to = order.indexOf(shot.id);
-      const run = from < 0 ? [shot.id] : order.slice(Math.min(from, to), Math.max(from, to) + 1);
-      session().selectMany("shot", keys.toggle ? [...current, ...run] : run);
-      return;
-    }
-    if (keys?.toggle) {
-      anchorRef.current = shot.id;
-      session().selectMany("shot", current.includes(shot.id) ? current.filter((id) => id !== shot.id) : [...current, shot.id]);
-      return;
-    }
-    anchorRef.current = shot.id;
+  const selectShot = (shot: Shot, keys?: PickKeys) => {
+    const order = listed.flatMap((l) => l.shots.map((item) => item.shot.id));
+    commands.pick("shot", shot.id, order, keys, selection?.kind === "shot" ? selection.ids : highlightedShotId ? [highlightedShotId] : []);
+    if (keys) return;
     // On the Setups tab the plan is the one it is filmed from.
     const setup = where === "setups" ? setupOf(edits.findShot(project, shot.id)!.scene, shot) : undefined;
     if (setup) session().setPlanId(setup.id);
-    session().select("shot", shot.id);
     const mark =
       project.marks.find((m) => m.kind === "line" && m.shotId === shot.id) ??
       project.marks.find((m) => m.kind !== "image" && m.shotId === shot.id);

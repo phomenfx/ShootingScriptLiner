@@ -1,6 +1,7 @@
 /** Storyboard frames: adding, opening, linking, pictures, and showing them full screen. */
 import { cutPage, type BoardPage } from "../io/boardPages";
 import { cropPicture } from "../lib/cropPicture";
+import type { PickKeys } from "../lib/picking";
 import type { Quad } from "../lib/findBoxes";
 import { isMoveBox, shadeColor } from "../lib/ink";
 import { newId } from "../lib/ids";
@@ -38,6 +39,7 @@ import { addBoard, boardSheet, createBoard, findSheet, sheetView } from "../mode
 import type { Asset, Frame, ImageMark, Mark, Project, Scene } from "../model/types";
 import { applyDrawing, openBoardId, openFrameId, shownTab } from "../stores/drawing";
 import { breakUndoGroup, useProjectStore } from "../stores/projectStore";
+import { pick } from "./picking";
 import { usePrefsStore } from "../stores/prefsStore";
 import type { Ink } from "../stores/sessionStore";
 import { selectedMarks, storePicture } from "./marks";
@@ -170,23 +172,8 @@ function revealAll(frameIds: string[]): void {
   else session().selectMany("frame", frameIds);
 }
 
-/** The frame last picked on its own, where a Shift-click starts from. */
-let pickedFrom: string | undefined;
-
 /** Picks a frame. Shift picks all from the last one, and Ctrl adds or takes away one. */
-export function pickFrame(frameId: string, { shift = false, toggle = false } = {}): void {
-  const { selection, select, selectMany } = session();
-  const now = selection?.kind === "frame" ? selection.ids : [];
-  const all = allFrames(project()).map((frame) => frame.id);
-  const from = shift ? all.indexOf(pickedFrom && now.includes(pickedFrom) ? pickedFrom : now[0] ?? "") : -1;
-  if (from >= 0) {
-    const to = all.indexOf(frameId);
-    return selectMany("frame", all.slice(Math.min(from, to), Math.max(from, to) + 1));
-  }
-  pickedFrom = frameId;
-  if (toggle) selectMany("frame", now.includes(frameId) ? now.filter((id) => id !== frameId) : [...now, frameId]);
-  else select("frame", frameId);
-}
+export const pickFrame = (frameId: string, keys?: PickKeys): void => pick("frame", frameId, allFrames(project()).map((frame) => frame.id), keys);
 
 /** Copies frames. Cut ones stay where they are until they are pasted. */
 export function clipFrames(frameIds: string[], cut = false): void {

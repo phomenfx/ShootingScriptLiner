@@ -2,6 +2,7 @@
 import { useDraggable } from "@dnd-kit/core";
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, FileUp, Minus, Plus, Presentation } from "lucide-react";
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { pickKeys } from "../../lib/picking";
 import * as commands from "../../commands";
 import { useNearScreen } from "../../hooks/useNearScreen";
 import { allFrames, findFrame, FRAME_SHAPES, frameFieldChoices, frameFields, frameLabel, frameShape, frameSize, frameText, framesOf, NOT_LINKED, sceneFrames, shotsWithoutFrames, UNORGANIZED, type FrameText } from "../../model/frames";
@@ -114,7 +115,7 @@ export function FramesView() {
       next = rows.filter(({ box }) => Math.abs(box.top - row) < 4).sort((a, b) => Math.abs(a.box.left - from.left) - Math.abs(b.box.left - from.left))[0]?.el;
     }
     if (!next) return;
-    commands.pickFrame(next.dataset.frameId!, { shift: e.shiftKey });
+    commands.pickFrame(next.dataset.frameId!, e.shiftKey ? { shift: true, toggle: false } : undefined);
     next.focus();
   };
 
@@ -303,7 +304,7 @@ const FrameTile = memo(function FrameTile({ project, frame, label, number, detai
       aria-pressed={selected}
       aria-label={`Frame ${label}`}
       onClick={(e) => {
-        commands.pickFrame(frame.id, { shift: e.shiftKey, toggle: e.ctrlKey || e.metaKey });
+        commands.pickFrame(frame.id, pickKeys(e));
         e.currentTarget.focus();
       }}
       onDoubleClick={() => commands.openFrame(frame.id)}

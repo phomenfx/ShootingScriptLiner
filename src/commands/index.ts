@@ -9,6 +9,7 @@ export * from "./checking";
 export * from "./coverage";
 export * from "./coveragePatterns";
 export * from "./goTo";
+export * from "./picking";
 export * from "./exporting";
 export * from "./files";
 export * from "./marks";

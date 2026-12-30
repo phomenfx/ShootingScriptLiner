@@ -22,6 +22,8 @@ export type CellValue = {
   inherited?: boolean;
   /** Where an inherited value comes from, shown on hover. */
   from?: string;
+  /** What was planned, when this is what it was filmed with instead. */
+  planned?: string;
   /** Shown as chips. */
   chips?: string[];
 };
@@ -538,10 +540,9 @@ export function sortShots<T extends { scene: Scene; shot: Shot }>(project: Proje
 
 export type TableScene = { scene: Scene; sceneIndex: number; shots: Shot[]; hiddenByFilter: number };
 
-/** Scenes in order with the shots that pass the search (over the given columns) and filters. */
-export function tableRows(project: Project, search: string, filters: TableFilter[], columns: TableColumn[]): TableScene[] {
+/** Scenes in order with the shots that pass the search (over the given columns) and filters (over `all` of them). */
+export function tableRows(project: Project, search: string, filters: TableFilter[], columns: TableColumn[], all = allColumns(project)): TableScene[] {
   const needle = search.trim().toLowerCase();
-  const all = filters.length > 0 ? allColumns(project) : [];
   return project.scenes.map((scene, sceneIndex) => {
     const heading = `${sceneNumber(project, sceneIndex)} ${scene.heading.indicator} ${scene.heading.location} ${scene.heading.time}`.toLowerCase();
     const filtered = scene.shots.filter((shot) => passesFilters(project, scene, shot, filters, all));
@@ -588,12 +589,9 @@ export function parseCellBlock(text: string): string[][] {
 /**
  * Fills cells from the anchor rightward and downward over the shown rows and
  * columns. Read-only columns are skipped over (their pasted value is dropped);
- * rows never get added. One combined edit, so it undoes in one step.
+ * rows never get added. One combined edit, so it undoes in one step. `find`
+ * gives the row with an id.
  */
-export const pasteBlock = (block: string[][], shotIds: string[], columns: TableColumn[], anchor: { shotId: string; columnId: string }): edits.Edit =>
-  pasteRows(block, shotIds, columns, { rowId: anchor.shotId, columnId: anchor.columnId }, (project, id) => edits.findShot(project, id)?.shot);
-
-/** The same for any table: `find` gives the row with an id. */
 export function pasteRows<Row>(
   block: string[][],
   rowIds: string[],

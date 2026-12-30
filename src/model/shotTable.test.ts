@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createProject, createScene, createShot } from "./defaults";
 import { findShot } from "./edits";
-import { parseCellBlock, parseMinutes, pasteBlock, TABLE_COLUMNS, tableRows } from "./shotTable";
+import { parseCellBlock, parseMinutes, pasteRows, TABLE_COLUMNS, tableRows } from "./shotTable";
 import type { Project } from "./types";
 
 function sample(): Project {
@@ -56,7 +56,7 @@ describe("pasting and filters", () => {
     // Columns run Shot, Size, Angle, Subject.
     const block = parseCellBlock("MS\tLow\tA\nOTS\tHigh\tB\nXX\tC\tD\n");
     const columns = TABLE_COLUMNS.filter((c) => ["shot", "type", "subject", "angle"].includes(c.id));
-    const next = pasteBlock(block, ["a", "b"], columns, { shotId: "a", columnId: "type" })(p);
+    const next = pasteRows(block, ["a", "b"], columns, { rowId: "a", columnId: "type" }, (now, id) => findShot(now, id)?.shot)(p);
     expect(shot(next, "a").shot).toMatchObject({ type: "MS", subject: "A", angle: "Low" });
     expect(shot(next, "b").shot).toMatchObject({ type: "OTS", subject: "B", angle: "High" });
     expect(next.scenes[0]!.shots).toHaveLength(2);

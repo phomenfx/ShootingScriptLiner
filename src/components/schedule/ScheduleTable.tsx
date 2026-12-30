@@ -10,12 +10,13 @@ import * as commands from "../../commands";
 import { sceneColor, setupColor } from "../../model/colors";
 import { formatExcelDate } from "../../lib/dateFormat";
 import { castTimes, dayCast, filmedShots, setCastIn, type CastCall, type CastTime } from "../../model/dayCast";
+import { pickKeys, type PickKeys } from "../../lib/picking";
 import type { Edit } from "../../model/edits";
 import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, dayTree, isBefore, itemId, moveDay, moveRow, rowOf, shotRows, type DayPlan, type DayRow } from "../../model/schedule";
 import { callsColumn, dayColumnFixed, dayColumns, dayColumnUsual, looseText, MIXED, rowName, type DayColumn } from "../../model/scheduleTable";
 import type { Level } from "../../model/levels";
 import { choiceEntries } from "../../model/registry";
-import { formatClock, formatMinutes, orderColumns, pasteRows } from "../../model/shotTable";
+import { formatClock, formatMinutes, orderColumns } from "../../model/shotTable";
 import { firstToFilm } from "../../model/takes";
 import { fieldOn } from "../../model/shotFields";
 import type { Project, Scene, ShootDay } from "../../model/types";
@@ -26,6 +27,7 @@ import { boardLinks, setupLinks } from "../boardMenus";
 import { openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
 import { CheckCell, ChoiceMark, ColumnsMenu, GridCell, TableSwitch, TableZoom, useColumnHeads, useColumnOrder } from "../scenes/GridParts";
 import { ShowMenu, useLevels } from "../scenes/ShowMenu";
+import { choiceMenus, pickedHeading } from "../scenes/shotMenu";
 import { useGridCells } from "../scenes/useGridCells";
 import type { Dragged, DropPlace } from "./ScheduleDrag";
 import { UnitFold } from "./UnitFold";
@@ -103,30 +105,53 @@ export function ScheduleTable() {
   const withRows = (row: DayRow): DayRow[] => (isOpen(row) ? [row, ...(row.rows?.flatMap(withRows) ?? shotRows(row))] : [row]);
   const rows = plans.flatMap((plan) => (folded.includes(plan.day.id) ? [] : treeOf(plan).flatMap(withRows)));
   const rowAt = (id: string) => rows.find((row) => row.id === id);
+  /** The same row in the project as it has become, such as after its setup's time changed. */
+  const rowIn = (now: Project, id: string) => (now === project ? rowAt(id) : dayPlans(now).flatMap((plan) => dayTree(plan, levels).flatMap(withRows)).find((row) => row.id === id));
 
   const selectedId = selection?.ids[0];
   const clicked = rowOf(project, dayRow);
-  const isSelected = (row: DayRow) =>
-    !!selection && (selection.kind === "scene" ? !!row.rows && row.scene!.id === selectedId : !row.rows && selection.ids.includes((row.setup ?? row.block ?? row.shots[0])?.id ?? ""));
+  /** The picked shots, when there are several. A setup's row is one of them once all of its shots are. */
+  const several = selection?.kind === "shot" && selection.ids.length > 1 ? selection.ids : [];
+  const isSelected = (row: DayRow): boolean =>
+    several.length > 0
+      ? isShots(row) && row.shots.every((shot) => several.includes(shot.id))
+      : !!selection && (selection.kind === "scene" ? !!row.rows && row.scene!.id === selectedId : !row.rows && selection.ids.includes((row.setup ?? row.block ?? row.shots[0])?.id ?? ""));
   /** Of what is there more than once, only the row that was clicked, if one was. */
   const isOne = (row: DayRow) => isSelected(row) && (!clicked || !isSelected(clicked) || row.id === clicked.id);
   const holdsPicked = (row: DayRow): boolean => isOne(row) || (row.rows ? row.rows.some(holdsPicked) : !!row.setup && shotRows(row).some(isOne));
   /** What is picked, or the folded row it is in. */
   const isPicked = (row: DayRow) => isOne(row) || (!isOpen(row) && holdsPicked(row));
 
-  const toggleCheck = (row: DayRow, column: DayColumn) => step(column.write!(project, row, column.read(project, row.scene!, row).text === "Yes" ? "" : "Yes"));
-  const { active, activate, startEdit, gridRef, gridProps, cellProps } = useGridCells<DayRow>({
+  const isPickedRow = (id: string): boolean => {
+    const row = several.length > 0 ? rowAt(id) : undefined;
+    return !!row && isSelected(row);
+  };
+  /** An edit goes to the picked rows of the same kind: setups, or shots. */
+  const pickedWith = (id: string): string[] => {
+    const isSetup = !!rowAt(id)?.setup;
+    return isPickedRow(id) ? rows.filter((one) => isSelected(one) && !!one.setup === isSetup).map((one) => one.id) : [id];
+  };
+  /** Picks several shots, those of a setup by its row. */
+  const pickShots = (row: DayRow, keys: PickKeys) =>
+    commands.pick("shot", row.shots.map((shot) => shot.id), [...new Set(rows.flatMap((one) => (isShots(one) ? one.shots.map((shot) => shot.id) : [])))], keys, selection?.kind === "setup" && clicked ? clicked.shots.map((shot) => shot.id) : undefined);
+
+  const toggleCheck = (row: DayRow, column: DayColumn) => write({ rowId: row.id, columnId: column.id }, column.read(project, row.scene!, row).text === "Yes" ? "" : "Yes");
+  const { active, activate, startEdit, write, gridRef, gridProps, cellProps } = useGridCells<DayRow>({
     project,
     rowIds: rows.map((row) => row.id),
     columns,
     // A time block has no scene, and its cells don't ask for one.
-    find: (id) => {
-      const row = rowAt(id);
+    find: (now, id) => {
+      const row = rowIn(now, id);
       return row && { scene: row.scene!, row };
     },
-    select: (id) => {
+    isPicked: isPickedRow,
+    picked: pickedWith,
+    select: (id, keys, alone) => {
       const row = rowAt(id);
-      if (row?.rows) session().selectDayRow(row.id, "scene", row.scene!.id);
+      if (row && !keys && !alone && isPickedRow(id)) return commands.pickFrom(row.shots[0]!.id);
+      if (row && keys && isShots(row)) pickShots(row, keys);
+      else if (row?.rows) session().selectDayRow(row.id, "scene", row.scene!.id);
       else if (row) session().selectDayRow(row.id, row.block ? "block" : row.setup ? "setup" : "shot", (row.setup ?? row.block ?? row.shots[0])!.id);
     },
     fixed: (row) => !!row.rows,
@@ -134,12 +159,11 @@ export function ScheduleTable() {
     cycle: (row, column) => (column.cycles === "check" ? toggleCheck(row, column) : startEdit({ rowId: row.id, columnId: column.id })),
     openMenu: ({ rowId, columnId }, x, y) => {
       const row = rowAt(rowId);
-      const items = row ? choiceItems(project, row, columns.find((column) => column.id === columnId)!) : [];
+      const items = row ? choiceItems(project, row, columns.find((column) => column.id === columnId)!, (label) => write({ rowId, columnId }, label)) : [];
       if (items.length > 0) openMenuAt(x, y, items);
       return items.length > 0;
     },
     spannedBy: ({ rowId, columnId }) => (isSpanned(columnId) && rowAt(rowId)?.block ? "description" : columnId),
-    paste: (block, at) => pasteRows(block, rows.map((row) => row.id), columns, at, (_p, id) => rowAt(id)),
   });
 
   /** The row in hand: the one clicked, or the first of what is selected in the list. */
@@ -183,6 +207,7 @@ export function ScheduleTable() {
 
   /** Moves what is picked, a row or a day, one step. Null when there is nowhere to go. */
   const movePicked = (by: -1 | 1): Edit | null => {
+    if (several.length > 0) return null;
     const edit = selectedDay ? moveDay(selectedDay.id, project.days!.indexOf(selectedDay) + by) : current && moveRow(current.id, by, treeOf(planOf(current)));
     return edit && edit(project) !== project ? edit : null;
   };
@@ -194,7 +219,17 @@ export function ScheduleTable() {
 
   const rowMenu = (e: MouseEvent, plan: DayPlan, row: DayRow, columnId: string) => {
     activate({ rowId: row.id, columnId });
-    const ids = row.items.map(itemId);
+    const all = isPickedRow(row.id);
+    const ids = all ? commands.selectedItems() : row.items.map(itemId);
+    const moveTo: ContextMenuItem = {
+      label: "Move to",
+      sub: [
+        ...plans.filter(({ day }) => all || day !== plan.day).map(({ day }) => ({ label: dayTitle(project, day), onSelect: () => commands.setDay(ids, day.id, !all && !!row.rows) })),
+        { label: "New day", onSelect: () => commands.setDay(ids, "new", !all && !!row.rows) },
+      ],
+    };
+    const remove: ContextMenuItem = { label: "Remove", shortcut: "Del", onSelect: () => commands.takeOff(ids) };
+    if (all) return openContextMenu(e, [pickedHeading(several), moveTo, "separator", ...choiceMenus(project, several), "separator", remove]);
     const { scene, setup, block } = row;
     const [shot] = row.shots;
     const first = firstToFilm(row.shots);
@@ -207,18 +242,12 @@ export function ScheduleTable() {
             "separator",
           ] satisfies ContextMenuItem[])),
       ...moveItems((by) => moveRow(row.id, by, treeOf(plan))),
-      {
-        label: "Move to",
-        sub: [
-          ...plans.filter(({ day }) => day !== plan.day).map(({ day }) => ({ label: dayTitle(project, day), onSelect: () => commands.setDay(ids, day.id, !!row.rows) })),
-          { label: "New day", onSelect: () => commands.setDay(ids, "new", !!row.rows) },
-        ],
-      },
+      moveTo,
       "separator",
       ...(first ? [{ label: "Open in On set", onSelect: () => commands.openOnSet(first.id, plan.day.id) }] : []),
       ...(setup && scene ? setupLinks(project, scene, setup.id) : shot && !row.rows ? boardLinks(project, shot.id) : []),
       ...(block ? [{ label: "Duplicate", onSelect: () => commands.copyBlock(block.id) }] : []),
-      { label: "Remove", shortcut: "Del", onSelect: () => commands.takeOff(ids) },
+      remove,
     ]);
   };
 
@@ -238,7 +267,7 @@ export function ScheduleTable() {
     if ((e.key !== "Delete" && e.key !== "Backspace") || !current || !active) return gridProps.onKeyDown(e);
     e.preventDefault();
     e.stopPropagation();
-    commands.takeOff(current.items.map(itemId));
+    commands.takeOff(several.length > 0 ? commands.selectedItems() : current.items.map(itemId));
   };
 
   const itemRow = (plan: DayPlan, row: DayRow, does: CastTime[], scene?: Scene) => (
@@ -260,8 +289,10 @@ export function ScheduleTable() {
             {...props}
             // Enter keeps the time block in hand, to move it or set its time next.
             onEditKey={(e) => (isReason && e.key === "Enter" ? gridRef.current?.focus({ preventScroll: true }) : props.onEditKey(e))}
-            onClick={() => {
-              activate(cell);
+            onClick={(e) => {
+              const keys = pickKeys(e);
+              activate(cell, isShots(row) ? keys : undefined);
+              if (keys) return;
               if (column.cycles === "check") toggleCheck(row, column);
               else if (column.cycles) startEdit(cell);
             }}
@@ -316,7 +347,8 @@ export function ScheduleTable() {
         </th>
         {before > 0 && <td colSpan={before}>{saysBefore && says}</td>}
         {called && (
-          <td className="day-calls">
+          // A name is not the day: its menu has Delete day in it.
+          <td className="day-calls" onContextMenu={(e) => (e.preventDefault(), e.stopPropagation())}>
             <span className="day-people">
               {cast.map(({ name, call, own }) => (
                 <span key={name} title={`${name}, ${formatClock(clockMinutes(call))}`}>
@@ -449,6 +481,9 @@ export function ScheduleTable() {
   );
 }
 
+/** A row that stands for shots, which can be picked with others. */
+const isShots = (row: DayRow) => !row.rows && !row.block && row.shots.length > 0;
+
 /** A row that opens to show others. */
 const holdsRows = (row: DayRow) => !row.closed && (row.rows ? row.rows.length > 0 : !!row.setup && row.shots.length > 0);
 
@@ -487,9 +522,7 @@ function cellOf(project: Project, row: DayRow, column: DayColumn, width: number)
         {text === MIXED ? (
           <span className="table-scene-meta">{named ? text : <Minus size={12} strokeWidth={2} />}</span>
         ) : (
-          <ChoiceMark field={column.cycles} value={row.shots[0]![column.cycles]}>
-            {named && text}
-          </ChoiceMark>
+          <ChoiceMark field={column.cycles} value={row.shots[0]![column.cycles]} label={text} named={named} />
         )}
         <ChevronDown size={12} strokeWidth={1.75} aria-hidden="true" />
       </span>
@@ -521,10 +554,10 @@ function CastBars({ cast, does, fixed, onToggle }: CastBarsProps) {
 }
 
 /** What a Status or Priority cell offers. Nothing in rows without shots of their own. */
-function choiceItems(project: Project, row: DayRow, column: DayColumn): ContextMenuItem[] {
+function choiceItems(project: Project, row: DayRow, column: DayColumn, onPick: (label: string) => void): ContextMenuItem[] {
   if ((column.cycles !== "status" && column.cycles !== "priority") || row.rows || row.shots.length === 0) return [];
   const { text } = column.read(project, row.scene!, row);
-  return choiceEntries(column.cycles, project.settings.lists).map(({ label }) => ({ label, checked: label === text, onSelect: () => step(column.write!(project, row, label)) }));
+  return choiceEntries(column.cycles, project.settings.lists).map(({ label }) => ({ label, checked: label === text, onSelect: () => onPick(label) }));
 }
 
 /* ---------- what is dragged, and where to ---------- */

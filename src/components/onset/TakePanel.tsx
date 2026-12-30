@@ -109,7 +109,7 @@ function TakeTools({ take, sound }: { take: Take; sound: boolean }) {
       <div className="take-fields">
         {sound && (
           <Field label="Sound of">
-            <TextInput label="Sound of" value={take.name} placeholder="Room tone" onChange={(name) => set({ name })} />
+            <TextInput label="Sound of" value={take.name} placeholder="Room tone, a wild line…" onChange={(name) => set({ name })} />
           </Field>
         )}
         <Field label="Issues">

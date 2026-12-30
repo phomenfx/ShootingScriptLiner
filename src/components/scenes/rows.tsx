@@ -1,14 +1,16 @@
 import { fieldOn } from "../../model/shotFields";
 import { revisionColor, revisionLabel } from "../../model/revisions";
 import { useDroppable } from "@dnd-kit/core";
-import { ArrowDown, Ban, Check, ChevronDown, ChevronRight, Circle, CircleDot, Eye, EyeOff, Flag, Hourglass, Pause, Plus, RotateCcw, Star, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { pickKeys, type PickKeys } from "../../lib/picking";
 import { fieldWithDivider } from "../../model/captions";
 import { choiceLabel } from "../../model/registry";
+import { ChoiceIcon } from "../ChoiceIcon";
 import { useOptionList } from "../properties/ListFields";
 import { sceneColor } from "../../model/colors";
 import type { Outline } from "../../model/outline";
-import type { ListedShot } from "../../model/shotList";
+import { isUsualPriority, type ListedShot } from "../../model/shotList";
 import type { Project, Scene, Shot } from "../../model/types";
 import { UnitTag } from "../schedule/UnitTag";
 import { Sorted, useRowDrag, type ListRow } from "./ListDrag";
@@ -23,13 +25,12 @@ type InlineFieldProps = {
   placeholder: string;
   label: string;
   editing: boolean;
-  /** Scene headings edit with one click; shot fields with a double-click or F2. */
-  startOn: "click" | "doubleClick";
   className?: string;
   /** Suggestions offered while typing. */
   suggestions?: string[];
   /** Wraps the shown value, for example "(Moving)". */
   format?: (value: string) => string;
+  /** One click on the words. */
   onStart: () => void;
   onCommit: (value: string) => void;
   /** Called when editing ends; `move` is set when Tab or Shift+Tab was pressed. */
@@ -41,7 +42,6 @@ export function InlineField({
   placeholder,
   label,
   editing,
-  startOn,
   className = "",
   suggestions,
   format,
@@ -72,22 +72,20 @@ export function InlineField({
     onEnd(move);
   };
 
-  if (!editing) {
-    const start = (e: React.MouseEvent) => {
-      e.stopPropagation();
-      onStart();
-    };
+  if (!editing)
     return (
       <span
         className={`inline-value ${value ? "" : "inline-empty"} ${className}`}
-        title={startOn === "click" ? `${label}: click to edit` : `${label}: double-click or F2 to edit`}
-        onClick={startOn === "click" ? start : undefined}
-        onDoubleClick={startOn === "doubleClick" ? start : undefined}
+        title={`${label}: click to edit`}
+        onClick={(e) => {
+          if (pickKeys(e)) return; // picks the row
+          e.stopPropagation();
+          onStart();
+        }}
       >
         {value ? (format ? format(value) : value) : placeholder}
       </span>
     );
-  }
 
   return (
     <span className={`inline-suggest ${className}`}>
@@ -169,25 +167,6 @@ export function IconButton({
 
 /* ---------- shot row ---------- */
 
-const STATUS_ICONS: Record<string, ReactNode> = {
-  shot: <Check {...ICON} />,
-  pickup: <RotateCcw {...ICON} />,
-  cut: <Ban {...ICON} />,
-};
-
-const PRIORITY_ICONS: Record<string, ReactNode> = {
-  must: <Star {...ICON} fill="currentColor" />,
-  low: <ArrowDown {...ICON} />,
-};
-
-/** Statuses and priorities a project adds have no icon of their own, so what they are called picks one. */
-function iconFor(name: string, other: ReactNode): ReactNode {
-  if (/hold|wait|pause/i.test(name)) return <Pause {...ICON} />;
-  if (/time|later/i.test(name)) return <Hourglass {...ICON} />;
-  if (/drop|omit|skip/i.test(name)) return <X {...ICON} />;
-  return other;
-}
-
 const INLINE_FIELDS = ["type", "subject", "additionalInfo"] as const;
 
 export type ShotRowProps = {
@@ -202,7 +181,7 @@ export type ShotRowProps = {
   days?: string;
   /** Has the eye that hides it on the script. */
   eye: boolean;
-  onSelect: (keys?: { shift: boolean; toggle: boolean }) => void;
+  onSelect: (keys?: PickKeys) => void;
   onPatch: (patch: Partial<Shot>) => void;
   onCycleStatus: () => void;
   onCyclePriority: () => void;
@@ -227,36 +206,6 @@ export function ShotRow({
   const on = (id: string) => fieldOn(project, id);
   const { editing, setEditing, end } = useRowEditing(3, (i) => on(INLINE_FIELDS[i]!));
   const drag = useRowDrag({ type: "shot", id: shot.id, sceneId, setupId, label: `Shot ${id}`, toDay: days === undefined ? undefined : [shot.id], disabled: dragDisabled });
-  const selectTimer = useRef<number | null>(null);
-  useEffect(
-    () => () => {
-      if (selectTimer.current !== null) window.clearTimeout(selectTimer.current);
-    },
-    []
-  );
-  const onRowClick = (e: React.MouseEvent) => {
-    const onField = (e.target as HTMLElement).closest(".inline-value");
-    // Ctrl/Cmd-click adds or removes the shot; Shift-click selects a run.
-    if (e.shiftKey || e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      onSelect({ shift: e.shiftKey, toggle: e.ctrlKey || e.metaKey });
-      return;
-    }
-    if (!onField) {
-      onSelect();
-      return;
-    }
-    if (e.detail > 1) {
-      if (selectTimer.current !== null) window.clearTimeout(selectTimer.current);
-      selectTimer.current = null;
-      return;
-    }
-    if (selectTimer.current !== null) window.clearTimeout(selectTimer.current);
-    selectTimer.current = window.setTimeout(() => {
-      selectTimer.current = null;
-      onSelect();
-    }, 250);
-  };
   const statusLabel = choiceLabel("status", shot.status, lists);
   const priorityLabel = choiceLabel("priority", shot.priority, lists);
 
@@ -266,10 +215,12 @@ export function ShotRow({
       placeholder={placeholder}
       label={`${label} of shot ${id}`}
       editing={editing === index}
-      startOn="doubleClick"
       className={`shot-${key}`}
       format={key === "additionalInfo" ? (v) => fieldWithDivider(project, "additionalInfo", v) : undefined}
-      onStart={() => setEditing(index)}
+      onStart={() => {
+        onSelect();
+        setEditing(index);
+      }}
       onCommit={(value) => onPatch({ [key]: value || undefined })}
       onEnd={end}
     />
@@ -292,7 +243,9 @@ export function ShotRow({
         drag.over ? "drop-above" : "",
       ].join(" ")}
       onPointerDown={drag.onPointerDown}
-      onClick={onRowClick}
+      // Shift-click would select the text between.
+      onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+      onClick={(e) => onSelect(pickKeys(e))}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
         if (e.key === "F2") {
@@ -309,8 +262,10 @@ export function ShotRow({
         <span className="revision-chip" style={{ background: revisionColor(shot.revision) }} title={`Changed in the ${revisionLabel(shot.revision)} revision`} />
       )}
       <span className="shot-fields">
-        {on("type") && field(0, "type", "Shot type", "Type")}
-        {on("subject") && field(1, "subject", "Subject", "Subject")}
+        <span className="shot-words">
+          {on("type") && field(0, "type", "Shot type", "Type")}
+          {on("subject") && field(1, "subject", "Subject", "Subject")}
+        </span>
         {on("additionalInfo") && field(2, "additionalInfo", "Additional info", "Info")}
       </span>
       {on("status") && (
@@ -319,18 +274,16 @@ export function ShotRow({
           className={`slot status-${shot.status} ${shot.status === "planned" ? "slot-empty" : ""}`}
           onClick={onCycleStatus}
         >
-          {STATUS_ICONS[shot.status] ??
-            (shot.status === "planned" ? <Circle {...ICON} /> : iconFor(statusLabel, <CircleDot {...ICON} />))}
+          <ChoiceIcon field="status" value={shot.status} label={statusLabel} />
         </IconButton>
       )}
       {on("priority") && (
         <IconButton
           label={`Priority: ${priorityLabel}. Click to change.`}
-          className={`slot priority-${shot.priority} ${shot.priority === "nice" ? "slot-empty" : ""}`}
+          className={`slot priority-${shot.priority} ${isUsualPriority(project, shot.priority) ? "slot-empty" : ""}`}
           onClick={onCyclePriority}
         >
-          {PRIORITY_ICONS[shot.priority] ??
-            (shot.priority === "nice" ? <Star {...ICON} /> : iconFor(priorityLabel, <Flag {...ICON} />))}
+          <ChoiceIcon field="priority" value={shot.priority} label={priorityLabel} />
         </IconButton>
       )}
       {days && <span className="row-days">{days}</span>}
@@ -423,10 +376,12 @@ export function SceneBlock({
       placeholder={placeholder}
       label={`${label} of scene ${number}`}
       editing={editing === index}
-      startOn="click"
       className={`scene-${key}`}
       suggestions={suggestions}
-      onStart={() => setEditing(index)}
+      onStart={() => {
+        onSelect();
+        setEditing(index);
+      }}
       onCommit={(value) => onHeading({ [key]: value.trim() })}
       onEnd={end}
     />

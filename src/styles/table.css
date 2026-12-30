@@ -76,6 +76,7 @@
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+  user-select: none;
 }
 
 .shot-table thead th {
@@ -124,6 +125,16 @@
   cursor: pointer;
 }
 
+/* A scene's name stays beside its number while the table scrolls sideways. */
+.table-scene td:has(> .table-scene-name) {
+  overflow: visible;
+}
+
+.table-scene-name {
+  position: sticky;
+  left: calc(var(--pin) + 0.5rem);
+}
+
 .table-slug {
   margin-right: 0.75rem;
 }
@@ -148,6 +159,17 @@
 .table-shot.is-cut td:not(.pin) {
   color: var(--color-text-dim);
   text-decoration: line-through;
+}
+
+/* Set on: it was filmed with this, which isn't what was planned. */
+.table-filmed {
+  display: inline-block;
+  width: 0.3125rem;
+  height: 0.3125rem;
+  margin-right: 0.3125rem;
+  border-radius: 50%;
+  background: var(--color-accent);
+  vertical-align: middle;
 }
 
 .shot-table td.active {
@@ -180,13 +202,13 @@
 }
 
 .table-choice.status-planned svg,
+.table-choice.priority-normal svg,
 .table-choice.priority-nice svg {
   opacity: 0.45;
 }
 
 .table-choice.priority-must svg {
   color: #f5b301;
-  fill: #f5b301;
 }
 
 .table-chip-value {
@@ -196,6 +218,10 @@
   border-radius: 0.75rem;
   background: var(--color-btn-hover);
   line-height: 1.25rem;
+}
+
+.shot-table input {
+  user-select: text;
 }
 
 .table-editor {
@@ -335,8 +361,8 @@
   scroll-margin-top: 2rem;
 }
 
-.schedule-table .table-scene.selected th,
-.schedule-table .table-scene.selected td {
+.table-scene.selected th,
+.table-scene.selected td {
   background: linear-gradient(var(--color-accent-tint), var(--color-accent-tint)), var(--color-header);
 }
 

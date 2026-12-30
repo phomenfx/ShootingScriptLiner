@@ -80,6 +80,19 @@ export function takeOff(ids: string[]): void {
   if (isElsewhere || (selection?.kind === "block" && ids.includes(selection.ids[0]!))) session().clearSelection();
 }
 
+/** What goes along when some items are dragged: with one of several picked shots, all of them. `listed` ones come from the Outliner. */
+export function draggedWith(ids: string[], listed = false): string[] {
+  const p = project();
+  const { selection } = session();
+  const shots = selection?.kind === "shot" && selection.ids.length > 1 ? selection.ids : [];
+  const own = ids.map((id) => {
+    const place = listed ? undefined : placeOf(p, id);
+    return place ? targetOf(place.day.items[place.index]!) : id;
+  });
+  if (shots.length <= own.length || !own.every((id) => shots.includes(id))) return ids;
+  return listed ? p.scenes.flatMap((scene) => scene.shots.map((shot) => shot.id)).filter((id) => shots.includes(id)) : selectedItems();
+}
+
 /** What stands on the schedule for what is selected: the row that was clicked, or everywhere it is. */
 export function selectedItems(): string[] {
   const p = project();
@@ -92,5 +105,7 @@ export function selectedItems(): string[] {
     const setup = selection!.kind === "setup" ? findSetup(p, id) : undefined;
     return scene ? sceneItems(scene) : setup ? setupItems(setup.scene, setup.setup) : [];
   });
-  return everyTime(p, ids);
+  // Several come in the order they are shot, not the one they were picked in.
+  const items = new Set(everyTime(p, ids));
+  return (p.days ?? []).flatMap((day) => day.items.map(itemId)).filter((id) => items.has(id));
 }

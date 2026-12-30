@@ -470,6 +470,8 @@ function settingsFromV1(raw: Raw): ProjectSettings {
   settings.general.shotIdStyle = raw.labelMode === "decimal" ? "decimal" : "letter";
   settings.general.additionalInfoStyle = raw.additionalInfoStyle === "hyphen" ? "hyphen" : "parens";
   settings.general.newShotColor = str(raw.defaultShotColor) || "#FF0000";
+  // There was no Normal yet, so its shots all have this one.
+  settings.general.newShotPriority = "nice";
 
   if (Array.isArray(raw.lineLabelFields)) {
     settings.captions.fields = completeCaptionFields(

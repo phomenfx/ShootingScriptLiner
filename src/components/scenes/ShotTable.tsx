@@ -6,11 +6,13 @@
 import { sceneNumber } from "../../model/numbering";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Search, X } from "lucide-react";
-import { memo, useEffect, useMemo, useRef, type RefObject } from "react";
+import { memo, useEffect, useMemo, useRef, type CSSProperties, type PointerEvent, type RefObject } from "react";
 import * as commands from "../../commands";
 import { boardLinks } from "../boardMenus";
 import { MenuRows, openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
+import { pickKeys, type PickKeys } from "../../lib/picking";
 import * as edits from "../../model/edits";
+import { withFilmed } from "../../model/filmedColumns";
 import { formatEighths, sceneLength } from "../../model/pageLength";
 import { isChecked } from "../../model/customFields";
 import { nextPriority, nextStatus } from "../../model/shotList";
@@ -21,8 +23,6 @@ import {
   filterLabel,
   filterValues,
   formatMinutes,
-  parseCellBlock,
-  pasteBlock,
   orderColumns,
   projectColumns,
   sameFilter,
@@ -39,6 +39,7 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { CheckCell, ChoiceMark, ColumnsMenu, GridCell, TableSwitch, TableZoom, useColumnHeads, useColumnOrder } from "./GridParts";
 import { KeepPlace } from "./KeepPlace";
 import { setupMenu } from "./setupMenu";
+import { pickedMenu } from "./shotMenu";
 import { useGridCells, type Cell } from "./useGridCells";
 import { keysFor, useShortcutKeys, withKey } from "../../hooks/useShortcutKeys";
 
@@ -62,7 +63,7 @@ export function ShotTable() {
   const setSort = useSessionStore((s) => s.setTableSort);
   const order = useColumnOrder("shots");
   // Which columns there are is up to the settings alone, so other edits keep the same ones.
-  const ordered = useMemo(() => orderColumns(projectColumns(project), order), [order, project.settings]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ordered = useMemo(() => orderColumns(projectColumns(project).map(withFilmed), order), [order, project.settings]); // eslint-disable-line react-hooks/exhaustive-deps
   const columns = useMemo(() => ordered.filter((c) => c.id === "shot" || !hidden.includes(c.id)), [ordered, hidden]);
   // A filter or sort on a column that's turned off waits until the column is back.
   const filters = useMemo(() => savedFilters.filter((f) => ordered.some((c) => c.id === f.field)), [savedFilters, ordered]);
@@ -71,10 +72,10 @@ export function ShotTable() {
   const { widthOf, handle, headProps, headItems } = useColumnHeads("shots", ordered, columns);
   const inOrder = useMemo(
     () =>
-      tableRows(project, search, filters, columns)
+      tableRows(project, search, filters, columns, ordered)
         .filter((r) => !hiddenRows.includes(r.scene.id))
         .map((r) => ({ ...r, shots: r.shots.filter((shot) => !hiddenRows.includes(shot.id)) })),
-    [project, search, filters, columns, hiddenRows]
+    [project, search, filters, columns, ordered, hiddenRows]
   );
   const hiddenCount = hiddenRows.length + hidden.length;
   // Sorting stays inside each scene.
@@ -91,46 +92,70 @@ export function ShotTable() {
   // A selected line or note highlights its shot's row.
   const selectedMark = selection?.kind === "mark" ? edits.findMark(project, selection.ids[0]) : undefined;
   const selectedShotId = selection?.kind === "shot" ? selection.ids[0] : selectedMark ? edits.markShotId(selectedMark) : undefined;
+  /** The picked shots, when there are several. */
+  const several = selection?.kind === "shot" && selection.ids.length > 1 ? selection.ids : [];
+  const pickedWith = (id: string) => (several.includes(id) ? several : [id]);
 
   const shotOf = (id: string) => edits.findShot(project, id);
   const cycle = (shot: Shot, column: TableColumn) => {
-    const field = column.cycles;
-    if (field === "check") step(column.write!(project, shot, isChecked(shot.custom?.[column.id]) ? "" : "Yes"));
-    else if (field)
-      step(
-        edits.updateShot(shot.id, (s) => ({
-          ...s,
-          [field]: field === "status" ? nextStatus(s.status, project.settings.lists) : nextPriority(s.priority, project.settings.lists),
-        }))
-      );
+    const { lists } = project.settings;
+    const next = column.cycles === "check" ? (isChecked(shot.custom?.[column.id]) ? "" : "Yes") : column.cycles === "status" ? nextStatus(shot.status, lists) : nextPriority(shot.priority, lists);
+    write({ rowId: shot.id, columnId: column.id }, next);
   };
-  const { gridRef, active, setActive, activate, startEdit, canClear, gridProps, cellProps } = useGridCells<Shot>({
+  const { gridRef, active, setActive, activate, startEdit, canClear, write, paste, gridProps, cellProps } = useGridCells<Shot>({
     project,
     rowIds: shownIds,
     columns,
-    find: (id) => {
-      const found = shotOf(id);
+    find: (now, id) => {
+      const found = edits.findShot(now, id);
       return found ? { scene: found.scene, row: found.shot } : undefined;
     },
-    select: (id) => {
-      if (selection?.kind !== "shot" || selection.ids[0] !== id) session().select("shot", id);
+    select: (id, keys, alone) => {
+      if (!keys && !alone && several.includes(id)) return commands.pickFrom(id);
+      if (keys || several.length > 0 || selection?.kind !== "shot" || selection.ids[0] !== id) commands.pick("shot", id, shownIds, keys);
     },
+    isPicked: (id) => several.includes(id),
+    picked: pickedWith,
     step,
-    paste: (block, at) => pasteBlock(block, shownIds, columns, { shotId: at.rowId, columnId: at.columnId }),
     cycle,
     openMenu: (cell, x, y) => {
       if (cell.columnId !== "setup") return false;
-      openMenuAt(x, y, setupMenu(project, [cell.rowId]));
+      openMenuAt(x, y, setupMenu(project, pickedWith(cell.rowId)));
       return true;
     },
   });
 
   // Selecting a shot elsewhere moves the active cell to its row.
   useEffect(() => {
-    if (selectedShotId && active?.rowId !== selectedShotId && shownIds.includes(selectedShotId)) {
+    if (selectedShotId && active?.rowId !== selectedShotId && !several.includes(active?.rowId ?? "") && shownIds.includes(selectedShotId)) {
       setActive({ rowId: selectedShotId, columnId: active?.columnId ?? "shot" });
     }
   }, [selectedShotId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Dragging over rows picks them, from the one it started on. */
+  const dragged = useRef<{ from: Cell; to: string } | null>(null);
+  const cellAt = (e: PointerEvent): Cell | undefined => {
+    const [rowId, columnId] = (e.target as Element).closest<HTMLElement>("[data-cell]")?.dataset.cell?.split(/:(.*)/) ?? [];
+    return rowId && columnId ? { rowId, columnId } : undefined;
+  };
+  const dragPicks = {
+    onPointerDown: (e: PointerEvent) => {
+      const from = e.pointerType === "mouse" && e.button === 0 && !pickKeys(e) ? cellAt(e) : undefined;
+      dragged.current = from ? { from, to: from.rowId } : null;
+    },
+    onPointerOver: (e: PointerEvent) => {
+      const drag = dragged.current;
+      const to = drag && e.buttons === 1 ? cellAt(e)?.rowId : undefined;
+      if (!drag || !to || to === drag.to) return;
+      if (drag.to === drag.from.rowId) {
+        commands.pick("shot", drag.from.rowId, shownIds);
+        setActive(drag.from);
+        gridRef.current?.focus({ preventScroll: true });
+      }
+      drag.to = to;
+      commands.pick("shot", to, shownIds, { shift: true, toggle: false });
+    },
+  };
 
   const showAll = () => commands.showAllHidden();
   const hideColumn = (column: TableColumn) => column.id !== "shot" && usePrefsStore.getState().setTableColumnHidden(column.id, true);
@@ -142,16 +167,13 @@ export function ShotTable() {
     const found = shotOf(shot.id);
     const value = found ? column.read(project, found.scene, found.shot).text : "";
     const values = found && canFilter(column) ? cellValues(column, project, found.scene, found.shot) : [];
+    const pasteHere: ContextMenuItem = { label: "Paste", shortcut: "Ctrl+V", disabled: !column.write || column.readOnly, onSelect: () => void navigator.clipboard?.readText().then((text) => text && paste(text, cell)) };
+    const clearHere = (label: string): ContextMenuItem => ({ label, shortcut: "Del", disabled: !canClear(column), onSelect: () => write(cell, "") });
+    if (several.includes(shot.id)) return openContextMenu(e, pickedMenu(project, several, [pasteHere, clearHere("Clear cells")]));
     openContextMenu(e, [
       { label: "Copy cell", shortcut: "Ctrl+C", onSelect: () => void navigator.clipboard?.writeText(value) },
-      {
-        label: "Paste",
-        shortcut: "Ctrl+V",
-        disabled: !column.write || column.readOnly,
-        onSelect: () =>
-          void navigator.clipboard?.readText().then((text) => text && step(pasteBlock(parseCellBlock(text), shownIds, columns, { shotId: shot.id, columnId: column.id }))),
-      },
-      { label: "Clear cell", shortcut: "Del", disabled: !canClear(column), onSelect: () => found && step(column.write!(project, found.shot, "")) },
+      pasteHere,
+      clearHere("Clear cell"),
       ...(columns.some((c) => c.id === "setup") ? [{ label: "Setup", sub: setupMenu(project, [shot.id]) }] : []),
       "separator",
       ...(canFilter(column)
@@ -238,9 +260,9 @@ export function ShotTable() {
   const grid = useRef<Grid>(null!);
   grid.current = {
     cellProps,
-    click: (cell, shot, column) => {
-      activate(cell);
-      if (column.cycles) cycle(shot, column);
+    click: (cell, shot, column, keys) => {
+      activate(cell, keys);
+      if (column.cycles && !keys) cycle(shot, column);
     },
     doubleClick: (cell) => void (cell.columnId === "shot" ? commands.jumpToShot(cell.rowId) : startEdit(cell)),
     menu: cellMenu,
@@ -253,7 +275,7 @@ export function ShotTable() {
         shot={shot}
         columns={columns}
         values={columns.map((column) => column.read(project, scene, shot))}
-        selected={shot.id === selectedShotId}
+        selected={shot.id === selectedShotId || several.includes(shot.id)}
         active={at}
         editing={at ? cellProps({ rowId: shot.id, columnId: at }).editing : null}
         grid={grid}
@@ -316,7 +338,7 @@ export function ShotTable() {
       </div>
 
       <div className="shot-table-scroll" aria-label="Shot list" {...gridProps}>
-        <table style={{ width: `${width}rem`, zoom }}>
+        <table style={{ width: `${width}rem`, zoom, "--pin": `${widthOf(columns[0]!)}rem` } as CSSProperties}>
           <colgroup>
             {columns.map((c) => (
               <col key={c.id} style={{ width: `${widthOf(c)}rem` }} />
@@ -341,7 +363,7 @@ export function ShotTable() {
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody {...dragPicks}>
             {rows.map(({ scene, sceneIndex, shots }) => {
               if (searching && shots.length === 0) return null;
               const folded = !searching && !!collapsed[scene.id];
@@ -350,22 +372,32 @@ export function ShotTable() {
               const Fold = folded ? ChevronRight : ChevronDown;
               return [
                 <tr key={scene.id} data-scene-id={scene.id} onContextMenu={(e) => sceneMenu(e, scene.id)} className={`table-scene${selection?.kind === "scene" && selection.ids[0] === scene.id ? " selected" : ""}`}>
-                  <th className="pin" scope="row">
-                    <button type="button" className="table-fold" aria-label={folded ? `Expand scene ${sceneNumber(project, sceneIndex)}` : `Collapse scene ${sceneNumber(project, sceneIndex)}`} onClick={() => session().setSceneCollapsed(scene.id, !folded)}>
+                  <th className="pin" scope="row" onClick={() => session().select("scene", scene.id)}>
+                    <button
+                      type="button"
+                      className="table-fold"
+                      aria-label={folded ? `Expand scene ${sceneNumber(project, sceneIndex)}` : `Collapse scene ${sceneNumber(project, sceneIndex)}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        session().setSceneCollapsed(scene.id, !folded);
+                      }}
+                    >
                       <Fold size={13} strokeWidth={1.75} />
                     </button>
                     {sceneNumber(project, sceneIndex)}
                   </th>
                   <td colSpan={columns.length - 1} onClick={() => session().select("scene", scene.id)}>
-                    <span className="table-slug">
-                      {[scene.heading.indicator, scene.heading.location].filter(Boolean).join(" ")}
-                      {scene.heading.time ? ` - ${scene.heading.time}` : ""}
-                    </span>
-                    <span className="table-scene-meta">
-                      {folded ? `${scene.shots.length} shots · ` : ""}
-                      {minutes ? `Est. ${formatMinutes(minutes)}` : ""}
-                      {minutes && length.lineCount ? " · " : ""}
-                      {length.lineCount ? `${formatEighths(length.eighths)} pgs` : ""}
+                    <span className="table-scene-name">
+                      <span className="table-slug">
+                        {[scene.heading.indicator, scene.heading.location].filter(Boolean).join(" ")}
+                        {scene.heading.time ? ` - ${scene.heading.time}` : ""}
+                      </span>
+                      <span className="table-scene-meta">
+                        {folded ? `${scene.shots.length} shots · ` : ""}
+                        {minutes ? `Est. ${formatMinutes(minutes)}` : ""}
+                        {minutes && length.lineCount ? " · " : ""}
+                        {length.lineCount ? `${formatEighths(length.eighths)} pgs` : ""}
+                      </span>
                     </span>
                   </td>
                 </tr>,
@@ -383,6 +415,7 @@ export function ShotTable() {
       <div className="shot-table-foot">
         <span>
           {project.scenes.length} {project.scenes.length === 1 ? "scene" : "scenes"} · {totalShots} {totalShots === 1 ? "shot" : "shots"}
+          {several.length > 0 ? ` · ${several.length} picked, typing in one fills them all` : ""}
           {hiddenByFilter > 0 ? ` · ${hiddenByFilter} hidden by filter` : ""}
           {hiddenCount > 0 && (
             <>
@@ -415,7 +448,7 @@ export function ShotTable() {
 /** What the rows ask of the table. It is always the latest, though a row is drawn again only when it changes. */
 type Grid = {
   cellProps: ReturnType<typeof useGridCells<Shot>>["cellProps"];
-  click: (cell: Cell, shot: Shot, column: TableColumn) => void;
+  click: (cell: Cell, shot: Shot, column: TableColumn, keys?: PickKeys) => void;
   doubleClick: (cell: Cell) => void;
   menu: (e: React.MouseEvent, shot: Shot, column: TableColumn) => void;
 };
@@ -433,7 +466,7 @@ type ShotLineProps = {
   grid: RefObject<Grid>;
 };
 
-const sameValue = (a: CellValue, b: CellValue) => a.text === b.text && a.inherited === b.inherited && a.from === b.from && a.chips?.join("\n") === b.chips?.join("\n");
+const sameValue = (a: CellValue, b: CellValue) => a.text === b.text && a.inherited === b.inherited && a.from === b.from && a.planned === b.planned && a.chips?.join("\n") === b.chips?.join("\n");
 const sameLine = (a: ShotLineProps, b: ShotLineProps) =>
   a.shot === b.shot && a.columns === b.columns && a.selected === b.selected && a.active === b.active && a.editing === b.editing && a.values.every((value, i) => sameValue(value, b.values[i]!));
 
@@ -456,7 +489,7 @@ const ShotLine = memo(function ShotLine({ shot, columns, values, selected, activ
             onEditText={(text) => grid.current.cellProps(cell).onEditText(text)}
             onEditKey={(e) => grid.current.cellProps(cell).onEditKey(e)}
             onEditBlur={() => grid.current.cellProps(cell).onEditBlur()}
-            onClick={() => grid.current.click(cell, shot, column)}
+            onClick={(e) => grid.current.click(cell, shot, column, pickKeys(e))}
             onDoubleClick={() => grid.current.doubleClick(cell)}
             onContextMenu={(e) => grid.current.menu(e, shot, column)}
           >
@@ -485,9 +518,5 @@ function shotCell(column: TableColumn, shot: Shot, text: string): React.ReactNod
     );
   if (column.cycles === "check") return <CheckCell text={text} />;
   if (!column.cycles) return undefined;
-  return (
-    <ChoiceMark field={column.cycles} value={shot[column.cycles]}>
-      {text}
-    </ChoiceMark>
-  );
+  return <ChoiceMark field={column.cycles} value={shot[column.cycles]} label={text} />;
 }

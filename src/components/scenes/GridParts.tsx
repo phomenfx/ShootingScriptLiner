@@ -1,6 +1,6 @@
 /* Pieces the tables on the Table tab share: a cell, column widths, zoom, and the switch between them. */
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { ArrowDown, Check, Circle, Columns3, Minus, Plus, RotateCcw, Square, SquareCheck, Star, X } from "lucide-react";
+import { Columns3, Minus, Plus, Square, SquareCheck } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { choiceEntries, choiceLabel } from "../../model/registry";
 import { endTag, fullOrder, joined, moveColumn, splitTags, type CellValue, type TableColumn } from "../../model/shotTable";
@@ -10,6 +10,7 @@ import { fieldOn } from "../../model/shotFields";
 import { shownTable } from "../../stores/drawing";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore, type TableOf } from "../../stores/sessionStore";
+import { ChoiceIcon } from "../ChoiceIcon";
 import type { ContextMenuItem } from "../ContextMenu";
 import { TagInput } from "../properties/ListFields";
 
@@ -26,7 +27,7 @@ type GridCellProps<Row> = {
   editing: string | null;
   /** Drawn in place of the text or tags. */
   children?: ReactNode;
-  onClick: () => void;
+  onClick: (e: React.MouseEvent) => void;
   onDoubleClick: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
   onEditText: (text: string) => void;
@@ -42,7 +43,7 @@ export function GridCell<Row>({ id, column, value, pinned, span, active, editing
       className={className}
       colSpan={span}
       data-cell={id}
-      title={value.inherited && value.text && value.from ? `${value.text} · from ${value.from}` : undefined}
+      title={value.planned !== undefined ? `Planned: ${value.planned || "nothing"}` : value.inherited && value.text && value.from ? `${value.text} · from ${value.from}` : undefined}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
@@ -63,13 +64,16 @@ export function GridCell<Row>({ id, column, value, pinned, span, active, editing
           onClick={(e) => e.stopPropagation()}
         />
       ) : (
-        (children ??
-        chips?.map((chip, i) => (
-          <span key={i} className="table-chip-value">
-            {chip}
-          </span>
-        )) ??
-        value.text)
+        <>
+          {value.planned !== undefined && <span className="table-filmed" role="img" aria-label="As filmed" />}
+          {children ??
+            chips?.map((chip, i) => (
+              <span key={i} className="table-chip-value">
+                {chip}
+              </span>
+            )) ??
+            value.text}
+        </>
       )}
     </td>
   );
@@ -112,15 +116,12 @@ function TagCell({ field, label, text, onText, onKey, onBlur }: TagCellProps) {
   );
 }
 
-const CHOICE_ICONS: Record<string, typeof Check> = { shot: Check, pickup: RotateCcw, cut: X, must: Star, low: ArrowDown };
-
 /** The icon of a status or priority, with its name beside it or on hover. */
-export function ChoiceMark({ field, value, title, children }: { field: "status" | "priority"; value: string; title?: string; children?: ReactNode }) {
-  const Icon = CHOICE_ICONS[value] ?? (field === "status" ? Circle : Star);
+export function ChoiceMark({ field, value, label, named = true }: { field: "status" | "priority"; value: string; label: string; named?: boolean }) {
   return (
-    <span className={`table-choice ${field}-${value}`} title={title}>
-      <Icon size={12} strokeWidth={2} />
-      {children}
+    <span className={`table-choice ${field}-${value}`} title={named ? undefined : label}>
+      <ChoiceIcon field={field} value={value} label={label} size={12} strokeWidth={2} />
+      {named && label}
     </span>
   );
 }

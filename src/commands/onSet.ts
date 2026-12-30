@@ -1,9 +1,11 @@
 /** The On set tab: which shot is up, its takes and their length, and shots nobody planned. */
+import type { PickKeys } from "../lib/picking";
 import { createShot } from "../model/defaults";
 import { updateShot, type Edit } from "../model/edits";
 import { sceneNumber } from "../model/numbering";
 import { addTake, addUnplanned, dayOn, deleteTake, firstOn, nextSound, nextTake, nextToFilm, setTake } from "../model/takes";
 import { onSetNow } from "../stores/onSet";
+import { pick, pickedIn } from "./picking";
 import { applySchedule } from "./schedule";
 import { project, session } from "./shared";
 import { showTab } from "./sheets";
@@ -19,6 +21,16 @@ function today(): string {
 export function pickSetShot(shotId: string, dayId = onSetNow(project(), session()).dayId): void {
   session().setOnSet({ onSetDay: dayOn(project(), shotId, dayId) ?? "", shotBefore: shotId, soundOnly: false, takeId: null });
   session().select("shot", shotId);
+}
+
+/** Picks several shots of the day's list. The one that is up stays up while it is one of them. */
+export function pickSetShots(shotId: string, order: string[], keys: PickKeys): void {
+  const up = onSetNow(project(), session()).found?.shot.id;
+  if (!up) return pickSetShot(shotId);
+  pick("shot", shotId, order, keys);
+  const ids = pickedIn("shot");
+  if (ids.length === 0) session().select("shot", up);
+  else if (ids.includes(up)) session().selectMany("shot", [up, ...ids.filter((id) => id !== up)]);
 }
 
 /** Turns the script to a shot's first line, without changing what is selected. */

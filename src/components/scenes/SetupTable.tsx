@@ -3,7 +3,7 @@
  * order, or as one list in the order they will be shot.
  */
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Search } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import * as commands from "../../commands";
 import { setupColor } from "../../model/colors";
 import type { Edit } from "../../model/edits";
@@ -12,7 +12,7 @@ import { moveInShooting, setupsInShooting } from "../../model/schedule";
 import { findSetup, linkShot, moveInScene, sceneMinutes, setupMinutes, setupOf, setupsInScript, type FoundSetup } from "../../model/setups";
 import { setupColumnFixed, setupColumns, setupColumnUsual, type SetupColumn } from "../../model/setupTable";
 import { shotIdLabel } from "../../model/shotList";
-import { formatMinutes, orderColumns, pasteRows } from "../../model/shotTable";
+import { formatMinutes, orderColumns } from "../../model/shotTable";
 import type { Project, Scene, Setup } from "../../model/types";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useProjectStore } from "../../stores/projectStore";
@@ -77,13 +77,12 @@ export function SetupTable() {
     project,
     rowIds: setups.filter((f) => !isFolded(f.scene)).map((f) => f.setup.id),
     columns,
-    find: (id) => {
-      const found = findSetup(project, id);
+    find: (now, id) => {
+      const found = findSetup(now, id);
       return found ? { scene: found.scene, row: found.setup } : undefined;
     },
     select: (id) => id !== selectedId && session().select("setup", id),
     step,
-    paste: (block, at) => pasteRows(block, setups.map((f) => f.setup.id), columns, at, (p, id) => findSetup(p, id)?.setup),
     openMenu: (cell, x, y) => {
       const found = cell.columnId === "shots" ? findSetup(project, cell.rowId) : null;
       if (found) openMenuAt(x, y, shotsMenu(project, found.scene, found.setup));
@@ -177,8 +176,16 @@ export function SetupTable() {
     const { indicator, location, time } = scene.heading;
     return (
       <tr key={scene.id} className={`table-scene${selectedScene === scene.id ? " selected" : ""}`}>
-        <th className="pin" scope="row">
-          <button type="button" className="table-fold" aria-label={`${folded ? "Expand" : "Collapse"} scene ${number}`} onClick={() => session().setSceneCollapsed(scene.id, !folded)}>
+        <th className="pin" scope="row" onClick={() => session().select("scene", scene.id)}>
+          <button
+            type="button"
+            className="table-fold"
+            aria-label={`${folded ? "Expand" : "Collapse"} scene ${number}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              session().setSceneCollapsed(scene.id, !folded);
+            }}
+          >
             <Fold size={13} strokeWidth={1.75} />
           </button>
           {number}
@@ -188,28 +195,30 @@ export function SetupTable() {
           onClick={() => session().select("scene", scene.id)}
           onContextMenu={(e) => openContextMenu(e, [{ label: "New setup here", onSelect: () => addSetup(scene) }])}
         >
-          <span className="table-slug">
-            {[indicator, location].filter(Boolean).join(" ")}
-            {time ? ` - ${time}` : ""}
-          </span>
-          <span className="table-scene-meta">
-            {[plural(count, "setup"), minutes ? `Est. ${formatMinutes(minutes)}` : ""].filter(Boolean).join(" · ")}
-            {loose.length > 0 && (
-              <>
-                {" · "}
-                <button
-                  type="button"
-                  className="table-foot-link"
-                  title="Select these shots, to put them in a setup in Properties"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    session().selectMany("shot", loose.map((shot) => shot.id));
-                  }}
-                >
-                  {plural(loose.length, "shot")} without a setup
-                </button>
-              </>
-            )}
+          <span className="table-scene-name">
+            <span className="table-slug">
+              {[indicator, location].filter(Boolean).join(" ")}
+              {time ? ` - ${time}` : ""}
+            </span>
+            <span className="table-scene-meta">
+              {[plural(count, "setup"), minutes ? `Est. ${formatMinutes(minutes)}` : ""].filter(Boolean).join(" · ")}
+              {loose.length > 0 && (
+                <>
+                  {" · "}
+                  <button
+                    type="button"
+                    className="table-foot-link"
+                    title="Select these shots, to put them in a setup in Properties"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      session().selectMany("shot", loose.map((shot) => shot.id));
+                    }}
+                  >
+                    {plural(loose.length, "shot")} without a setup
+                  </button>
+                </>
+              )}
+            </span>
           </span>
         </td>
       </tr>
@@ -242,7 +251,7 @@ export function SetupTable() {
       </div>
 
       <div className="shot-table-scroll" aria-label="Setups" {...gridProps}>
-        <table style={{ width: `${columns.reduce((n, c) => n + widthOf(c), 0)}rem`, zoom }}>
+        <table style={{ width: `${columns.reduce((n, c) => n + widthOf(c), 0)}rem`, zoom, "--pin": `${widthOf(columns[0]!)}rem` } as CSSProperties}>
           <colgroup>
             {columns.map((c) => (
               <col key={c.id} style={{ width: `${widthOf(c)}rem` }} />

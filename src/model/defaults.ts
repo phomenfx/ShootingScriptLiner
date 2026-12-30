@@ -69,7 +69,7 @@ export function defaultSettings(): ProjectSettings {
       shotIdStyle: "letter",
       additionalInfoStyle: "parens",
       newShotColor: "#E53935",
-      newShotPriority: "nice",
+      newShotPriority: "normal",
     },
     captions: {
       fields: defaultCaptionFields(),

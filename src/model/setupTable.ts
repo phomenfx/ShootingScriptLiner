@@ -2,7 +2,7 @@
  * The Setups side of the shot-list table: one row per setup, with the values
  * it gives its shots. A dim value comes from the scene.
  */
-import { cameraNames, effectiveSetup } from "./captions";
+import { cameraNames, effectiveSetup, effectiveShot } from "./captions";
 import { choiceLabel, keyForText } from "./registry";
 import { EXTRA_FIELDS, fieldOn, type SceneList } from "./shotFields";
 import { sceneNumber } from "./numbering";
@@ -68,6 +68,24 @@ function valueColumn<K extends keyof SetupDefaults>(
 
 const list = (field: "movement" | "system" | "audio" | SceneList, label: string, width: number): SetupColumn => ({ ...valueColumn(field, field, label, width, (v) => joined(v), (t) => splitTags(t)), tags: field });
 
+const LENS = valueColumn("cameras", "lens", "Lens", 7, lensText, (t, _p, cur) => camerasFromLenses(t, cur as CameraRow[]));
+
+/** Each camera with every lens the setup's shots have on it. */
+function camerasUsed(scene: Scene, setup: Setup): CameraRow[] {
+  const used: CameraRow[] = [];
+  const add = (cameras: CameraRow[]) =>
+    cameras.forEach(({ name, lenses }, i) => {
+      // One without a name goes by its place.
+      const same = name ? used.find((one) => one.name === name) : used[i];
+      if (same) same.lenses = [...new Set([...same.lenses, ...lenses])];
+      else used.push({ name, lenses });
+    });
+  // The setup's own cameras come first, in their order.
+  add(((effectiveSetup(scene, setup.defaults) as SetupDefaults).cameras ?? []).map(({ name }) => ({ name, lenses: [] })));
+  for (const shot of shotsOf(scene, setup.id)) add(effectiveShot(scene, shot).cameras);
+  return used;
+}
+
 const COLUMNS: SetupColumn[] = [
   { id: "setup", label: "Setup", width: 5.5, read: (_p, _s, setup) => ({ text: setup.name }), write: (_p, setup, text) => renameSetup(setup.id, text) },
   {
@@ -97,7 +115,15 @@ const COLUMNS: SetupColumn[] = [
   },
   { id: "room", label: "Room", width: 7, readOnly: true, read: (project, _s, setup) => ({ text: roomOf(project, setup)?.name ?? "" }) },
   valueColumn("cameras", "camera", "Camera", 5, (v) => joined(cameraNames(v ?? [])), (t, _p, cur) => camerasFromNames(t, cur as CameraRow[])),
-  valueColumn("cameras", "lens", "Lens", 7, lensText, (t, _p, cur) => camerasFromLenses(t, cur as CameraRow[])),
+  {
+    ...LENS,
+    // Its shots can have others than it gives them, and what to bring is all of theirs.
+    read: (project, scene, setup) => {
+      const own = LENS.read(project, scene, setup);
+      const used = lensText(camerasUsed(scene, setup));
+      return used && used !== own.text ? { text: used, inherited: true, from: "its shots" } : own;
+    },
+  },
   list("movement", "Movement", 7),
   list("system", "System", 7),
   ...EXTRA_FIELDS.flatMap((f): SetupColumn[] => {

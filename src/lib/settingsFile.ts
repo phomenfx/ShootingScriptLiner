@@ -63,7 +63,7 @@ const listOf = (allowed?: readonly string[]): Check => (v) =>
   Array.isArray(v) && v.every((x) => typeof x === "string" && (!allowed || allowed.includes(x))) ? [...new Set(v as string[])] : undefined;
 
 const STATUSES = ["planned", "shot", "pickup", "cut"];
-const PRIORITIES = ["nice", "must", "low"];
+const PRIORITIES = ["normal", "must", "nice", "low"];
 
 /** A plain setting stored directly on the preferences. */
 function plain<K extends keyof FileSettings>(key: string, field: K, note: string, check: Check): Setting {

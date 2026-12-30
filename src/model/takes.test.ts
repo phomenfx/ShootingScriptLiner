@@ -111,7 +111,7 @@ describe("takes", () => {
 
   it("of sound have no shot", () => {
     const project = run(sample(), shoot("a"), roll, (p) => addTake(nextSound(p, "1", "one", TODAY))(p));
-    expect(looseTakes(project, "one")).toMatchObject([{ name: "", scene: "1", soundRoll: "S01", soundFile: "T101", cameras: [] }]);
+    expect(looseTakes(project, "one")).toMatchObject([{ name: "Room tone", scene: "1", soundRoll: "S01", soundFile: "T101", cameras: [] }]);
     expect(looseTakes(project, "two")).toEqual([]);
   });
 });

@@ -2,7 +2,6 @@
 import { Star } from "lucide-react";
 import { useEffect } from "react";
 import * as commands from "../../commands";
-import { pasteRows } from "../../model/shotTable";
 import { RATINGS, setTake } from "../../model/takes";
 import { takeColumns } from "../../model/takeTable";
 import type { Project, Take } from "../../model/types";
@@ -28,13 +27,12 @@ export function TakeTable({ project, takes, take: inHand, sound }: { project: Pr
     rowIds,
     columns,
     // A take has no scene of its own here, and its cells don't ask for one.
-    find: (id) => {
-      const row = takeOf(id);
+    find: (now, id) => {
+      const row = now.takes?.find((take) => take.id === id);
       return row && { scene: undefined!, row };
     },
     select: (takeId) => useSessionStore.getState().setOnSet({ takeId }),
     step: commands.applySchedule,
-    paste: (block, at) => pasteRows(block, rowIds, columns, at, (p, id) => p.takes?.find((take) => take.id === id)),
     openMenu: ({ rowId, columnId }, x, y) => {
       const row = columnId === "rating" ? takeOf(rowId) : undefined;
       if (row) openMenuAt(x, y, ratingItems(row));

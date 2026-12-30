@@ -5,7 +5,7 @@
  */
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { useState, type ReactNode } from "react";
-import { applySchedule, takeOff } from "../../commands";
+import { applySchedule, draggedWith, takeOff } from "../../commands";
 import { AT_POINTER, scheduleCollision } from "../../lib/dndCollision";
 import { addBefore, addToDay, moveDay, putOnDay, takePlaceOf } from "../../model/schedule";
 import { useProjectStore } from "../../stores/projectStore";
@@ -19,13 +19,20 @@ export type DropPlace = { type: "row"; id: string; /** What is in it shows under
 // Kept as it is: a new one draws every row again.
 const DRAG_AFTER = { activationConstraint: { distance: 6 } };
 
+/** One of several picked shots brings the others along. */
+function whole(dragged: Dragged): Dragged {
+  if (dragged.type === "day" || dragged.asScene) return dragged;
+  const ids = draggedWith(dragged.ids, dragged.listed);
+  return ids.length > dragged.ids.length ? { ...dragged, ids, label: `${ids.length} shots` } : dragged;
+}
+
 export function ScheduleDrag({ children }: { children: ReactNode }) {
   const [label, setLabel] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, DRAG_AFTER));
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     setLabel(null);
-    const from = active.data.current as Dragged;
+    const from = whole(active.data.current as Dragged);
     const to = over?.data.current as DropPlace | undefined;
     if (!to) return;
     if (from.type === "day") {
@@ -39,7 +46,7 @@ export function ScheduleDrag({ children }: { children: ReactNode }) {
   };
 
   return (
-    <DndContext sensors={sensors} collisionDetection={scheduleCollision} onDragStart={({ active }) => setLabel((active.data.current as Dragged).label)} onDragEnd={onDragEnd} onDragCancel={() => setLabel(null)}>
+    <DndContext sensors={sensors} collisionDetection={scheduleCollision} onDragStart={({ active }) => setLabel(whole(active.data.current as Dragged).label)} onDragEnd={onDragEnd} onDragCancel={() => setLabel(null)}>
       {children}
       <DragOverlay dropAnimation={null} modifiers={AT_POINTER}>
         {label && <div className="drag-chip">{label}</div>}

@@ -1,15 +1,21 @@
 /* In place of the Outliner on the On set tab: what is shot on a day, in order, and the sound recorded with no shot. */
 import { AudioLines, Plus } from "lucide-react";
-import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import * as commands from "../../commands";
+import { pickKeys } from "../../lib/picking";
+import { findSetup } from "../../model/setups";
 import { choiceLabel } from "../../model/registry";
 import { dayTitle } from "../../model/schedule";
 import { formatClock } from "../../model/shotTable";
 import { firstToFilm, looseTakes, setRows, takeCounts, type SetRow } from "../../model/takes";
 import { useOnSet } from "../../stores/onSet";
 import { useProjectStore } from "../../stores/projectStore";
+import { useSessionStore } from "../../stores/sessionStore";
+import { boardLinks, setupLinks } from "../boardMenus";
+import { openContextMenu } from "../ContextMenu";
 import { Select } from "../properties/parts";
 import { ChoiceMark } from "../scenes/GridParts";
+import { choiceMenus, pickedHeading } from "../scenes/shotMenu";
 import { UnitTag } from "../schedule/UnitTag";
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -21,6 +27,21 @@ export function SetList() {
   const counts = useMemo(() => takeCounts(project), [project]);
   const recordings = looseTakes(project, dayId).length;
   const shotId = found?.shot.id;
+
+  const selection = useSessionStore((s) => s.selection);
+  const picked = !sound && selection?.kind === "shot" && selection.ids.length > 1 ? selection.ids : [];
+  const order = [...new Set(rows.flatMap((row) => row.shot?.id ?? []))];
+
+  const rowMenu = (e: MouseEvent, row: SetRow) => {
+    if (row.shot && picked.includes(row.shot.id)) return openContextMenu(e, [pickedHeading(picked), ...choiceMenus(project, picked)]);
+    if (row.shot) {
+      commands.pickSetShot(row.shot.id);
+      return openContextMenu(e, [...choiceMenus(project, [row.shot.id]), "separator", { label: "Show on script", onSelect: () => void commands.jumpToShot(row.shot!.id) }, ...boardLinks(project, row.shot.id)]);
+    }
+    const shots = row.shots ?? [];
+    const found = findSetup(project, shots[0]?.setupId ?? row.id);
+    openContextMenu(e, [...(shots.length > 0 ? [...choiceMenus(project, shots.map((shot) => shot.id)), "separator" as const] : []), ...(found ? setupLinks(project, found.scene, found.setup.id) : [])]);
+  };
 
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -34,7 +55,7 @@ export function SetList() {
       <>
         {row.start !== undefined && <span className="row-days">{formatClock(row.start)}</span>}
         {takes && <span className="row-days">{plural(takes, "take")}</span>}
-        {row.shot && row.shot.status !== "planned" && <ChoiceMark field="status" value={row.shot.status} title={choiceLabel("status", row.shot.status, project.settings.lists)} />}
+        {row.shot && row.shot.status !== "planned" && <ChoiceMark field="status" value={row.shot.status} label={choiceLabel("status", row.shot.status, project.settings.lists)} named={false} />}
       </>
     );
   };
@@ -49,7 +70,7 @@ export function SetList() {
       );
     const isSetup = row.kind === "setup";
     const target = row.shot ?? firstToFilm(row.shots ?? []);
-    const selected = !isSetup && !sound && row.shot?.id === shotId;
+    const selected = !isSetup && !sound && (row.shot?.id === shotId || picked.includes(row.shot?.id ?? ""));
     const pick = () => target && commands.pickSetShot(target.id);
     return (
       <div
@@ -59,7 +80,13 @@ export function SetList() {
         aria-selected={selected}
         style={{ "--unit": row.color } as CSSProperties}
         className={["shot-row setup-row", isSetup && "is-setup", row.inSetup && "in-setup", row.shot?.status === "cut" && "is-cut", selected && "selected"].filter(Boolean).join(" ")}
-        onClick={pick}
+        onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+        onClick={(e) => {
+          const keys = row.shot && pickKeys(e);
+          if (keys) commands.pickSetShots(row.shot!.id, order, keys);
+          else pick();
+        }}
+        onContextMenu={(e) => rowMenu(e, row)}
         onKeyDown={(e) => e.key === "Enter" && pick()}
       >
         <UnitTag kind={isSetup ? "setup" : "shot"} color={row.color!} />

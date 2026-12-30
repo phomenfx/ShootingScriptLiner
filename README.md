@@ -31,7 +31,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 - **Numbering**: `1A, 1B` or `1.1, 1.2`, counted by position, or type your own numbers (gaps like `1A, 1C` and inserts like `5A` are fine).
 - **Suggestion lists** for shot type, angle, cast, movement, system, lenses, audio and FPS, editable per project. Cast stays with its project.
 - **Outliner**: every scene with its setups and their shots in them, like folders, beside each tab. Edit text in place, change status and priority, and drag shots between setups and scenes.
-- **Table tab**: tables of the shots, the setups and the schedule. In the table of shots, sort inside each scene, reorder, resize and hide columns, filter, zoom, edit cells and paste blocks from a spreadsheet.
+- **Table tab**: tables of the shots, the setups and the schedule. In the table of shots, sort inside each scene, reorder, resize and hide columns, filter, zoom, edit cells and paste blocks from a spreadsheet. Pick several shots with Ctrl, Shift or a drag, and typing in one fills them all. A small dot marks what was filmed differently from the plan.
 - **Choose your columns**: camera, lighting, wardrobe, props and more. Add your own, turn off the ones a project doesn't need, and sort or filter by any of them.
 - **Setups**: group shots that share a camera and lighting position, give them their values and time in one place, and put the setups in shooting order with start times.
 - **Script, Setups and Storyboards tabs**: each setup has a page to sketch its plan on, and storyboards have frames and pages of their own. They use the same drawing tools as the script plus an Eraser, and their marks never count toward a shot's pages or lines. They print on their own or with the script.
