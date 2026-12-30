@@ -22,6 +22,7 @@ import { fieldOn } from "../../model/shotFields";
 import type { Project, Scene, ShootDay } from "../../model/types";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useProjectStore } from "../../stores/projectStore";
+import { useScenePages } from "../../stores/scriptPlan";
 import { useSessionStore } from "../../stores/sessionStore";
 import { boardLinks, setupLinks } from "../boardMenus";
 import { openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMenu";
@@ -84,7 +85,8 @@ export function ScheduleTable() {
   const treeOf = (plan: DayPlan) => trees.get(plan.day.id)!;
   const casts = new Map(plans.map((plan) => [plan.day.id, fieldOn(project, "cast") ? dayCast(plan) : []]));
   const people = Math.max(0, ...[...casts.values()].map((cast) => cast.length));
-  const all = useMemo(() => orderColumns(dayColumns(project, people), columnOrder), [project, people, columnOrder]);
+  const realPages = useScenePages();
+  const all = useMemo(() => orderColumns(dayColumns(project, people, realPages), columnOrder), [project, people, realPages, columnOrder]);
   const columns = all.filter((column) => isShown(column.id));
   const hasCalls = columns.some((column) => column.id === "calls");
   const { widthOf, handle, headProps, headItems } = useColumnHeads("schedule", all, columns);

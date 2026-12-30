@@ -7,6 +7,7 @@ import { castTimes, dayCast } from "./dayCast";
 import type { Level } from "./levels";
 import { layoutTable, type PaperId, type PrintGroup, type PrintRow, type TableLayout } from "./printLayout";
 import { clockMinutes, DAY_START, dayPlans, dayTitle, dayTree, shotRows, type DayPlan, type DayRow } from "./schedule";
+import type { ScenePages } from "./scenePages";
 import { dayColumns, looseText, rowName, type DayColumn } from "./scheduleTable";
 import { fieldOn } from "./shotFields";
 import { formatClock, formatMinutes } from "./shotTable";
@@ -41,7 +42,7 @@ export const daysToPrint = (project: Project, dayId: string | null = null): DayP
 export const mostPeople = (project: Project, plans = dayPlans(project)): number => (fieldOn(project, "cast") ? Math.max(0, ...plans.map((plan) => dayCast(plan).length)) : 0);
 
 /** Every column that can print. */
-export const scheduleColumns = (project: Project): DayColumn[] => dayColumns(project, mostPeople(project));
+export const scheduleColumns = (project: Project, real?: ScenePages): DayColumn[] => dayColumns(project, mostPeople(project), real);
 
 /** How wide the bars are, in rem: a name for each while they are few, and no more than so much for many. */
 const barsWidth = (people: number, each: number) => people * Math.min(each, Math.max(1.75, 21 / people));

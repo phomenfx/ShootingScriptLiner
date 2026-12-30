@@ -7,6 +7,7 @@ export const DATE_CODES =
 /** Mouse and drawing moves that have no key of their own. */
 export const GESTURES: [string, string][] = [
   ["Draw a line with a new shot", "Ctrl+drag (Line tool)"],
+  ["Run a line on to the next page", "Drag onto it, or hold past the bottom of the page until it turns"],
   ["Snap a line, edge or rotation", "Shift (when Snap is off)"],
   ["Copy a line while dragging it", "Alt+drag"],
   ["Split a line at a point", "Double-click the line"],

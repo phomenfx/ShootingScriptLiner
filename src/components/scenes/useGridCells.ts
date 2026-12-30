@@ -178,7 +178,7 @@ export function useGridCells<Row>({ project, rowIds, columns, find, select, isPi
     } else if (e.key === "Tab") {
       own();
       move(0, e.shiftKey ? -1 : 1);
-    } else if (e.key === "Enter" || e.key === "F2") {
+    } else if ((e.key === "Enter" && !e.altKey) || e.key === "F2") {
       own();
       const column = columnOf(active.columnId);
       const found = find(project, active.rowId);

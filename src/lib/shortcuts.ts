@@ -12,14 +12,18 @@ import { TOOL_KEYBIND_LABELS, TOOL_KEYBIND_ORDER, type ToolKeybinds } from "../t
 export type CommandId =
   | "save" | "open" | "exportPdf" | "settings" | "find" | "search" | "shortcuts"
   | "undo" | "redo" | "cut" | "copy" | "paste" | "pasteInPlace" | "duplicate" | "lock" | "selectAll" | "bringToFront" | "sendToBack"
+  | "tabScript" | "tabSetups" | "tabStoryboards" | "tabTable" | "tabSchedule" | "tabOnSet" | "newTake" | "rateBest" | "rateGood" | "rateOkay" | "rateBad" | "takeTimer" | "filmedNext"
   | "hideShot" | "hideScene" | "showAll" | "scenesView" | "zoomIn" | "zoomOut" | "zoomFit" | "snap" | "guides" | "rulers" | "coverage" | "projectCheck";
 
 export type ShortcutId = CommandId | `tool.${ScriptTool}`;
 
+/** The headings commands are listed under. Those of "On set" act only on that tab. */
+export const COMMAND_GROUPS = ["File", "Edit", "View", "Tabs", "On set"] as const;
+
 export type CommandInfo = {
   id: CommandId;
   label: string;
-  group: "File" | "Edit" | "View";
+  group: (typeof COMMAND_GROUPS)[number];
   keys: string[];
   /** Also works while typing in a field (only keys with Ctrl do). */
   typing?: boolean;
@@ -56,6 +60,19 @@ export const COMMANDS: CommandInfo[] = [
   { id: "rulers", label: "Show or hide rulers and guide lines", group: "View", keys: ["Alt+R"] },
   { id: "coverage", label: "Coverage check on / off", group: "View", keys: ["Alt+C"] },
   { id: "projectCheck", label: "Project check on / off", group: "View", keys: ["Alt+P"] },
+  { id: "tabScript", label: "Script", group: "Tabs", keys: ["Alt+1"] },
+  { id: "tabSetups", label: "Setups", group: "Tabs", keys: ["Alt+2"] },
+  { id: "tabStoryboards", label: "Storyboards", group: "Tabs", keys: ["Alt+3"] },
+  { id: "tabTable", label: "Table", group: "Tabs", keys: ["Alt+4"] },
+  { id: "tabSchedule", label: "Schedule", group: "Tabs", keys: ["Alt+5"] },
+  { id: "tabOnSet", label: "On set", group: "Tabs", keys: ["Alt+6"] },
+  { id: "newTake", label: "New take", group: "On set", keys: ["N"] },
+  { id: "rateBest", label: "Rate the take Best", group: "On set", keys: ["1"] },
+  { id: "rateGood", label: "Rate the take Good", group: "On set", keys: ["2"] },
+  { id: "rateOkay", label: "Rate the take Okay", group: "On set", keys: ["3"] },
+  { id: "rateBad", label: "Rate the take Bad", group: "On set", keys: ["4"] },
+  { id: "takeTimer", label: "Start or stop timing the take", group: "On set", keys: ["Space"] },
+  { id: "filmedNext", label: "Filmed, next shot", group: "On set", keys: ["Alt+Enter"] },
 ];
 
 export const COMMAND_BY_ID = Object.fromEntries(COMMANDS.map((c) => [c.id, c])) as Record<CommandId, CommandInfo>;
@@ -72,7 +89,8 @@ const BROWSER_KEYS = new Set([
 
 type Parts = { ctrl: boolean; alt: boolean; shift: boolean; key: string };
 
-const isBindableKey = (key: string) => (key.length === 1 && key !== " ") || /^F([1-9]|1[0-2])$/.test(key);
+/** Enter needs a modifier, since on its own it presses buttons and finishes typing. */
+const isBindableKey = ({ ctrl, alt, key }: Parts) => (key.length === 1 && key !== " ") || key === "Space" || (key === "Enter" && (ctrl || alt)) || /^F([1-9]|1[0-2])$/.test(key);
 
 function join({ ctrl, alt, shift, key }: Parts): string {
   return [ctrl && "Ctrl", alt && "Alt", shift && "Shift", key].filter(Boolean).join("+");
@@ -89,9 +107,9 @@ function parseCombo(combo: string): Parts | null {
     else parts.shift = true;
     rest = rest.slice(mod.length + 1);
   }
-  const key = rest.length === 1 ? rest.toUpperCase() : rest;
-  if (!isBindableKey(key)) return null;
-  return { ...parts, key };
+  const named = ["Space", "Enter"].find((name) => name.toLowerCase() === rest.toLowerCase());
+  const whole = { ...parts, key: named ?? (rest.length === 1 ? rest.toUpperCase() : rest) };
+  return isBindableKey(whole) ? whole : null;
 }
 
 /** The same key written the standard way, or null when it can't be a shortcut. */
@@ -119,11 +137,12 @@ export function comboFromEvent(e: Pick<KeyboardEvent, "key" | "code" | "ctrlKey"
   // Alt on a Mac types a symbol (Alt+T is "†"): use the key's place instead.
   if ((e.altKey || ctrl) && /^Key[A-Z]$/.test(e.code) && !/^[a-z]$/i.test(key)) key = e.code.slice(3);
   if (e.altKey && /^Digit\d$/.test(e.code) && !/^\d$/.test(key)) key = e.code.slice(5);
+  if (key === " ") key = "Space";
   if (key.length === 1) key = key.toUpperCase();
-  if (!isBindableKey(key)) return null;
-  // Shift only counts with letters and F keys; elsewhere it already changed the key ("?" is Shift+/).
-  const shift = e.shiftKey && (/^[A-Z]$/.test(key) || /^F\d+$/.test(key));
-  return join({ ctrl, alt: e.altKey, shift, key });
+  // Shift only counts with letters and named keys; elsewhere it already changed the key ("?" is Shift+/).
+  const shift = e.shiftKey && (/^[A-Z]$/.test(key) || key.length > 1);
+  const parts = { ctrl, alt: e.altKey, shift, key };
+  return isBindableKey(parts) ? join(parts) : null;
 }
 
 const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -160,7 +179,7 @@ export function validateShortcut(
   combo: string | null
 ): { ok: true; combo: string } | { ok: false; reason: string } {
   const key = combo && normalizeCombo(combo);
-  if (!key) return { ok: false, reason: "That key can't be a shortcut. Use a letter, number, symbol or F key, with Ctrl or Alt if you like." };
+  if (!key) return { ok: false, reason: "That key can't be a shortcut. Use a letter, number, symbol, Space or F key, with Ctrl or Alt if you like." };
   if (id.startsWith("tool.") && !/^[A-Z]$/.test(key)) return { ok: false, reason: "Tools use a single letter (A–Z)." };
   if (BROWSER_KEYS.has(key)) return { ok: false, reason: `The browser keeps ${formatCombo(key)} for itself.` };
   const owner = commandForCombo(bindings, key);

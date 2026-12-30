@@ -4,7 +4,7 @@ import { createShot } from "../model/defaults";
 import { updateShot, type Edit } from "../model/edits";
 import { sceneNumber } from "../model/numbering";
 import { addTake, addUnplanned, dayOn, deleteTake, firstOn, nextSound, nextTake, nextToFilm, setTake } from "../model/takes";
-import { onSetNow } from "../stores/onSet";
+import { onSetNow, takesNow } from "../stores/onSet";
 import { pick, pickedIn } from "./picking";
 import { applySchedule } from "./schedule";
 import { project, session } from "./shared";
@@ -91,6 +91,22 @@ export function newTake(): void {
     stepTimed((current) => addTake(nextSound(current, scene, dayId, today()))(current));
   }
   session().setOnSet({ takeId: null });
+}
+
+/** The take in hand: the one picked, or the last. */
+const takeInHand = () => takesNow(project(), onSetNow(project(), session()), session().takeId).take;
+
+/** Rates the take in hand. The rating it has already is taken off. */
+export function rateTake(rating: string): void {
+  const take = takeInHand();
+  if (take) applySchedule(setTake(take.id, { rating: rating === take.rating ? undefined : rating }));
+}
+
+/** Starts timing the take in hand, or stops the time that is running. */
+export function timeTake(): void {
+  const take = takeInHand();
+  if (session().takeTimer) stopTake();
+  else if (take) startTake(take.id);
 }
 
 export function removeTake(id: string): void {

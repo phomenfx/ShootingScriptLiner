@@ -19,6 +19,9 @@ describe("shortcuts", () => {
     expect(key("†", "KeyT", { altKey: true })).toBe("Alt+T");
     expect(key("Shift", "ShiftLeft", { shiftKey: true })).toBeNull();
     expect(key("Enter", "Enter")).toBeNull();
+    expect(key("Enter", "Enter", { altKey: true })).toBe("Alt+Enter");
+    expect(key(" ", "Space")).toBe("Space");
+    expect(key("1", "Digit1", { altKey: true })).toBe("Alt+1");
   });
 
   it("parses keys written by hand, including the plus key", () => {
@@ -26,7 +29,16 @@ describe("shortcuts", () => {
     expect(normalizeCombo("Cmd+S")).toBe("Ctrl+S");
     expect(normalizeCombo("Ctrl++")).toBe("Ctrl++");
     expect(normalizeCombo("Ctrl+")).toBeNull();
+    expect(["space", "alt+enter", "Enter", "Tab"].map(normalizeCombo)).toEqual(["Space", "Alt+Enter", null, null]);
     expect(formatCombo("Ctrl+S", true)).toBe("Cmd+S");
+  });
+
+  it("gives no two commands the same key", () => {
+    const keys = Object.values(defaults).flat();
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.map(normalizeCombo)).toEqual(keys);
+    // A tool that was given N before New take had it keeps it.
+    expect(sanitizeOverrides({ ...DEFAULT_TOOL_KEYBINDS, pen: "n" }, {})).toEqual({ newTake: [] });
   });
 
   it("finds the command for a key, tools included", () => {

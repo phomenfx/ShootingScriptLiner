@@ -4,7 +4,9 @@ import { cacheKeyFor } from "../../lib/annotationUtils";
 import { loadPdfFromCache } from "../../lib/pdfCache";
 import { collectMarkFontFamilies } from "../../lib/projectFonts";
 import * as commands from "../../commands";
+import { readScriptPlan } from "../../model/scenePages";
 import { useProjectStore } from "../../stores/projectStore";
+import { useScriptPlan } from "../../stores/scriptPlan";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useCoverageText } from "./OpenPassages";
 import { PdfViewer } from "./PdfViewer";
@@ -44,6 +46,12 @@ export function ScriptPane() {
   }, [projectName, fileName, scriptPdfFile?.name, setScriptPdfFile]);
 
   useCoverageText(scriptPdfFile);
+  useEffect(() => {
+    let gone = false;
+    useScriptPlan.setState({ plan: null });
+    if (scriptPdfFile) commands.scriptLayout(scriptPdfFile).then((pages) => !gone && useScriptPlan.setState({ plan: readScriptPlan(pages) }), () => undefined);
+    return () => void (gone = true);
+  }, [scriptPdfFile]);
 
   return (
     <div className="script-pane">

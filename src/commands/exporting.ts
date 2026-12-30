@@ -18,6 +18,7 @@ import { setupsInScript } from "../model/setups";
 import { sceneNumber } from "../model/numbering";
 import { orderColumns, projectColumns, type TableColumn } from "../model/shotTable";
 import { formatExcelDate } from "../lib/dateFormat";
+import { scenePagesNow } from "../stores/scriptPlan";
 import { usePrefsStore } from "../stores/prefsStore";
 import { cacheKey } from "./files";
 import { download, errorText, notify, project, session } from "./shared";
@@ -128,7 +129,7 @@ export function shotListPdfExtra() {
 }
 
 const shotListLayout = (options: ShotListPdfOptions, measure: PageWriter["measure"]): TableLayout =>
-  layoutShotList(project(), options, shotListPdfColumns(options), usePrefsStore.getState().tableColumnWidths, measure, shotListPdfExtra());
+  layoutShotList(project(), options, shotListPdfColumns(options), usePrefsStore.getState().tableColumnWidths, measure, { ...shotListPdfExtra(), scenePages: scenePagesNow() });
 
 const pagesOf = (layout: TableLayout): PrintPage[] => layout.pages.map((ops) => ({ widthPt: layout.pageWidthPt, heightPt: layout.pageHeightPt, ops }));
 
@@ -147,7 +148,7 @@ export async function exportShotListCsv(): Promise<void> {
 /* ---------- schedule, takes and the day report ---------- */
 
 /** Every column the schedule can print, in the order it has them. */
-export const schedulePdfColumnChoices = (): DayColumn[] => orderColumns(scheduleColumns(project()), usePrefsStore.getState().columnOrders.schedule ?? []);
+export const schedulePdfColumnChoices = (): DayColumn[] => orderColumns(scheduleColumns(project(), scenePagesNow()), usePrefsStore.getState().columnOrders.schedule ?? []);
 
 /** The columns that print: the chosen ones, or those the schedule shows. */
 export function schedulePdfColumns(options: SchedulePdfOptions): DayColumn[] {

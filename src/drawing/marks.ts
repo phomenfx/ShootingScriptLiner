@@ -83,17 +83,21 @@ function noteWithDefaultOutline(mark: V2TextMark): V2TextMark {
   return d.outline && !mark.outline ? { ...mark, outline: { ...d.outline } } : mark;
 }
 
-/** Adds a line in the same undo step as the edit just before it (the new shot of a Ctrl+drag). */
-export function addLineJoined(line: LineAnnotation): void {
-  applyDrawing(edits.addMarks([lineWithDefaultOutlines(lineToV2(line, v2()))]));
-  breakUndoGroup();
-  session().select("mark", line.id);
+/**
+ * Adds a line that was drawn, as its pieces when it runs over several pages. It
+ * starts with the default outlines. `joined` puts it in the same undo step as the
+ * edit just before it (the new shot of a Ctrl+drag).
+ */
+export function addDrawnLine(pieces: LineAnnotation[], joined = false): void {
+  if (!joined) breakUndoGroup();
+  applyDrawing(edits.addMarks(pieces.map((line) => lineWithDefaultOutlines(lineToV2(line, v2())))));
+  if (joined) breakUndoGroup();
+  session().selectMarks(pieces.map(({ id }) => id));
 }
 
-/** `fresh`: a newly drawn line, which starts with the default outlines (a copy keeps its own). */
-export function addLine(line: LineAnnotation, fresh = false): void {
-  const mark = lineToV2(line, v2());
-  applyStep(edits.addMarks([fresh ? lineWithDefaultOutlines(mark) : mark]));
+/** Adds a copy of a line, which keeps the outlines it has. */
+export function addLine(line: LineAnnotation): void {
+  applyStep(edits.addMarks([lineToV2(line, v2())]));
   session().select("mark", line.id);
 }
 

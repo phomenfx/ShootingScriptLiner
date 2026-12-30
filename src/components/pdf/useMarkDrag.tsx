@@ -1,8 +1,9 @@
 /* Drawing a line, and dragging lines, captions and notes: by their handles or as a whole. */
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import * as commands from "../../commands";
-import { addLine, addLineJoined, applyMarginContinuationTrim, replaceLine, updateText } from "../../drawing/marks";
+import { addDrawnLine, addLine, applyMarginContinuationTrim, replaceLine, updateText } from "../../drawing/marks";
 import { labelDragPatch } from "../../gestures/labelDrag";
+import { linePieces, topEnd, type Spot } from "../../gestures/lineAcross";
 import { clonedLinePoints, dragLinePoints, drawPreviewEnd, finishDrawEnd, type LineHandle } from "../../gestures/lineDrag";
 import { noteMovePatch, noteResizePatch } from "../../gestures/noteDrag";
 import { toLegacyProject } from "../../legacy/legacyView";
@@ -17,18 +18,22 @@ import * as edits from "../../model/edits";
 import { shotIdLabel } from "../../model/shotList";
 import type { FoundHeading } from "../../model/sceneDetect";
 import { applyDrawing, drawing } from "../../stores/drawing";
+import { useLineDraft } from "../../stores/lineDraft";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import type { LineAnnotation, NormalizedPoint, TextAnnotation } from "../../types/annotations";
 import type { Project as DrawnProject } from "../../types/project";
+import { followPages } from "./followPages";
 import { pointBox, type AlignGuides } from "./useAlignGuides";
 
 type Px = { x: number; y: number };
+/** The pointer on screen, and the keys held with it. */
+type At = Pick<PointerEvent, "clientX" | "clientY" | "ctrlKey" | "metaKey" | "shiftKey">;
 type FromFrame = { startPx: Px; startFrame: TextFrame };
 type OfLabel = FromFrame & { which: "primary" | "secondary"; origin: LineAnnotation; anchor: Px };
 
 export type MarkDrag =
-  | { type: "draw"; start: NormalizedPoint }
+  | { type: "draw"; start: NormalizedPoint; by: At }
   | { type: "handle"; handle: LineHandle; origin: LineAnnotation }
   | { type: "alt-clone"; origin: LineAnnotation }
   | ({ type: "note-move"; origin: TextAnnotation } & FromFrame)
@@ -83,15 +88,16 @@ export function useMarkDrag({
   const activeTool = useSessionStore((s) => s.activeTool);
   const linkedShotId = useSessionStore((s) => (onScript && s.selection?.kind === "shot" ? s.selection.ids[0] : undefined));
   const dragRef = useRef<MarkDrag | null>(null);
-  /** The line being drawn, on to the pointer, and whether it gets a new shot. */
-  const [drawn, setDrawn] = useState<{ start: NormalizedPoint; end: NormalizedPoint; newShot: boolean } | null>(null);
-  /** The script's headings, which say what scene a line starts in. Read when the first line is begun. */
-  const [headings, setHeadings] = useState<FoundHeading[] | null>(null);
+  /** The line being drawn, on to the pointer, when some of it is on this page. */
+  const drawn = useLineDraft(({ line }) => (line && line.onScript === onScript && Math.min(line.start.page, line.end.page) <= pageNum && pageNum <= Math.max(line.start.page, line.end.page) ? line : null));
+  const headings = useLineDraft((s) => (s.line?.newShot ? s.headings : null));
+  /** The page a line drawn on the script has come to. */
+  const across = useRef<{ from: Spot; pages: ReturnType<typeof followPages>; stop: () => void } | null>(null);
   /** The pointer while drawing a line, after lining up. */
   const drawEnd = useRef<NormalizedPoint | null>(null);
 
   /** The pointer moved so that the points it drags line up. `place` gives those points for a pointer. */
-  const pullPointer = (pu: NormalizedPoint, moving: string[], e: ReactPointerEvent, place: (at: NormalizedPoint) => NormalizedPoint[]): NormalizedPoint => {
+  const pullPointer = (pu: NormalizedPoint, moving: string[], e: At, place: (at: NormalizedPoint) => NormalizedPoint[]): NormalizedPoint => {
     const boxAt = (at: NormalizedPoint) => unionBox(place(at).map((point) => pointBox({ x: point.x * sheetPt.widthPt, y: point.y * sheetPt.heightPt })))!;
     const by = guides.snap(boxAt(pu), moving, e);
     const next = { x: pu.x + by.dx / sheetPt.widthPt, y: pu.y + by.dy / sheetPt.heightPt };
@@ -103,8 +109,51 @@ export function useMarkDrag({
     dragRef.current = drag;
     drawEnd.current = null;
     if (drag.type !== "draw") return;
-    setDrawn({ start: drag.start, end: drag.start, newShot: false });
-    if (onScript) void commands.scriptHeadings().then(setHeadings);
+    const from = { page: pageNum, ...drag.start };
+    useLineDraft.setState({ line: { start: from, end: from, onScript, newShot: false } });
+    if (!onScript) return;
+    void commands.scriptHeadings().then((found) => useLineDraft.setState({ headings: found }));
+    let last: At = drag.by;
+    const pages = followPages(from, drag.by, () => latest.current.drawTo(last));
+    // The page the line was begun on can go away, and what it does with the pointer then goes on here.
+    const onMove = (e: PointerEvent) => {
+      last = e;
+      if (!mounted.current) latest.current.drawTo(e);
+    };
+    const onUp = (e: PointerEvent) => void (!mounted.current && latest.current.finishDraw(e));
+    const onCancel = () => void (!mounted.current && latest.current.cancel());
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    across.current = {
+      from,
+      pages,
+      stop: () => {
+        pages.stop();
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onCancel);
+      },
+    };
+  };
+
+  /** Runs the line being drawn on to the pointer, which can be on another page by now. */
+  const drawTo = (e: At, on?: NormalizedPoint) => {
+    const drag = dragRef.current;
+    if (drag?.type !== "draw") return;
+    const start = across.current?.from ?? { page: pageNum, ...drag.start };
+    const spot = across.current?.pages.at(e) ?? { page: pageNum, ...on! };
+    const newShot = onScript && (e.ctrlKey || e.metaKey);
+    const line = (end: Spot) => useLineDraft.setState({ line: { start, end, onScript, newShot } });
+    if (spot.page !== start.page) {
+      drawEnd.current = null;
+      guides.clear();
+      return line(spot);
+    }
+    const endFor = (at: NormalizedPoint) => drawPreviewEnd(drag.start, at, snapDegrees, e.shiftKey);
+    // Only the page the line was begun on knows what there is to line up with.
+    drawEnd.current = mounted.current && pageNum === start.page ? pullPointer(spot, [], e, (at) => [endFor(at)]) : spot;
+    line({ page: spot.page, ...endFor(drawEnd.current) });
   };
 
   const moveNote = (drag: Extract<MarkDrag, { type: "note-move" }>, dx: number, dy: number, page: { w: number; h: number; scale: number }, e: ReactPointerEvent) => {
@@ -147,12 +196,7 @@ export function useMarkDrag({
   const move = (pu: NormalizedPoint, px: Px & { w: number; h: number; scale: number }, e: ReactPointerEvent) => {
     const drag = dragRef.current;
     if (!drag || drag.type === "alt-clone") return;
-    if (drag.type === "draw") {
-      const endFor = (at: NormalizedPoint) => drawPreviewEnd(drag.start, at, snapDegrees, e.shiftKey);
-      drawEnd.current = pullPointer(pu, [], e, (at) => [endFor(at)]);
-      setDrawn({ start: drag.start, end: endFor(drawEnd.current), newShot: onScript && (e.ctrlKey || e.metaKey) });
-      return;
-    }
+    if (drag.type === "draw") return drawTo(e, pu);
     if (drag.type === "handle") {
       const { origin, handle } = drag;
       const pointsFor = (at: NormalizedPoint) => dragLinePoints(origin.points, handle, at, snapDegrees, e.shiftKey);
@@ -169,10 +213,13 @@ export function useMarkDrag({
   };
 
   /** Where a line starts: its top end, whichever way it was drawn. */
-  const lineStart = (start: NormalizedPoint, end: NormalizedPoint, found: FoundHeading[]) => ({ page: pageNum, y: Math.min(start.y, end.y), headings: found });
+  const lineStart = (start: Spot, end: Spot, found: FoundHeading[]) => {
+    const { page, y } = topEnd(start, end);
+    return { page, y, headings: found };
+  };
 
-  /** Adds the line that was drawn, with a new shot in the scene it starts in when headings are given. Returns its id when the margin rule applies to it. */
-  const finishLine = (start: NormalizedPoint, end: NormalizedPoint, forNewShot?: FoundHeading[]): string | null => {
+  /** Adds the line that was drawn, with a new shot in the scene it starts in when headings are given. */
+  const finishLine = (start: Spot, end: Spot, forNewShot?: FoundHeading[]) => {
     if (onFrame) {
       const at = (n: NormalizedPoint) => ({ x: n.x * width * ptPerPx, y: n.y * height * ptPerPx });
       const line = inkLine(drawing(), [at(start), at(end)], useSessionStore.getState().ink, activeTool === "arrow");
@@ -180,37 +227,48 @@ export function useMarkDrag({
       applyDrawing(edits.addMarks([line]));
       breakUndoGroup();
       useSessionStore.getState().select("mark", line.id);
-      return null;
+      return;
     }
-    if (forNewShot) {
-      // The shot and its line are one undo step.
-      const shotId = commands.newShotForLine(lineStart(start, end, forNewShot));
-      const line = createLineFromShot(pageNum, [start, end], toLegacyProject(drawing()), shotId);
-      addLineJoined(line);
-      return line.id;
+    // The shot and its line are one undo step.
+    const shotId = forNewShot ? commands.newShotForLine(lineStart(start, end, forNewShot)) : linkedShotId;
+    const now = toLegacyProject(drawing());
+    const point = ({ x, y }: Spot) => ({ x, y });
+    if (start.page === end.page) {
+      const line = createLineFromShot(start.page, [point(start), point(end)], now, shotId);
+      addDrawnLine([line], !!forNewShot);
+      if (onScript) applyMarginContinuationTrim(line.id, pageHeightPt, "drawEnd");
+      return;
     }
-    const line = createLineFromShot(pageNum, [start, end], project, linkedShotId);
-    addLine(line, true);
-    return line.id;
+    const pieces = linePieces(start, end, (page) => drawing().script?.pages[page - 1]?.heightPt ?? pageHeightPt);
+    addDrawnLine(pieces.map(({ page, points, marginContinuation }) => ({ ...createLineFromShot(page, points, now, shotId), marginContinuation })), !!forNewShot);
+  };
+
+  /** Lets go of the line being drawn. True when it was only a click, which draws nothing. */
+  const finishDraw = (e: At, on?: NormalizedPoint): boolean => {
+    const drag = dragRef.current;
+    if (drag?.type !== "draw") return false;
+    const start = across.current?.from ?? { page: pageNum, ...drag.start };
+    const spot = across.current?.pages.at(e) ?? { page: pageNum, ...on! };
+    const pulled = drawEnd.current;
+    cancel();
+    if (spot.page === start.page && distance(normalizedToPx(start, width, height), normalizedToPx(spot, width, height)) < CLICK_PX * touchScale()) return true;
+    const end = spot.page === start.page ? { page: spot.page, ...finishDrawEnd(drag.start, pulled ?? spot, snapDegrees, e.shiftKey) } : spot;
+    // Ctrl+drag: a new shot for this line.
+    if (onScript && (e.ctrlKey || e.metaKey)) void commands.scriptHeadings().then((found) => finishLine(start, end, found));
+    else finishLine(start, end);
+    return false;
   };
 
   /** Ends the drag. True when it was only a click with a drawing tool, which draws nothing. */
   const up = (pu: NormalizedPoint, e: ReactPointerEvent): boolean => {
     const drag = dragRef.current;
     if (!drag) return false;
+    if (drag.type === "draw") return finishDraw(e, pu);
     cancel();
     // Lines run past the margin only on the script.
     const trim = (id: string | null, from: MarginTrimHint) => {
       if (id && onScript) applyMarginContinuationTrim(id, pageHeightPt, from);
     };
-    if (drag.type === "draw") {
-      if (distance(normalizedToPx(drag.start, width, height), normalizedToPx(pu, width, height)) < CLICK_PX * touchScale()) return true;
-      const end = finishDrawEnd(drag.start, drawEnd.current ?? pu, snapDegrees, e.shiftKey);
-      // Ctrl+drag: a new shot for this line.
-      if (onScript && (e.ctrlKey || e.metaKey)) void commands.scriptHeadings().then((found) => trim(finishLine(drag.start, end, found), "drawEnd"));
-      else trim(finishLine(drag.start, end), "drawEnd");
-      return false;
-    }
     let changed: string | null = null;
     let from: MarginTrimHint = "center";
     if (drag.type === "alt-clone") {
@@ -226,19 +284,37 @@ export function useMarkDrag({
     return false;
   };
   const cancel = () => {
+    if (dragRef.current?.type === "draw") useLineDraft.setState({ line: null });
+    across.current?.stop();
+    across.current = null;
     dragRef.current = null;
-    setDrawn(null);
   };
 
-  const [a, b] = drawn ? [normalizedToPx(drawn.start, width, height), normalizedToPx(drawn.end, width, height)] : [];
+  const mounted = useRef(true);
+  const latest = useRef({ drawTo, finishDraw, cancel });
+  useEffect(() => {
+    latest.current = { drawTo, finishDraw, cancel };
+  });
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
+
+  /** This page's piece of the line being drawn. */
+  const piece = useMemo(() => {
+    if (!drawn) return undefined;
+    if (drawn.start.page === drawn.end.page) return [drawn.start, drawn.end];
+    return linePieces(drawn.start, drawn.end, () => pageHeightPt).find(({ page }) => page === pageNum)?.points;
+  }, [drawn, pageHeightPt, pageNum]);
+  const [a, b] = piece ? piece.map((point) => normalizedToPx(point, width, height)) : [];
   /** The number of the shot it will be, over its top end. */
   const number = useMemo(() => {
-    if (!drawn || !onScript) return "";
+    if (!drawn || !onScript || topEnd(drawn.start, drawn.end).page !== pageNum) return "";
     if (drawn.newShot) return headings ? commands.nextShotLabel(lineStart(drawn.start, drawn.end, headings)) : "";
     const { project: whole } = useProjectStore.getState();
     const found = edits.findShot(whole, linkedShotId);
     return found ? shotIdLabel(whole, found.sceneIndex, found.shotIndex) : "";
-  }, [drawn, headings, linkedShotId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [drawn, headings, linkedShotId, pageNum]); // eslint-disable-line react-hooks/exhaustive-deps
   const top = a && b && (a.y <= b.y ? a : b);
   /** The line being drawn. */
   const layer: ReactNode = a && b && (

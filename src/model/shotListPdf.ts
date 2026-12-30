@@ -4,6 +4,7 @@
  */
 import { sceneNumber } from "./numbering";
 import { linedPages, sceneLength } from "./pageLength";
+import { NO_SCENE_PAGES, pagesOfScenes, type ScenePages } from "./scenePages";
 import { layoutTable, type Measure, type PaperId, type TableLayout } from "./printLayout";
 import { dayTitle } from "./schedule";
 import { groupByDay, type TableColumn, type TableScene } from "./shotTable";
@@ -76,7 +77,7 @@ const slug = (scene: Scene) =>
   [[scene.heading.indicator, scene.heading.location].filter(Boolean).join(" "), scene.heading.time].filter(Boolean).join(" - ");
 
 /** Shots that print, grouped by scene or by shooting day. */
-export function printGroups(project: Project, options: ShotListPdfOptions, formatDate: (iso: string) => string = (d) => d): ShotGroup[] {
+export function printGroups(project: Project, options: ShotListPdfOptions, formatDate: (iso: string) => string = (d) => d, real = NO_SCENE_PAGES): ShotGroup[] {
   const sceneIds = options.sceneIds?.some((id) => project.scenes.some((s) => s.id === id)) ? options.sceneIds : null;
   const rows: TableScene[] = project.scenes
     .map((scene, sceneIndex) => ({
@@ -92,13 +93,14 @@ export function printGroups(project: Project, options: ShotListPdfOptions, forma
     }))
     .filter((r) => !sceneIds || sceneIds.includes(r.scene.id));
 
-  const meta = (shots: { scene: Scene; shot: Shot }[]) => {
+  /** `scene`: the shots are all it has to print, and its own length is said. */
+  const meta = (shots: { scene: Scene; shot: Shot }[], scene?: Scene) => {
     const minutes = shotMinutes(shots);
     const length = sceneLength(project, shots.map((i) => i.shot.id));
     return [
       `${shots.length} ${shots.length === 1 ? "shot" : "shots"}`,
       minutes ? `Est. ${formatMinutes(minutes)}` : "",
-      length.lineCount ? linedPages(length.eighths) : "",
+      scene && real.has(scene.id) ? pagesOfScenes(project, [scene], real) : length.lineCount ? linedPages(length.eighths) : "",
     ]
       .filter(Boolean)
       .join(" · ");
@@ -115,7 +117,7 @@ export function printGroups(project: Project, options: ShotListPdfOptions, forma
     .filter((r) => r.shots.length > 0)
     .map((r) => ({
       title: `Scene ${sceneNumber(project, r.sceneIndex)}${slug(r.scene) ? `   ${slug(r.scene)}` : ""}`,
-      meta: meta(r.shots.map((shot) => ({ scene: r.scene, shot }))),
+      meta: meta(r.shots.map((shot) => ({ scene: r.scene, shot })), r.scene),
       shots: r.shots.map((shot) => ({ scene: r.scene, shot })),
     }));
 }
@@ -128,7 +130,7 @@ export function layoutShotList(
   wanted: TableColumn[],
   widthsRem: Record<string, number>,
   measure: Measure,
-  extra: { formatDate?: (iso: string) => string; printedOn?: string } = {}
+  extra: { formatDate?: (iso: string) => string; printedOn?: string; scenePages?: ScenePages } = {}
 ): TableLayout {
   // By day, the date is in the heading of each.
   const columns = options.groupBy === "date" ? wanted.filter((c) => c.id !== "date") : wanted;
@@ -137,7 +139,7 @@ export function layoutShotList(
       title: `${project.name || "Untitled"}: Shot list`,
       columns: columns.map((c) => ({ id: c.id, label: c.label, width: widthsRem[c.id] ?? c.width })),
       nameColumn: "shot",
-      groups: printGroups(project, options, extra.formatDate).map((group) => ({
+      groups: printGroups(project, options, extra.formatDate, extra.scenePages).map((group) => ({
         title: group.title,
         meta: group.meta,
         rows: group.shots.map(({ scene, shot }) => ({

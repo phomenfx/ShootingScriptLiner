@@ -13,7 +13,8 @@ import { MenuRows, openContextMenu, openMenuAt, type ContextMenuItem } from "../
 import { pickKeys, type PickKeys } from "../../lib/picking";
 import * as edits from "../../model/edits";
 import { withFilmed } from "../../model/filmedColumns";
-import { linedPages, sceneLength } from "../../model/pageLength";
+import { pagesOfScenes } from "../../model/scenePages";
+import { useScenePages } from "../../stores/scriptPlan";
 import { isChecked } from "../../model/customFields";
 import { nextPriority, nextStatus } from "../../model/shotList";
 import { sceneMinutes } from "../../model/setups";
@@ -252,9 +253,9 @@ export function ShotTable() {
 
   const totalShots = project.scenes.reduce((n, s) => n + s.shots.length, 0);
   const hiddenByFilter = inOrder.reduce((n, r) => n + r.hiddenByFilter, 0);
-  const allShots = project.scenes.flatMap((s) => s.shots);
   const totalMinutes = project.scenes.reduce((n, s) => n + sceneMinutes(s), 0);
-  const totalLength = sceneLength(project, allShots.map((s) => s.id));
+  const realPages = useScenePages();
+  const totalPages = pagesOfScenes(project, project.scenes, realPages);
   const width = columns.reduce((n, c) => n + widthOf(c), 0);
 
   const grid = useRef<Grid>(null!);
@@ -367,7 +368,7 @@ export function ShotTable() {
             {rows.map(({ scene, sceneIndex, shots }) => {
               if (searching && shots.length === 0) return null;
               const folded = !searching && !!collapsed[scene.id];
-              const length = sceneLength(project, scene.shots.map((s) => s.id));
+              const pages = pagesOfScenes(project, [scene], realPages);
               const minutes = sceneMinutes(scene);
               const Fold = folded ? ChevronRight : ChevronDown;
               return [
@@ -395,8 +396,8 @@ export function ShotTable() {
                       <span className="table-scene-meta">
                         {folded ? `${scene.shots.length} shots · ` : ""}
                         {minutes ? `Est. ${formatMinutes(minutes)}` : ""}
-                        {minutes && length.lineCount ? " · " : ""}
-                        {length.lineCount ? linedPages(length.eighths) : ""}
+                        {minutes && pages ? " · " : ""}
+                        {pages}
                       </span>
                     </span>
                   </td>
@@ -437,8 +438,8 @@ export function ShotTable() {
         <TableZoom />
         <span>
           {totalMinutes ? `Est. ${formatMinutes(totalMinutes)}` : ""}
-          {totalMinutes && totalLength.lineCount ? " · " : ""}
-          {totalLength.lineCount ? linedPages(totalLength.eighths) : ""}
+          {totalMinutes && totalPages ? " · " : ""}
+          {totalPages}
         </span>
       </div>
     </div>

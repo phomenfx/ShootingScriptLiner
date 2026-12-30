@@ -87,7 +87,7 @@ export function SetList() {
           else pick();
         }}
         onContextMenu={(e) => rowMenu(e, row)}
-        onKeyDown={(e) => e.key === "Enter" && pick()}
+        onKeyDown={(e) => e.key === "Enter" && !e.altKey && pick()}
       >
         <UnitTag kind={isSetup ? "setup" : "shot"} color={row.color!} />
         <span className={isSetup ? "setup-name" : "shot-id"}>{row.name}</span>

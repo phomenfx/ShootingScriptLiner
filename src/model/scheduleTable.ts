@@ -4,6 +4,7 @@
 import { updateShot, type Edit } from "./edits";
 import { sceneNumber } from "./numbering";
 import { formatEighths, sceneLength } from "./pageLength";
+import { NO_SCENE_PAGES, type ScenePages } from "./scenePages";
 import { blockName, isAgain, setOwnMinutes, shareOut, shotTimes, takesFirstTime, updateBlock, type DayRow } from "./schedule";
 import { setSetupInfo, setupColumns } from "./setupTable";
 import { fieldOn } from "./shotFields";
@@ -103,6 +104,21 @@ function shotOrSetupColumn(column: TableColumn, project: Project): DayColumn {
 
 const choiceColumn = (field: "status" | "priority"): DayColumn => ({ ...shotColumn(TABLE_COLUMNS.find(({ id }) => id === field)!), width: field === "status" ? 6.25 : 7.75 });
 
+/** How much script a row is: the whole scene when all of it is there, or else what the lines of its shots cover. */
+const pagesColumn = (real: ScenePages): DayColumn => ({
+  id: "pages",
+  label: "Pages",
+  width: 3.25,
+  readOnly: true,
+  read: (project, _s, row) => {
+    // Said once, by the scene's row or by what has none.
+    if (row.inScene || (row.parent && !row.flat)) return { text: "" };
+    const whole = row.scene && (row.rows || row.shots.length > 0) && row.scene.shots.every((shot) => row.shots.includes(shot)) ? real.get(row.scene.id) : undefined;
+    const { eighths, lineCount } = sceneLength(project, row.shots.map((shot) => shot.id));
+    return { text: whole ? formatEighths(whole.eighths) : lineCount > 0 ? formatEighths(eighths) : "" };
+  },
+});
+
 /** Each stays as wide as it is set, as in the shot list. */
 const COLUMNS: DayColumn[] = [
   { id: "start", label: "Start", width: 5.5, readOnly: true, read: (project, _s, row) => ({ text: formatClock(project, row.start) }) },
@@ -130,17 +146,7 @@ const COLUMNS: DayColumn[] = [
   },
   choiceColumn("status"),
   choiceColumn("priority"),
-  {
-    id: "pages",
-    label: "Pages",
-    width: 3.25,
-    readOnly: true,
-    read: (project, _s, row) => {
-      // Said once, by the scene's row or by what has none.
-      const { eighths, lineCount } = sceneLength(project, row.inScene || (row.parent && !row.flat) ? [] : row.shots.map((shot) => shot.id));
-      return { text: lineCount > 0 ? formatEighths(eighths) : "" };
-    },
-  },
+  pagesColumn(NO_SCENE_PAGES),
   {
     id: "minutes",
     label: "Est. time",
@@ -169,8 +175,8 @@ const SAID = ["shot", "setup", "date", "estimatedMinutes", "status", "priority",
  * others before the time, and the calls of the day with the most people beside
  * the description. Without estimates there are no start times.
  */
-export function dayColumns(project: Project, people = 0): DayColumn[] {
-  const own = COLUMNS.filter((c) => (c.id === "start" || c.id === "minutes" ? fieldOn(project, "estimatedMinutes") : !c.cycles || fieldOn(project, c.id)));
+export function dayColumns(project: Project, people = 0, real = NO_SCENE_PAGES): DayColumn[] {
+  const own = COLUMNS.map((c) => (c.id === "pages" ? pagesColumn(real) : c)).filter((c) => (c.id === "start" || c.id === "minutes" ? fieldOn(project, "estimatedMinutes") : !c.cycles || fieldOn(project, c.id)));
   const others = projectColumns(project).filter(({ id }) => !SAID.includes(id)).map((column) => shotOrSetupColumn(column, project));
   return [...own.filter(({ id }) => id !== "minutes").flatMap((column) => (column.id === "description" && people > 0 ? [column, callsColumn(people)] : [column])), ...others, ...own.filter(({ id }) => id === "minutes")];
 }

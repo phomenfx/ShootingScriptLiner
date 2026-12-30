@@ -22,13 +22,18 @@ import { forgetSharedChange } from "./rooms";
 import { closeFrame, drawnFrameId, keepCutFrames } from "./frames";
 import { followChange, showTab } from "./sheets";
 
+/** Shows a page of the script. */
+export function turnToPage(page: number): void {
+  session().setViewerPage(page);
+  session().setActivePage(page);
+}
+
 /** Turns the script to a shot's first line. Undefined when it has none. */
 export function turnToShot(shotId: string) {
   const marks = project().marks.filter((m) => m.kind !== "image" && m.shotId === shotId);
   const mark = marks.find((m) => m.kind === "line") ?? marks[0];
   if (!mark) return undefined;
-  session().setViewerPage(mark.page);
-  session().setActivePage(mark.page);
+  turnToPage(mark.page);
   return mark;
 }
 

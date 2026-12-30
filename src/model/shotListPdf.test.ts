@@ -23,6 +23,13 @@ function project(shotsPerScene: number[]): Project {
 }
 
 describe("on paper", () => {
+  it("says how long each scene is on the script, but not for a day's shots", () => {
+    const p = project([2]);
+    const real = new Map([[p.scenes[0]!.id, { eighths: 11, pages: [1, 2] }]]);
+    const meta = (groupBy: "scene" | "date") => printGroups(p, { ...DEFAULT_SHOT_LIST_PDF, groupBy }, undefined, real)[0]!.meta;
+    expect([meta("scene"), meta("date")]).toEqual(["2 shots · 1 3/8 pgs", "2 shots"]);
+  });
+
   it("ticks what is filmed and nothing else", () => {
     const p = project([3]);
     p.scenes[0]!.shots[0]!.status = "shot";

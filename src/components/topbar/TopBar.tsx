@@ -21,6 +21,9 @@ import { keysFor, withKey } from "../../hooks/useShortcutKeys";
 const ICON = { size: 15, strokeWidth: 1.75 } as const;
 const SEPARATOR: MenuEntry = { kind: "separator" };
 
+/** The key that opens each tab. */
+const TAB_KEYS = { script: "tabScript", setups: "tabSetups", storyboards: "tabStoryboards", table: "tabTable", onset: "tabOnSet" } as const;
+
 const THEMES: { value: ColorTheme; label: string; Icon: typeof Moon }[] = [
   { value: "dark", label: "Dark", Icon: Moon },
   { value: "system", label: "System", Icon: Monitor },
@@ -116,12 +119,12 @@ export function TopBar() {
   // The schedule is on the Table tab, and has a row of its own.
   const tabEntry = (id: StageTab, label: string): MenuEntry =>
     id === "table"
-      ? { kind: "radio", label, checked: stageTab === id && !scheduleShown, shortcut: keysFor("scenesView"), onSelect: commands.openTable }
-      : { kind: "radio", label, checked: stageTab === id, onSelect: () => commands.showTab(id) };
+      ? { kind: "radio", label, checked: stageTab === id && !scheduleShown, shortcut: keysFor("tabTable"), onSelect: commands.openTable }
+      : { kind: "radio", label, checked: stageTab === id, shortcut: keysFor(TAB_KEYS[id]), onSelect: () => commands.showTab(id) };
   const viewEntries: MenuEntry[] = [
     ...STAGE_TABS.filter((t) => t.id !== "setups" || setupsOn).flatMap((t) => [
       tabEntry(t.id, t.label),
-      ...(t.id === "table" ? [{ kind: "radio", label: "Schedule", checked: scheduleShown, onSelect: commands.openSchedule } as const] : []),
+      ...(t.id === "table" ? [{ kind: "radio", label: "Schedule", checked: scheduleShown, shortcut: keysFor("tabSchedule"), onSelect: commands.openSchedule } as const] : []),
     ]),
     { label: "Present storyboard", hint: "Shows the frames full screen, one at a time", disabled: !hasFrames, onSelect: () => commands.present() },
     SEPARATOR,

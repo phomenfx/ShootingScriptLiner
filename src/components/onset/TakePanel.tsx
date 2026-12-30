@@ -11,6 +11,7 @@ import { shotText } from "../../model/scheduleTable";
 import { shotIdLabel } from "../../model/shotList";
 import { formatLength, parseLength, ratingsOf, setTake } from "../../model/takes";
 import type { Take } from "../../model/types";
+import { withKey } from "../../hooks/useShortcutKeys";
 import { takesNow, useOnSet } from "../../stores/onSet";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -19,6 +20,8 @@ import { CommitInput, Field, Segmented, Select, TextInput } from "../properties/
 import { UnitTag } from "../schedule/UnitTag";
 import { SetFields } from "./SetFields";
 import { TakeTable } from "./TakeTable";
+
+const RATING_KEYS = ["rateBest", "rateGood", "rateOkay", "rateBad"] as const;
 
 const apply = useProjectStore.getState().apply;
 
@@ -64,7 +67,7 @@ export function TakePanel() {
                 onChange={(status) => commands.setShotStatus(found.shot.id, status)}
               />
             )}
-            <button type="button" className="tool-btn" title="Sets this shot as filmed and goes to the next one left" onClick={commands.filmedAndNext}>
+            <button type="button" className="tool-btn" title={withKey("Sets this shot as filmed and goes to the next one left", "filmedNext")} onClick={commands.filmedAndNext}>
               <Check size={13} strokeWidth={2} /> Filmed, next shot
             </button>
           </>
@@ -77,7 +80,7 @@ export function TakePanel() {
       </header>
       <div className="take-scroll">
         <div className="take-bar pf">
-          <button type="button" className="tool-btn take-new" onClick={commands.newTake}>
+          <button type="button" className="tool-btn take-new" title={withKey(sound ? "New recording" : "New take", "newTake")} onClick={commands.newTake}>
             <Plus size={14} strokeWidth={2} /> {sound ? "New recording" : "New take"}
           </button>
           {take && <TakeTools key={take.id} take={take} sound={sound} ratings={ratingsOf(project)} />}
@@ -99,8 +102,8 @@ function TakeTools({ take, sound, ratings }: { take: Take; sound: boolean; ratin
       <Segmented
         label={`Rating of ${what}`}
         value={take.rating ?? ""}
-        options={ratings}
-        onChange={(rating) => commands.applySchedule(setTake(take.id, { rating: rating === take.rating ? undefined : rating }))}
+        options={ratings.map((one, i) => ({ ...one, title: withKey(one.label, RATING_KEYS[i]!) }))}
+        onChange={commands.rateTake}
       />
       <TakeLength take={take} />
       <button type="button" className="tool-btn icon" title={`Delete ${what}`} aria-label={`Delete ${what}`} onClick={() => commands.removeTake(take.id)}>
@@ -152,7 +155,7 @@ function TakeLength({ take }: { take: Take }) {
           }}
         />
       )}
-      <button type="button" className="tool-btn" title={timer ? "Stops timing and keeps the length" : "Times this take"} onClick={() => (timer ? commands.stopTake() : commands.startTake(take.id))}>
+      <button type="button" className="tool-btn" title={withKey(timer ? "Stops timing and keeps the length" : "Times this take", "takeTimer")} onClick={() => (timer ? commands.stopTake() : commands.startTake(take.id))}>
         {timer ? <Square size={11} strokeWidth={2} fill="currentColor" /> : <Timer size={13} strokeWidth={1.75} />} {timer ? "Stop" : "Start"}
       </button>
     </div>

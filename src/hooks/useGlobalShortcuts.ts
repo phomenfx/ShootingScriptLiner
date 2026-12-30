@@ -3,6 +3,7 @@ import * as commands from "../commands";
 import { isProjectUnsaved, useProjectStore } from "../stores/projectStore";
 import { useSessionStore } from "../stores/sessionStore";
 import { usePrefsStore } from "../stores/prefsStore";
+import { fieldOn } from "../model/shotFields";
 import { COMMAND_BY_ID, comboFromEvent, commandForCombo, currentBindings, hasCtrl, type CommandId } from "../lib/shortcuts";
 
 export function isTyping(target: EventTarget | null): boolean {
@@ -43,9 +44,33 @@ const ACTIONS: Record<CommandId, () => void> = {
   sendToBack: () => commands.restackSelection("back"),
   guides: () => usePrefsStore.getState().setAlignmentGuides(!usePrefsStore.getState().alignmentGuides),
   rulers: () => usePrefsStore.getState().setRulers(!usePrefsStore.getState().rulers),
+  tabScript: () => commands.showTab("script"),
+  tabSetups: () => fieldOn(useProjectStore.getState().project, "setup") && commands.showTab("setups"),
+  tabStoryboards: () => commands.showTab("storyboards"),
+  tabTable: () => commands.openTable(),
+  tabSchedule: () => commands.openSchedule(),
+  tabOnSet: () => commands.showTab("onset"),
+  newTake: () => commands.newTake(),
+  rateBest: () => commands.rateTake("best"),
+  rateGood: () => commands.rateTake("good"),
+  rateOkay: () => commands.rateTake("okay"),
+  rateBad: () => commands.rateTake("bad"),
+  takeTimer: () => commands.timeTake(),
+  filmedNext: () => commands.filmedAndNext(),
   coverage: () => void commands.setCoverageCheck(!useSessionStore.getState().coverage.on),
   projectCheck: () => commands.setProjectCheck(!useSessionStore.getState().projectCheckOpen),
 };
+
+const buttonAt = (target: EventTarget | null) => (target instanceof Element ? target.closest("button, [role='button']") : null);
+/** The button last pressed with the mouse. It keeps the keyboard, but Space isn't meant for it. */
+let pressed: Element | null = null;
+
+/** Whether a key of the On set tab is meant for something else: another tab, a table's cell, or a button reached with Tab. Holding it down counts once. */
+function busyElsewhere(e: KeyboardEvent): boolean {
+  if (useSessionStore.getState().tab !== "onset" || e.defaultPrevented || e.repeat) return true;
+  const button = buttonAt(e.target);
+  return e.key === " " && !!button && button !== pressed;
+}
 
 /** Arrow keys move the selected marks, unless something else on screen wants them. */
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -73,9 +98,9 @@ export function useGlobalShortcuts() {
         const ctrl = hasCtrl(combo!);
         // In a text field only Ctrl keys of commands meant for that act; the rest are typing.
         if (typing && !(command.typing && ctrl)) return;
-        // Keys without Ctrl or Alt wait while a dialog or menu is open.
-        const plain = !ctrl && !e.altKey;
-        if (plain && document.querySelector('[role="dialog"], [role="menu"]')) return;
+        if (command.group === "On set" && busyElsewhere(e)) return;
+        // Keys without Ctrl wait while a dialog or menu is open.
+        if (!ctrl && document.querySelector('[role="dialog"], [role="menu"]')) return;
         if (id === "selectAll" && document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
         // Paste with nothing copied inside the app: let the browser paste, so a copied picture arrives.
         if (id === "paste" && !commands.hasAppClipboard()) return;
@@ -118,6 +143,8 @@ export function useGlobalShortcuts() {
     let clicked = false;
     const onPress = (e: Event) => {
       clicked = e.type === "pointerdown" && e.target instanceof HTMLSelectElement;
+      if (e.type === "pointerdown") pressed = buttonAt(e.target);
+      else if ((e as KeyboardEvent).key === "Tab") pressed = null;
     };
     const onChoice = (e: Event) => {
       if (clicked && e.target instanceof HTMLSelectElement && !e.target.closest('[role="dialog"]')) e.target.blur();

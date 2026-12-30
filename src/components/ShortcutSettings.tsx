@@ -5,14 +5,14 @@
  */
 import { RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { COMMANDS, comboFromEvent, currentBindings, formatCombo, isModifierOnly, shortcutLabel, toolShortcutId, type ShortcutId } from "../lib/shortcuts";
+import { COMMAND_GROUPS, COMMANDS, comboFromEvent, currentBindings, formatCombo, isModifierOnly, shortcutLabel, toolShortcutId, type ShortcutId } from "../lib/shortcuts";
 import { has } from "./settings/search";
 import { usePrefsStore } from "../stores/prefsStore";
 import { DEFAULT_TOOL_KEYBINDS, TOOL_KEYBIND_ORDER } from "../types/toolKeybinds";
 
 const GROUPS: { title: string; ids: ShortcutId[] }[] = [
   { title: "Tools", ids: TOOL_KEYBIND_ORDER.map(toolShortcutId) },
-  ...(["File", "Edit", "View"] as const).map((group) => ({ title: group, ids: COMMANDS.filter((c) => c.group === group).map((c) => c.id) })),
+  ...COMMAND_GROUPS.map((group) => ({ title: group, ids: COMMANDS.filter((c) => c.group === group).map((c) => c.id) })),
 ];
 
 const defaultKeys = (id: ShortcutId): string[] =>

@@ -15,7 +15,9 @@ import { framesOf } from "../../model/frames";
 import { placeOf, rowOf, sceneItems, setupItems } from "../../model/schedule";
 import { DayPicker, RemoveButton, TimeField } from "./DayForms";
 import { FrameChips } from "./FrameForm";
-import { describeLength, formatPageRange, linedPages, sceneLength, shotLength } from "../../model/pageLength";
+import { pagesOfScenes } from "../../model/scenePages";
+import { useScenePages } from "../../stores/scriptPlan";
+import { describeLength, formatPageRange, sceneLength, shotLength } from "../../model/pageLength";
 import { shotIdLabel } from "../../model/shotList";
 import { choiceEntries, choiceLabel } from "../../model/registry";
 import type { CameraRow, CustomField, LineMark, MarkOwn, Project, Scene, Setup, SetupDefaults, Shot, ShotOwn, TextMark } from "../../model/types";
@@ -717,6 +719,7 @@ export function SceneInspector({ project, scene }: { project: Project; scene: Sc
   const sceneIndex = project.scenes.indexOf(scene);
   const number = sceneNumber(project, sceneIndex);
   const length = sceneLength(project, scene.shots.map((shot) => shot.id));
+  const realPages = useScenePages();
   const minutes = sceneMinutes(scene);
   const schedule = useSessionStore(onSchedule);
 
@@ -746,8 +749,8 @@ export function SceneInspector({ project, scene }: { project: Project; scene: Sc
   const summary = [
     plural(scene.shots.length, "shot"),
     plural(length.lineCount, "line"),
-    formatPageRange(length.pages),
-    length.lineCount > 0 ? linedPages(length.eighths) : "",
+    formatPageRange(realPages.get(scene.id)?.pages ?? length.pages),
+    pagesOfScenes(project, [scene], realPages),
     minutes > 0 ? `${minutes} min` : "",
   ].filter(Boolean);
 

@@ -15,7 +15,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 - **Notes, shapes and images**: text notes, rectangles, ellipses, highlights, polygons, stars and stamps, Freehand strokes, a point-by-point Pen (with curve handles, and corner, smooth, free or automatic points), and pictures dropped or pasted onto the page. Sizes have a slider and a number you can type, scroll or step with its arrows (**Shift** for ten steps).
 - **Arranging**: nudge marks with the arrow keys, bring them to the front or send them to the back, and align or evenly space several at once. Alignment guides and rulers with draggable guide lines are there when you want them (View menu, off by default).
 - **Outlines** around lines, captions, notes and shapes so they read over the script.
-- **Vertical margin continuation**: drag a line past the page edge and it shows `(cont.)`.
+- **Lines over several pages**: drag a line on to the next page, or hold it past the bottom until the page turns. Each page gets its piece, marked `(cont.)`, in one step to undo. Let go past the edge and the line only shows `(cont.)`.
 - **Find on script** (Ctrl+F), with every match highlighted.
 - **Update script**: load a new draft and your lines move to where their text is now, across pages too. Whatever isn't certain stays put and is listed for you to check. Scenes that are new in the draft can go into the scene list in their place, without renumbering your shots. It needs text in both PDFs, so a scan has to go through text recognition first.
 - **Coverage check** (View menu or Alt+C, off by default) tints text in scenes that no line runs past. It needs text in the PDF, and never prints.
@@ -31,7 +31,7 @@ Tested in Chrome, Edge and Firefox. Built with TypeScript, React, PDF.js and pdf
 - **Numbering**: `1A, 1B` or `1.1, 1.2`, counted by position, or type your own numbers (gaps like `1A, 1C` and inserts like `5A` are fine).
 - **Suggestion lists** for shot type, angle, cast, movement, system, lenses, audio and FPS, editable per project. Cast stays with its project.
 - **Outliner**: every scene with its setups and their shots in them, like folders, beside each tab. Edit text in place, change status and priority, and drag shots between setups and scenes.
-- **Table tab**: tables of the shots, the setups and the schedule. In the table of shots, sort inside each scene, reorder, resize and hide columns, filter, zoom, edit cells and paste blocks from a spreadsheet. Pick several shots with Ctrl, Shift or a drag, and typing in one fills them all. A small dot marks what was filmed differently from the plan.
+- **Table tab**: tables of the shots, the setups and the schedule. In the table of shots, sort inside each scene, reorder, resize and hide columns, filter, zoom, edit cells and paste blocks from a spreadsheet. Pick several shots with Ctrl, Shift or a drag, and typing in one fills them all. Each scene says how many pages it is, counted from its heading in the script to the next one, or from its lines when the script has no headings to read. A small dot marks what was filmed differently from the plan.
 - **Choose your columns**: camera, lighting, wardrobe, props and more. Add your own, turn off the ones a project doesn't need, and sort or filter by any of them. New projects start with 14 basic columns.
 - **Settings profiles**: start from Basics, Director, Camera, Sound or Script supervisor, save your own, or copy the settings of another project. Pick which one new projects start with.
 - **Setups**: group shots that share a camera and lighting position, give them their values and time in one place, and put the setups in shooting order with start times.
@@ -101,6 +101,9 @@ Press **?** in the app for the full list.
 | Select all on page | Ctrl+A |
 | Alignment guides / Rulers / Coverage check | Alt+G / Alt+R / Alt+C |
 | Project check | Alt+P |
+| Script / Setups / Storyboards / Table / Schedule / On set | Alt+1 to Alt+6 |
+| On set: new take, rate it Best / Good / Okay / Bad | N, 1 / 2 / 3 / 4 |
+| On set: start or stop timing, filmed and next shot | Space, Alt+Enter |
 | Open the table, or go back | Alt+T |
 | Find on script | Ctrl+F |
 | Search everything | Ctrl+Shift+F |

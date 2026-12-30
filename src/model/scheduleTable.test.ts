@@ -43,6 +43,14 @@ describe("cells", () => {
     expect(["a", "c", "lunch"].map((id) => rowName(project, rowOf(project, id)!))).toEqual(["Setup 1-1", "Shot 1C", "Time block"]);
   });
 
+  it("say a scene's whole length only where all of it is", () => {
+    const project = sample();
+    const real = new Map(["k", "p"].map((id) => [id, { eighths: 11, pages: [1, 2] }]));
+    const pages = (p: Project, id: string) => dayColumns(p, 0, real).find((column) => column.id === "pages")!.read(p, rowOf(p, id)!.scene!, rowOf(p, id)!).text;
+    expect([pages(project, "a"), pages(project, "c")]).toEqual(["", ""]);
+    expect(pages(run(project, putOnDay(["d"], "one")), "d")).toBe("1 3/8");
+  });
+
   it("write to what the row is of", () => {
     const project = run(sample(), write("a", "description", "Wide"), write("c", "description", "Ben"), write("lunch", "description", " Lunch "));
     expect(project.scenes[0]!.setups![0]!.description).toBe("Wide");

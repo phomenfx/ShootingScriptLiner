@@ -8,7 +8,7 @@ const PT_PER_INCH = 72;
 export type MarginTrimHint = "start" | "end" | "center" | "drawEnd";
 
 /** Normalized Y distance from page edge: (inches * 72) / page height in PDF points. */
-function marginInsetYNormalized(pageHeightPt: number): number {
+export function marginInsetYNormalized(pageHeightPt: number): number {
   const h = pageHeightPt > 1 ? pageHeightPt : 792;
   const raw = (MARGIN_CONTINUATION_IN * PT_PER_INCH) / h;
   return Math.min(0.49, Math.max(0, raw));

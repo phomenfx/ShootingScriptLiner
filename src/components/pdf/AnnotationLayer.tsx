@@ -282,7 +282,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     }
 
     if (activeTool === "line" || activeTool === "arrow") {
-      markDrag.begin({ type: "draw", start: pu });
+      markDrag.begin({ type: "draw", start: pu, by: e.nativeEvent });
       capture(e);
       return;
     }

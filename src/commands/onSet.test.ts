@@ -135,6 +135,25 @@ describe("takes", () => {
     }
   });
 
+  it("are rated and timed by key: the one in hand, or the last", () => {
+    const takes = () => takesNow(project(), now(), session().takeId).takes;
+    commands.rateTake("best");
+    commands.timeTake();
+    expect([takes().length, session().takeTimer]).toEqual([0, null]);
+    commands.newTake();
+    commands.newTake();
+    commands.rateTake("good");
+    session().setOnSet({ takeId: takes()[0]!.id });
+    commands.rateTake("bad");
+    expect(takes().map((take) => take.rating)).toEqual(["bad", "good"]);
+    commands.rateTake("bad");
+    expect(takes()[0]!.rating).toBeUndefined();
+    commands.timeTake();
+    expect(session().takeTimer?.id).toBe(takes()[0]!.id);
+    commands.timeTake();
+    expect([session().takeTimer, takes()[0]!.seconds]).toEqual([null, 0]);
+  });
+
   it("can be sound with no shot", () => {
     commands.pickSetShot("a");
     commands.showSound();

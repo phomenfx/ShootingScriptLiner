@@ -23,7 +23,7 @@ import {
 import { DEFAULT_TOOL_KEYBINDS, TOOL_KEYBIND_ORDER } from "../types/toolKeybinds";
 import { VIEWER_LAYOUT_MODES } from "../types/viewerLayout";
 import { inline, isProfileKey, PRIORITIES, quote, readProfiles, STATUSES, writeProfiles } from "./settingsFileProfiles";
-import { COMMANDS, currentBindings, normalizeCombo, sanitizeOverrides, toolShortcutId } from "./shortcuts";
+import { COMMAND_GROUPS, COMMANDS, currentBindings, normalizeCombo, sanitizeOverrides, toolShortcutId } from "./shortcuts";
 import { sanitizeToolKeybinds } from "./toolKeybinds";
 
 const SETTINGS_FILE_VERSION = 1;
@@ -91,6 +91,7 @@ const SHORTCUT_GUIDE = [
   "  Modifiers go in this order:               Ctrl, Alt, Shift",
   '  Ctrl also means Cmd on a Mac ("Cmd+S" works too)',
   '  F keys:                                   "F2" to "F10"',
+  '  Named keys:                               "Space", "Alt+Enter"',
   '  Two keys for one command:                 ["Ctrl+Shift+Z", "Ctrl+Y"]',
   "  No key:                                   []",
   "Tools take a single letter only. Each key can belong to one command.",
@@ -166,7 +167,7 @@ const ENTRIES: Entry[] = [
   { section: "Shortcuts", notes: SHORTCUT_GUIDE },
   { section: "", notes: ["Tools"] },
   ...TOOL_KEYBIND_ORDER.map(toolSetting),
-  ...(["File", "Edit", "View"] as const).flatMap((group): Entry[] => [
+  ...COMMAND_GROUPS.flatMap((group): Entry[] => [
     { section: "", notes: [group] },
     ...COMMANDS.filter((c) => c.group === group).map((c) => commandSetting(c.id)),
   ]),
