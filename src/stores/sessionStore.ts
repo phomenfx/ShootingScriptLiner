@@ -1,5 +1,5 @@
 import type { TableFilter, TableSort } from "../model/shotTable";
-import type { SheetKind } from "../model/sheetPdf";
+import type { ExportKind } from "../model/exports";
 import type { ProjectSettings } from "../model/types";
 /**
  * What is going on in this window right now: selection, tool, page, open
@@ -8,7 +8,6 @@ import type { ProjectSettings } from "../model/types";
 import type { FindMatch, TextLine } from "../model/findText";
 import type { MarkToCheck } from "../model/followText";
 import type { OutlineClip } from "../model/outlineClipboard";
-import { DEFAULT_PDF_OPTIONS, type PdfExportOptions } from "../model/pdfOptions";
 import { create } from "zustand";
 import type { Mark, PlanScale } from "../model/types";
 import type { ActiveTool } from "../types/annotations";
@@ -23,6 +22,9 @@ type Selection = { kind: SelectionKind; ids: string[] } | null;
 
 /** The tabs above the page. */
 export type SetupTab = "setup" | "plan" | "values";
+/** The Storyboards tab: frames by scene, the same as printed pages, or whole pages from a PDF. */
+export type BoardView = "frames" | "sheets" | "pages";
+
 export type StageTab = "script" | "setups" | "storyboards" | "table" | "onset";
 
 /** What the table on the Table tab lists. */
@@ -88,14 +90,14 @@ type SessionState = {
   setupTab: SetupTab;
   setSetupTab: (tab: SetupTab) => void;
   /** The Storyboards tab: frames in order, or the pages for free drawing. */
-  boardView: "frames" | "pages";
-  setBoardView: (view: "frames" | "pages") => void;
+  boardView: BoardView;
+  setBoardView: (view: BoardView) => void;
   /** The frame being drawn on. Null: all of them show. */
   frameId: string | null;
   setFrameId: (id: string | null) => void;
   /** How many frames go across. */
-  frameColumns: number;
-  setFrameColumns: (columns: number) => void;
+  frameColumns: { frames: number; sheets: number };
+  setFrameColumns: (view: "frames" | "sheets", columns: number) => void;
   /** Shows the frame before faintly under the one being drawn. */
   traceFrame: boolean;
   setTraceFrame: (on: boolean) => void;
@@ -191,12 +193,8 @@ type SessionState = {
   shapeKind: string;
   /** The Import shot list dialog, and a file's text handed to it (a drop on the table). */
   importOpen: boolean;
-  /** The Export lined PDF dialog and its choices (kept for the session). */
-  pdfExportOpen: boolean;
-  pdfOptions: PdfExportOptions;
-  shotListPdfOpen: boolean;
-  /** The export dialog for storyboards, setups and gear, with the kinds ticked in it. */
-  sheetPdfKinds: SheetKind[] | null;
+  /** What the export window shows, while it is open. */
+  exporting: ExportKind | null;
   importText: { text: string; name: string } | null;
   /** Shots and scenes hidden from the table for now (Alt+H shows them). Not saved. */
   hiddenTableRows: string[];
@@ -265,10 +263,7 @@ type SessionState = {
   setActiveTool: (tool: ActiveTool) => void;
   setShapeKind: (kind: string) => void;
   setImportOpen: (open: boolean) => void;
-  setPdfExportOpen: (open: boolean) => void;
-  setPdfOptions: (options: PdfExportOptions) => void;
-  setShotListPdfOpen: (open: boolean) => void;
-  setSheetPdfKinds: (kinds: SheetKind[] | null) => void;
+  setExporting: (kind: ExportKind | null) => void;
   setImportText: (file: { text: string; name: string } | null) => void;
   hideTableRow: (id: string) => void;
   showAllTableRows: () => void;
@@ -334,8 +329,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   // Drawing is on the frame's marks, so the frame itself is let go: Delete must not remove it.
   setFrameId: (frameId) =>
     set((s) => (s.frameId === frameId ? s : { frameId, selection: null, lineSegment: null, pathPoint: null, ...(frameId ? {} : { activeTool: "select" as const }) })),
-  frameColumns: 3,
-  setFrameColumns: (columns) => set({ frameColumns: Math.max(1, Math.min(MAX_COLUMNS, columns)) }),
+  frameColumns: { frames: 3, sheets: 2 },
+  setFrameColumns: (view, columns) => set((s) => ({ frameColumns: { ...s.frameColumns, [view]: Math.max(1, Math.min(MAX_COLUMNS, columns)) } })),
   traceFrame: false,
   setTraceFrame: (traceFrame) => set({ traceFrame }),
   ink: DEFAULT_INK,
@@ -392,10 +387,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   shapeKind: "rectangle",
   hiddenTableRows: [],
   importOpen: false,
-  pdfExportOpen: false,
-  pdfOptions: DEFAULT_PDF_OPTIONS,
-  shotListPdfOpen: false,
-  sheetPdfKinds: null,
+  exporting: null,
   importText: null,
   snapEnabled: true,
   actionBarOffset: { x: 0, y: 0 },
@@ -469,10 +461,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setActiveTool: (activeTool) => set({ activeTool, placeSeveral: false, nextActor: null }),
   setShapeKind: (shapeKind) => set({ shapeKind, activeTool: "shape" }),
   setImportOpen: (importOpen) => set({ importOpen }),
-  setPdfExportOpen: (pdfExportOpen) => set({ pdfExportOpen }),
-  setPdfOptions: (pdfOptions) => set({ pdfOptions }),
-  setShotListPdfOpen: (shotListPdfOpen) => set({ shotListPdfOpen }),
-  setSheetPdfKinds: (sheetPdfKinds) => set({ sheetPdfKinds }),
+  setExporting: (exporting) => set({ exporting }),
   setImportText: (importText) => set({ importText }),
   hideTableRow: (id) => set((s) => ({ hiddenTableRows: [...new Set([...s.hiddenTableRows, id])] })),
   showAllTableRows: () => set({ hiddenTableRows: [] }),

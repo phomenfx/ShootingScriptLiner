@@ -11,9 +11,9 @@ import { fieldOn } from "../model/shotFields";
 import type { Project } from "../model/types";
 import { applyIntoLastStep, useProjectStore } from "./projectStore";
 import { usePrefsStore } from "./prefsStore";
-import { useSessionStore, type StageTab, type TableOf } from "./sessionStore";
+import { useSessionStore, type BoardView, type StageTab, type TableOf } from "./sessionStore";
 
-type Where = { tab: StageTab; planId: string | null; boardId: string | null; boardView: "frames" | "pages"; frameId: string | null };
+type Where = { tab: StageTab; planId: string | null; boardId: string | null; boardView: BoardView; frameId: string | null };
 
 /** The tab in front. Setups turned off in Settings have no tab. */
 export const shownTab = (project: Project, tab: StageTab): StageTab => (tab === "setups" && !fieldOn(project, "setup") ? "script" : tab);
@@ -34,7 +34,7 @@ export const openBoardId = (project: Project, boardId: string | null): string | 
 
 /** The frame being drawn on, if it is still there. */
 export const openFrameId = (project: Project, { boardView, frameId }: Pick<Where, "boardView" | "frameId">): string | undefined =>
-  boardView === "frames" ? findFrame(project, frameId)?.frame.id : undefined;
+  boardView === "pages" ? undefined : findFrame(project, frameId)?.frame.id;
 
 function refFor(project: Project, { tab, planId, boardId, ...board }: Where): SheetRef {
   const shown = shownTab(project, tab);

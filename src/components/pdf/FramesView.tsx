@@ -1,74 +1,29 @@
-/* The storyboard: every frame, by scene, in its own order. */
-import { useDraggable } from "@dnd-kit/core";
+/* The storyboard: every frame, by scene, in its own order, or as the pages that print. */
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, FileUp, Minus, Plus, Presentation } from "lucide-react";
-import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { pickKeys } from "../../lib/picking";
+import { memo, useEffect, useRef, type KeyboardEvent } from "react";
 import * as commands from "../../commands";
-import { useNearScreen } from "../../hooks/useNearScreen";
-import { allFrames, findFrame, FRAME_SHAPES, frameFieldChoices, frameFields, frameLabel, frameShape, frameSize, frameText, framesOf, NOT_LINKED, sceneFrames, shotsWithoutFrames, UNORGANIZED, type FrameText } from "../../model/frames";
+import { allFrames, findFrame, FRAME_SHAPES, frameFieldChoices, frameFields, frameLabel, frameShape, frameText, framesOf, sceneFrames, shotsWithoutFrames, UNORGANIZED } from "../../model/frames";
 import { listScenes, sceneHeading } from "../../model/shotList";
 import type { Frame, Project } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
-import { openContextMenu } from "../ContextMenu";
 import { NoticeArea } from "../NoticeArea";
 import { Menu } from "../topbar/Menu";
 import { BoardSwitch } from "./BoardSwitch";
 import { FrameDrag } from "./FrameDrag";
-import { frameMenu } from "./frameMenu";
-import { FrameMarks } from "./SheetMarks";
+import { FrameSheets, SheetChoices } from "./FrameSheets";
+import { FrameThumb, FrameTile, FrameWords, isPicture, type TileState } from "./FrameTile";
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
-const isPicture = (file: File) => file.type === "image/png" || file.type === "image/jpeg";
-const pictureIn = (data: DataTransfer) => [...data.files].find(isPicture);
 const NO_FRAMES: string[] = [];
 const NO_FRAMES_YET: Frame[] = [];
-
-/**
- * A frame among others: one with nothing in it yet is an outline, so what is
- * drawn stands out. Out of sight it keeps its place, and isn't drawn.
- */
-export function FrameThumb({ project, frame }: { project: Project; frame: Frame }) {
-  const paper = useRef<HTMLDivElement>(null);
-  const near = useNearScreen(paper, ".frames-scroll, .frame-strip", ".scene-frames");
-  const { widthPt, heightPt } = frameSize(project);
-  const isEmpty = frame.marks.length === 0;
-  return (
-    <div ref={paper} className={isEmpty ? "frame-paper is-empty" : "frame-paper"} style={{ aspectRatio: `${widthPt} / ${heightPt}` }}>
-      {isEmpty ? "Empty" : near && <FramePaper project={project} frame={frame} />}
-    </div>
-  );
-}
-
-/** A frame as drawn, as wide as its place. */
-export function FramePaper({ project, frame }: { project: Project; frame: Frame }) {
-  const { widthPt, heightPt } = frameSize(project);
-  return (
-    <svg className="frame-paper" viewBox={`0 0 ${widthPt} ${heightPt}`} style={{ aspectRatio: `${widthPt} / ${heightPt}` }} aria-hidden="true">
-      <FrameMarks project={project} frame={frame} />
-    </svg>
-  );
-}
-
-export function FrameWords({ text }: { text: FrameText }) {
-  if (!text.number && !text.details && !text.caption) return null;
-  return (
-    <div className="frame-words">
-      {(text.number || text.details) && (
-        <p>
-          {text.number && <b className={text.number === NOT_LINKED ? "is-loose" : undefined}>{text.number}</b>}
-          {text.details && <span>{text.details}</span>}
-        </p>
-      )}
-      {text.caption && <p className="frame-caption">{text.caption}</p>}
-    </div>
-  );
-}
 
 export function FramesView() {
   const project = useProjectStore((s) => s.project);
   const selection = useSessionStore((s) => s.selection);
-  const columns = useSessionStore((s) => s.frameColumns);
+  const view = useSessionStore((s) => (s.boardView === "sheets" ? "sheets" : "frames"));
+  const onSheets = view === "sheets";
+  const columns = useSessionStore((s) => s.frameColumns[view]);
   const folded = useSessionStore((s) => s.foldedFrames);
   const { setFrameColumns, setFoldedFrames, clearSelection } = useSessionStore.getState();
   const viewRef = useRef<HTMLDivElement>(null);
@@ -136,13 +91,17 @@ export function FramesView() {
           Frames for all shots
         </button>
         <span className="script-spacer" />
-        <button type="button" className="tool-btn icon" title="Collapse all" aria-label="Collapse every scene" disabled={frames.length === 0 || homes.every((home) => folded.includes(home))} onClick={() => setFoldedFrames(homes)}>
-          <ChevronsDownUp size={15} strokeWidth={1.75} />
-        </button>
-        <button type="button" className="tool-btn icon" title="Expand all" aria-label="Expand every scene" disabled={folded.length === 0} onClick={() => setFoldedFrames([])}>
-          <ChevronsUpDown size={15} strokeWidth={1.75} />
-        </button>
-        <span className="script-sep" />
+        {!onSheets && (
+          <>
+            <button type="button" className="tool-btn icon" title="Collapse all" aria-label="Collapse every scene" disabled={frames.length === 0 || homes.every((home) => folded.includes(home))} onClick={() => setFoldedFrames(homes)}>
+              <ChevronsDownUp size={15} strokeWidth={1.75} />
+            </button>
+            <button type="button" className="tool-btn icon" title="Expand all" aria-label="Expand every scene" disabled={folded.length === 0} onClick={() => setFoldedFrames([])}>
+              <ChevronsUpDown size={15} strokeWidth={1.75} />
+            </button>
+            <span className="script-sep" />
+          </>
+        )}
         <button type="button" className="tool-btn" disabled={sceneFrames(project).length === 0} title="Shows the frames full screen, one at a time" onClick={() => commands.present()}>
           <Presentation size={14} strokeWidth={1.75} />
           Present
@@ -184,7 +143,12 @@ export function FramesView() {
               </div>
             </div>
           )}
-          {frames.length > 0 && (
+          {frames.length > 0 && onSheets && (
+            <FrameDrag>
+              <FrameSheets project={project} columns={columns} picked={picked} shotId={shotId} />
+            </FrameDrag>
+          )}
+          {frames.length > 0 && !onSheets && (
             <FrameDrag>
               {loose.length > 0 && <FrameGroup project={project} home={UNORGANIZED} number="0" heading="Unorganized" frames={loose} columns={columns} picked={picked} />}
               {scenes.map(({ scene, number }) => (
@@ -219,14 +183,15 @@ export function FramesView() {
           }
           entries={frameFieldChoices(project).map(({ id, label }) => ({ kind: "check" as const, label, checked: frameFields(project).includes(id), onChange: () => commands.setStoryboardField(id) }))}
         />
+        {onSheets && <SheetChoices />}
         <span className="script-spacer" />
         <span className="sheet-count">{plural(frames.length, "frame")}</span>
         <span className="script-sep" />
-        <button type="button" className="script-iconbtn" title="Smaller frames" disabled={columns >= 6} onClick={() => setFrameColumns(columns + 1)}>
+        <button type="button" className="script-iconbtn" title={onSheets ? "Smaller pages" : "Smaller frames"} disabled={columns >= 6} onClick={() => setFrameColumns(view, columns + 1)}>
           <Minus size={14} strokeWidth={1.75} />
         </button>
         <span className="sheet-count">{columns} across</span>
-        <button type="button" className="script-iconbtn" title="Bigger frames" disabled={columns <= 1} onClick={() => setFrameColumns(columns - 1)}>
+        <button type="button" className="script-iconbtn" title={onSheets ? "Bigger pages" : "Bigger frames"} disabled={columns <= 1} onClick={() => setFrameColumns(view, columns - 1)}>
           <Plus size={14} strokeWidth={1.75} />
         </button>
       </div>
@@ -262,7 +227,7 @@ function FrameGroup({ project, home, number, heading, frames, columns, picked, s
         <div className="frame-grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
           {frames.map((frame) => {
             const { number: label = "", details, caption = "" } = frameText(project, frame);
-            return <FrameTile key={frame.id} project={project} frame={frame} label={frameLabel(project, frame.id)} number={label} details={details} caption={caption} selected={picked.includes(frame.id)} ofShot={!!shotId && frame.shotId === shotId} cut={!!cut?.some((one) => one.id === frame.id)} />;
+            return <ListedFrame key={frame.id} project={project} frame={frame} label={frameLabel(project, frame.id)} number={label} details={details} caption={caption} selected={picked.includes(frame.id)} ofShot={!!shotId && frame.shotId === shotId} cut={!!cut?.some((one) => one.id === frame.id)} />;
           })}
           {isScene && (
             <button type="button" className="frame-new" data-new-shot={home} title={`Add a frame to scene ${number}`} aria-label={`Add a frame to scene ${number}`} onClick={() => commands.newFrame(home)}>
@@ -283,74 +248,17 @@ function foldFrames(home: string, fold: boolean): void {
   setFoldedFrames(fold ? [...foldedFrames, home] : foldedFrames.filter((id) => id !== home));
 }
 
-type TileProps = { project: Project; frame: Frame; label: string; number: string; details: string; caption: string; selected: boolean; ofShot: boolean; cut: boolean };
+type ListedProps = TileState & { project: Project; frame: Frame; label: string; number: string; details: string; caption: string };
 
 /** Everything a tile shows but the project it is in, which changes with every edit anywhere. */
-const sameTile = (a: TileProps, b: TileProps) =>
+const sameTile = (a: ListedProps, b: ListedProps) =>
   a.frame === b.frame && a.label === b.label && a.number === b.number && a.details === b.details && a.caption === b.caption && a.selected === b.selected && a.ofShot === b.ofShot && a.cut === b.cut && a.project.settings === b.project.settings && a.project.assets === b.project.assets;
 
-const FrameTile = memo(function FrameTile({ project, frame, label, number, details, caption, selected, ofShot, cut }: TileProps) {
-  const { setNodeRef, listeners, isDragging } = useDraggable({ id: frame.id });
-  const [over, setOver] = useState(false);
-  const className = ["frame-tile", selected && "selected", ofShot && "of-shot", (isDragging || cut) && "is-dragging", over && "is-over"].filter(Boolean).join(" ");
+const ListedFrame = memo(function ListedFrame({ project, frame, number, details, caption, ...tile }: ListedProps) {
   return (
-    <div
-      ref={setNodeRef}
-      {...listeners}
-      data-frame-id={frame.id}
-      className={className}
-      role="button"
-      tabIndex={0}
-      aria-pressed={selected}
-      aria-label={`Frame ${label}`}
-      onClick={(e) => {
-        commands.pickFrame(frame.id, pickKeys(e));
-        e.currentTarget.focus();
-      }}
-      onDoubleClick={() => commands.openFrame(frame.id)}
-      onContextMenu={(e) => {
-        // On one of several picked, it is about all of them.
-        if (!selected) commands.pickFrame(frame.id);
-        const { selection } = useSessionStore.getState();
-        openContextMenu(e, frameMenu(useProjectStore.getState().project, selection?.ids ?? [frame.id]));
-      }}
-      onDragStart={(e) => e.preventDefault()}
-      // A photo dropped on a frame becomes its picture.
-      onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes("Files")) return;
-        e.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => {
-        setOver(false);
-        const file = pictureIn(e.dataTransfer);
-        if (!file) return;
-        e.preventDefault();
-        commands.pickFrame(frame.id);
-        void commands.setFramePicture(frame.id, file);
-      }}
-    >
+    <FrameTile frame={frame} {...tile}>
       <FrameThumb project={project} frame={frame} />
       <FrameWords text={{ ...(number ? { number } : {}), details, ...(caption ? { caption } : {}) }} />
-      {(["before", "after"] as const).map((side) => (
-        <button
-          key={side}
-          type="button"
-          tabIndex={-1}
-          className={`frame-add is-${side}`}
-          title={`Add a frame ${side} this one`}
-          aria-label={`Add a frame ${side} ${label}`}
-          onMouseDown={(e) => e.stopPropagation()}
-          onDoubleClick={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            commands.newFrameBeside(frame.id, side);
-          }}
-        >
-          <Plus size={14} strokeWidth={2.25} />
-        </button>
-      ))}
-    </div>
+    </FrameTile>
   );
 }, sameTile);

@@ -65,7 +65,7 @@ describe("the takes as a sheet", () => {
 describe("a day's report", () => {
   it("lists what was filmed with its takes, what wasn't, and the sound", () => {
     const all = texts(sample(), "one");
-    expect(all).toEqual(expect.arrayContaining(["Filmed", "Not finished", "Not filmed", "Sound only", "1 shot · 2 takes", "Best", "1:17", "Room tone"]));
+    expect(all).toEqual(expect.arrayContaining(["Filmed", "Not finished", "Not reached today", "1B, CU", "Sound only", "1 shot · 2 takes", "Best", "1:17", "Room tone"]));
     expect(all.join(" ")).toContain("To match: Cup left");
     expect(all.join(" ")).not.toMatch(/behind|ahead|late/i);
     expect(all).not.toContain("Cut");
@@ -76,6 +76,6 @@ describe("a day's report", () => {
     project.days = [{ id: "one", items: [] }, { id: "two", items: [{ shotId: "a" }] }];
     expect(texts(project, "one")).toContain("1A");
     const moved = updateShot("a", (one) => ({ ...one, status: "planned" }))(project);
-    expect(texts(moved, "two")).toEqual(expect.arrayContaining(["Not filmed", "1A"]));
+    expect(texts(moved, "two")).toEqual(expect.arrayContaining(["Not reached today", "1A, WS Anna"]));
   });
 });

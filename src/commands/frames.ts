@@ -42,6 +42,7 @@ import { breakUndoGroup, useProjectStore } from "../stores/projectStore";
 import { pick } from "./picking";
 import { usePrefsStore } from "../stores/prefsStore";
 import type { Ink } from "../stores/sessionStore";
+import { sheetPdfOptions } from "./exporting";
 import { selectedMarks, storePicture } from "./marks";
 import { confirm, errorText, notify, pickFile, pickFiles, PICTURES, project, session } from "./shared";
 import { sceneInUse } from "./sheets";
@@ -57,11 +58,19 @@ function step(edit: Edit): void {
 /** The frame being drawn on. */
 export const drawnFrameId = (): string | undefined => (shownTab(project(), session().tab) === "storyboards" ? openFrameId(project(), session()) : undefined);
 
+/** Shows the frames, or stays on their printed pages where that frame has a place on one. */
+function showFrames(frameId: string): void {
+  const { boardView, setBoardView } = session();
+  const home = findFrame(project(), frameId)?.home;
+  const { sceneIds } = sheetPdfOptions();
+  if (boardView !== "sheets" || !home || home === UNORGANIZED || (sceneIds && !sceneIds.includes(home))) setBoardView("frames");
+}
+
 /** Opens a frame to draw on. */
 export function openFrame(frameId: string): void {
   const s = session();
   s.setTab("storyboards");
-  s.setBoardView("frames");
+  showFrames(frameId);
   const wasOpen = !!drawnFrameId();
   s.setFrameId(frameId);
   if (!wasOpen) s.setActiveTool("pen");
@@ -79,7 +88,7 @@ export function showFrame(frameId: string): void {
   const s = session();
   if (drawnFrameId()) return openFrame(frameId);
   s.setTab("storyboards");
-  s.setBoardView("frames");
+  showFrames(frameId);
   s.setFrameId(null);
   s.select("frame", frameId);
 }
@@ -361,7 +370,7 @@ export const removeFramePicture = (frameId: string): void => step(setPicture(fra
 /** The frame a picture pasted or dropped now belongs to: the one open when it has none yet, or the one picked among all frames. */
 export function frameWantingPicture(): string | undefined {
   const p = project();
-  if (shownTab(p, session().tab) !== "storyboards" || session().boardView !== "frames") return undefined;
+  if (shownTab(p, session().tab) !== "storyboards" || session().boardView === "pages") return undefined;
   const open = findFrame(p, drawnFrameId());
   if (open) return pictureOf(open.frame.marks) ? undefined : open.frame.id;
   const { selection } = session();

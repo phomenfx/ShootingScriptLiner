@@ -2,7 +2,7 @@
  * Draws printed pages (model/printLayout.ts) into a PDF: the shot list, setups,
  * storyboard and gear list, in a file of their own or with the lined script.
  */
-import { clip, endPath, grayscale, PDFDocument, popGraphicsState, pushGraphicsState, concatTransformationMatrix, rectangle, rgb, StandardFonts, degrees, type PDFFont, type PDFPage } from "pdf-lib";
+import { clip, endPath, grayscale, LineCapStyle, PDFDocument, popGraphicsState, pushGraphicsState, concatTransformationMatrix, rectangle, rgb, StandardFonts, degrees, type PDFFont, type PDFPage } from "pdf-lib";
 import type { DrawOp, Measure, PrintPage } from "../model/printLayout";
 import { printView, type PrintView } from "../model/printView";
 import type { Project } from "../model/types";
@@ -24,10 +24,18 @@ async function loadFonts(doc: PDFDocument, family: string): Promise<Fonts> {
   }
 }
 
-const hexColor = (hex: string) => {
+/** The two strokes of a tick, in parts of its box. */
+const TICK: [start: [number, number], end: [number, number]][] = [
+  [[0.2, 0.52], [0.42, 0.75]],
+  [[0.42, 0.75], [0.82, 0.25]],
+];
+
+/** A color, or as much of it as `amount` over white. */
+const hexColor = (hex: string, amount = 1) => {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
   const n = m ? parseInt(m[1]!, 16) : 0x888888;
-  return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+  const part = (shift: number) => 1 - (1 - ((n >> shift) & 255) / 255) * amount;
+  return rgb(part(16), part(8), part(0));
 };
 
 export type PageWriter = {
@@ -70,14 +78,18 @@ export async function pageWriter(doc: PDFDocument, family: string, paint: MarkPa
   };
 
   const drawOp = async (page: PDFPage, H: number, o: DrawOp, project: Project) => {
-    if (o.op === "fill") page.drawRectangle({ x: o.x, y: H - o.y - o.h, width: o.w, height: o.h, color: grayscale(o.gray) });
+    if (o.op === "fill") page.drawRectangle({ x: o.x, y: H - o.y - o.h, width: o.w, height: o.h, color: o.color ? hexColor(o.color, o.amount) : grayscale(o.gray) });
     else if (o.op === "line") page.drawLine({ start: { x: o.x1, y: H - o.y1 }, end: { x: o.x2, y: H - o.y2 }, thickness: o.widthPt, color: grayscale(o.gray) });
-    else if (o.op === "box") page.drawRectangle({ x: o.x, y: H - o.y - o.size, width: o.size, height: o.size, borderColor: grayscale(0.25), borderWidth: o.widthPt });
+    else if (o.op === "box") {
+      page.drawRectangle({ x: o.x, y: H - o.y - o.size, width: o.size, height: o.size, borderColor: grayscale(0.25), borderWidth: o.widthPt });
+      const at = (x: number, y: number) => ({ x: o.x + o.size * x, y: H - o.y - o.size * y });
+      for (const [start, end] of o.ticked ? TICK : []) page.drawLine({ start: at(...start), end: at(...end), thickness: o.widthPt * 1.75, color: grayscale(0.1), lineCap: LineCapStyle.Round });
+    }
     else if (o.op === "dot") page.drawCircle({ x: o.x, y: H - o.y, size: o.r, color: hexColor(o.color) });
     else if (o.op === "text") {
       const { font, clean } = face(o.bold);
       const text = clean(o.text);
-      if (text) page.drawText(text, { x: o.x, y: H - o.y, size: o.sizePt, font, color: grayscale(o.gray) });
+      if (text) page.drawText(text, { x: o.x, y: H - o.y, size: o.sizePt, font, color: grayscale(o.gray), ...(o.up && { rotate: degrees(90) }) });
     } else {
       const sheet = printView(project, o.ref);
       if (!sheet) return;

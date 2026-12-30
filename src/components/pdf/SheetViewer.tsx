@@ -36,7 +36,7 @@ const scrolled = new Map<string, { left: number; top: number }>();
 /** The storyboard shows all its frames until one is opened to draw on. */
 export function SheetViewer({ tab }: { tab: "setups" | "storyboards" }) {
   const page = useDrawing().script?.pages[0];
-  const frames = useSessionStore((s) => tab === "storyboards" && s.boardView === "frames");
+  const frames = useSessionStore((s) => tab === "storyboards" && s.boardView !== "pages");
   return frames && !page ? <FramesView /> : <SheetPage tab={tab} />;
 }
 

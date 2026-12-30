@@ -6,10 +6,9 @@
  * one is skipped and listed.
  */
 import { BUILT_IN_PATTERNS, patternText, readPattern } from "../model/coveragePatterns";
-import { DEFAULT_PDF_OPTIONS } from "../model/pdfOptions";
+import type { ExportChoices } from "../model/exports";
 import { PAPERS } from "../model/printLayout";
-import { SHEET_KINDS } from "../model/sheetPdf";
-import { DEFAULT_SHOT_LIST_PDF } from "../model/shotListPdf";
+import { FRAMES_PER_PAGE, SHEET_KINDS } from "../model/sheetPdf";
 import type { PrefsValues } from "../stores/prefsStore";
 import {
   COLOR_THEMES,
@@ -36,7 +35,7 @@ export type FileSettings = Pick<
   | "colorTheme" | "uiScale" | "lengthUnit" | "viewerLayoutMode" | "viewerZoomPercent" | "showActionBar" | "actionBarSwatches"
   | "alignmentGuides" | "rulers" | "rulerUnit" | "toolHints" | "rowColors"
   | "confirmDeletes" | "lineHitTolerancePx" | "touchFingers" | "autosave" | "autosaveSeconds" | "restorePoints"
-  | "maxMountedPdfPages" | "tableZoom" | "toolKeybinds" | "shortcuts" | "coveragePatterns" | "profiles" | "newProfile" | "linedPdf" | "shotListPdf"
+  | "maxMountedPdfPages" | "tableZoom" | "toolKeybinds" | "shortcuts" | "coveragePatterns" | "profiles" | "newProfile" | "exports"
 >;
 
 /** A setting's check: the value to store, or undefined when it can't be used. */
@@ -65,21 +64,22 @@ function plain<K extends keyof FileSettings>(key: string, field: K, note: string
   return { key, note, check, read: (s) => s[field], write: (s, v) => void ((s as Record<string, unknown>)[field] = v) };
 }
 
-const ADDED_PAGES = [...SHEET_KINDS.map(({ id }) => id), "shotList"];
+const ADDED_PAGES = [...SHEET_KINDS.map(({ id }) => id), "shotList", "schedule"];
+const PAPER: [string, Check] = [`Paper: ${PAPERS.map((p) => quote(p.id)).join(", ")}`, oneOf(PAPERS.map((p) => p.id))];
 
-/** A setting inside one of the PDF option groups. */
-function inside<G extends "linedPdf" | "shotListPdf">(group: G, key: string, path: string[], note: string, check: Check): Setting {
+/** A setting inside one of the groups of export choices. */
+function inside(group: keyof ExportChoices, key: string, path: string[], note: string, check: Check): Setting {
   return {
     key: `${group}.${key}`,
     note,
     check,
-    read: (s) => path.reduce<unknown>((o, p) => (o as Record<string, unknown>)[p], s[group]),
+    read: (s) => path.reduce<unknown>((o, p) => (o as Record<string, unknown>)[p], s.exports[group]),
     write: (s, v) => {
-      const copy = structuredClone(s[group]) as Record<string, unknown>;
+      const copy = structuredClone(s.exports[group]) as Record<string, unknown>;
       let o = copy;
       for (const p of path.slice(0, -1)) o = o[p] as Record<string, unknown>;
       o[path[path.length - 1]!] = v;
-      (s as Record<string, unknown>)[group] = copy;
+      s.exports = { ...s.exports, [group]: copy };
     },
   };
 }
@@ -193,8 +193,9 @@ const ENTRIES: Entry[] = [
   inside("linedPdf", "add", ["add"], `Other pages to put with the script: any of ${ADDED_PAGES.map(quote).join(", ")}`, listOf(ADDED_PAGES)),
   inside("linedPdf", "addAt", ["addAt"], 'Where those pages go: "end" or "start"', oneOf(["end", "start"])),
 
-  { section: "Shot list PDF" },
-  inside("shotListPdf", "paper", ["paper"], `Paper: ${PAPERS.map((p) => quote(p.id)).join(", ")}`, oneOf(PAPERS.map((p) => p.id))),
+  { section: "Shot list PDF (my defaults)" },
+  inside("shotListPdf", "format", ["format"], 'Export it as "pdf" or as a spreadsheet, "csv"', oneOf(["pdf", "csv"])),
+  inside("shotListPdf", "paper", ["paper"], ...PAPER),
   inside("shotListPdf", "landscape", ["landscape"], "Turn the page sideways: true or false", bool),
   inside("shotListPdf", "fit", ["fit"], "Shrink the columns to fit the page width: true or false (false uses scalePercent)", bool),
   inside("shotListPdf", "scalePercent", ["scalePct"], "Size when not fitting, in percent, 25 to 200", range(25, 200)),
@@ -209,6 +210,27 @@ const ENTRIES: Entry[] = [
   inside("shotListPdf", "includeHidden", ["includeHidden"], "Include shots hidden on the script: true or false", bool),
   inside("shotListPdf", "skipStatus", ["skipStatus"], `Leave out shots with these statuses: any of ${STATUSES.map(quote).join(", ")}`, listOf(STATUSES)),
   inside("shotListPdf", "skipPriority", ["skipPriority"], `Leave out shots with these priorities: any of ${PRIORITIES.map(quote).join(", ")}`, listOf(PRIORITIES)),
+
+  { section: "Schedule PDF (my defaults)" },
+  inside("schedulePdf", "paper", ["paper"], ...PAPER),
+  inside("schedulePdf", "landscape", ["landscape"], "Turn the page sideways: true or false", bool),
+  inside("schedulePdf", "shots", ["shots"], "Print each setup's shots under it: true or false", bool),
+  inside("schedulePdf", "timeBlocks", ["blocks"], "Print time blocks, such as lunch: true or false", bool),
+  inside("schedulePdf", "colors", ["colors"], "Print scene colors: true or false", bool),
+
+  { section: "Storyboard, setups and gear PDF (my defaults)" },
+  inside("sheetPdf", "paper", ["paper"], ...PAPER),
+  inside("sheetPdf", "framesPerPage", ["framesPerPage"], `Storyboard frames on a page: ${FRAMES_PER_PAGE.join(", ")}`, oneOf(FRAMES_PER_PAGE)),
+  inside("sheetPdf", "sceneOnNewPage", ["sceneOnNewPage"], "Storyboard: a new page for each scene: true or false", bool),
+  inside("sheetPdf", "boards", ["boards"], "Storyboard: board PDFs, after the frames: true or false", bool),
+  inside("sheetPdf", "setupsAs", ["setupsAs"], 'Setups: "sheets", "table" or "csv"', oneOf(["sheets", "table", "csv"])),
+  inside("sheetPdf", "setupOrder", ["setupOrder"], 'Setups in "script" or "shooting" order', oneOf(["script", "shooting"])),
+  inside("sheetPdf", "rooms", ["rooms"], "Setups: a page for each room, with every camera: true or false", bool),
+  inside("sheetPdf", "sizes", ["sizes"], "Setups: lengths of walls: true or false", bool),
+  ...SHEET_KINDS.map(({ id, label }) => {
+    const ways = id === "storyboard" ? ["auto", "landscape", "portrait"] : ["landscape", "portrait"];
+    return inside("sheetPdf", `direction.${id}`, ["direction", id], `${label}, which way the page is turned: ${ways.map(quote).join(", ")}`, oneOf(ways));
+  }),
 ];
 
 const SETTINGS = ENTRIES.filter((e): e is Setting => "key" in e);
@@ -328,8 +350,6 @@ export function readSettingsFile(textIn: string, current: FileSettings): Setting
     skipped.push(`shortcut.${c.id}: ${inline(asked.length === 1 ? asked[0] : asked)} is taken by another key or kept by the browser; ${now}`);
   }
   if (s.coveragePatterns?.map(patternText).join("\n") === BUILT_IN_PATTERNS.map(patternText).join("\n")) s.coveragePatterns = null;
-  s.linedPdf = { ...DEFAULT_PDF_OPTIONS, ...s.linedPdf };
-  s.shotListPdf = { ...DEFAULT_SHOT_LIST_PDF, ...s.shotListPdf };
   return { settings: s, applied, skipped };
 }
 
@@ -342,6 +362,6 @@ export function fileSettingsOf(p: PrefsValues): FileSettings {
     confirmDeletes: p.confirmDeletes, lineHitTolerancePx: p.lineHitTolerancePx, touchFingers: p.touchFingers,
     autosave: p.autosave, autosaveSeconds: p.autosaveSeconds, restorePoints: p.restorePoints, maxMountedPdfPages: p.maxMountedPdfPages,
     tableZoom: p.tableZoom, toolKeybinds: p.toolKeybinds, shortcuts: p.shortcuts,
-    coveragePatterns: p.coveragePatterns, profiles: p.profiles, newProfile: p.newProfile, linedPdf: p.linedPdf, shotListPdf: p.shotListPdf,
+    coveragePatterns: p.coveragePatterns, profiles: p.profiles, newProfile: p.newProfile, exports: p.exports,
   };
 }

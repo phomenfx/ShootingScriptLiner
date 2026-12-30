@@ -7,7 +7,7 @@ import { frameIdOf } from "../../model/sheets";
 import type { Frame, Project } from "../../model/types";
 import { useSheetRef } from "../../stores/drawing";
 import { useProjectStore } from "../../stores/projectStore";
-import { FrameThumb } from "./FramesView";
+import { FrameThumb } from "./FrameTile";
 
 export function FrameStrip() {
   const project = useProjectStore((s) => s.project);

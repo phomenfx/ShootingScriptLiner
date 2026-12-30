@@ -21,7 +21,7 @@ export type PdfExportOptions = {
   addAt: "end" | "start";
 };
 
-export type AddedPages = SheetKind | "shotList";
+export type AddedPages = SheetKind | "shotList" | "schedule";
 
 export const DEFAULT_PDF_OPTIONS: PdfExportOptions = {
   skipStatus: [],

@@ -12,6 +12,8 @@ import { shotMinutes } from "./setups";
 import type { Project, Scene, Shot } from "./types";
 
 export type ShotListPdfOptions = {
+  /** Pages, or a spreadsheet of every shot. */
+  format: "pdf" | "csv";
   /** Columns to print, in order; null prints the table's shown columns. */
   columns: string[] | null;
   paper: PaperId;
@@ -25,7 +27,7 @@ export type ShotListPdfOptions = {
   groupBy: "scene" | "date";
   /** Each scene (or shoot day) starts on a new page. */
   newPagePerGroup: boolean;
-  /** An empty box per shot for ticking it off on set. */
+  /** A box per shot for ticking it off on set. It is ticked for what is filmed. */
   checkbox: boolean;
   colorDot: boolean;
   /** Long text wraps onto more lines; otherwise it is cut short with "…". */
@@ -41,6 +43,7 @@ export type ShotListPdfOptions = {
 };
 
 export const DEFAULT_SHOT_LIST_PDF: ShotListPdfOptions = {
+  format: "pdf",
   columns: null,
   paper: "letter",
   landscape: true,
@@ -62,7 +65,7 @@ export const DEFAULT_SHOT_LIST_PDF: ShotListPdfOptions = {
 
 /* ---------- what prints ---------- */
 
-export type PrintGroup = {
+export type ShotGroup = {
   /** "Scene 1  INT. KITCHEN - DAY", or "Day 3" with its date. */
   title: string;
   meta: string;
@@ -73,7 +76,7 @@ const slug = (scene: Scene) =>
   [[scene.heading.indicator, scene.heading.location].filter(Boolean).join(" "), scene.heading.time].filter(Boolean).join(" - ");
 
 /** Shots that print, grouped by scene or by shooting day. */
-export function printGroups(project: Project, options: ShotListPdfOptions, formatDate: (iso: string) => string = (d) => d): PrintGroup[] {
+export function printGroups(project: Project, options: ShotListPdfOptions, formatDate: (iso: string) => string = (d) => d): ShotGroup[] {
   const sceneIds = options.sceneIds?.some((id) => project.scenes.some((s) => s.id === id)) ? options.sceneIds : null;
   const rows: TableScene[] = project.scenes
     .map((scene, sceneIndex) => ({
@@ -122,11 +125,13 @@ export function printGroups(project: Project, options: ShotListPdfOptions, forma
 export function layoutShotList(
   project: Project,
   options: ShotListPdfOptions,
-  columns: TableColumn[],
+  wanted: TableColumn[],
   widthsRem: Record<string, number>,
   measure: Measure,
   extra: { formatDate?: (iso: string) => string; printedOn?: string } = {}
 ): TableLayout {
+  // By day, the date is in the heading of each.
+  const columns = options.groupBy === "date" ? wanted.filter((c) => c.id !== "date") : wanted;
   return layoutTable(
     {
       title: `${project.name || "Untitled"}: Shot list`,
@@ -138,6 +143,7 @@ export function layoutShotList(
         rows: group.shots.map(({ scene, shot }) => ({
           cells: columns.map((c) => c.read(project, scene, shot).text),
           faded: shot.status === "cut",
+          ticked: shot.status === "shot",
           ...(options.colorDot ? { dot: shot.color } : {}),
         })),
       })),

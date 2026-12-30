@@ -1,13 +1,12 @@
 import { useShellMode } from "../../hooks/useShellMode";
 import { openRepo } from "../../lib/about";
 import { installApp, useCanInstall } from "../../lib/installApp";
-import { ChevronDown, FolderOpen, Menu as MenuIcon, Monitor, Moon, Save, Settings, Sun, Upload } from "lucide-react";
+import { FolderOpen, Menu as MenuIcon, Monitor, Moon, Save, Settings, Sun, Upload } from "lucide-react";
 import { useStore } from "zustand";
 import * as commands from "../../commands";
 import { sheetView } from "../../model/sheets";
 import { useSheetRef } from "../../stores/drawing";
-import { dayTitle } from "../../model/schedule";
-import { hasSheets } from "../../model/sheetPdf";
+import { nothingFor, type ExportKind } from "../../model/exports";
 import { fieldOn } from "../../model/shotFields";
 import { STAGE_TABS } from "../pdf/Stage";
 import { useProjectStore } from "../../stores/projectStore";
@@ -53,37 +52,22 @@ export function TopBar() {
   const coverageOn = useSessionStore((s) => s.coverage.on);
   const checkOpen = useSessionStore((s) => s.projectCheckOpen);
   const hasPictures = useProjectStore((s) => s.project.assets.length > 0);
-  const hasBoards = useProjectStore((s) => hasSheets(s.project, "storyboard"));
-  const hasSetups = useProjectStore((s) => hasSheets(s.project, "setups"));
-  const takes = useProjectStore((s) => s.project.takes);
-  const days = useProjectStore((s) => s.project.days);
-  const reportDays = (days ?? []).filter((day) => day.items.length > 0 || takes?.some((take) => take.dayId === day.id));
-  const dayless = !!takes?.some((take) => !take.dayId);
-  const sheetExports: MenuEntry[] = [
-    { label: "Storyboard PDF…", disabled: !hasBoards, onSelect: () => commands.requestExportSheets("storyboard") },
-    { label: "Setup sheets PDF…", disabled: !hasSetups, onSelect: () => commands.requestExportSheets("setups") },
-    { label: "Setup table PDF…", disabled: !hasSetups, onSelect: () => commands.requestExportSheets("setupTable") },
-    { label: "Setup table CSV", disabled: !hasSetups, onSelect: commands.exportSetupsCsv },
-    { label: "Gear list PDF…", onSelect: () => commands.requestExportSheets("gear") },
-    SEPARATOR,
-    { label: "Takes CSV", disabled: !takes?.length, onSelect: commands.exportTakesCsv },
-    {
-      kind: "sub",
-      label: "Day report PDF",
-      disabled: reportDays.length === 0 && !dayless,
-      entries: [
-        ...reportDays.map((day): MenuEntry => ({ label: dayTitle(useProjectStore.getState().project, day), onSelect: () => void commands.exportDayReport(day.id) })),
-        ...(dayless ? [{ label: "Not on a day", onSelect: () => void commands.exportDayReport(undefined) }] : []),
-      ],
-    },
-  ];
+  const project = useProjectStore((s) => s.project);
+  const exportEntry = (label: string, kind: ExportKind, onSelect = () => commands.requestExport(kind)): MenuEntry => ({ label, disabled: !!nothingFor(project, kind), hint: nothingFor(project, kind), onSelect });
   const exportEntries: MenuEntry[] = [
-    { label: "Lined PDF…", shortcut: keysFor("exportPdf"), onSelect: commands.requestExportLinedPdf },
-    { label: "Shot list PDF…", onSelect: commands.requestExportShotListPdf },
-    { label: "Shot list CSV", onSelect: () => void commands.exportShotListCsv() },
-    { label: "Lined PDF and shot list CSV", onSelect: () => void commands.exportBoth() },
+    { ...exportEntry("Lined script PDF…", "lined"), shortcut: keysFor("exportPdf") } as MenuEntry,
+    exportEntry("Shot list PDF…", "shotList", () => commands.requestExportShotList()),
+    exportEntry("Shot list CSV", "shotList", () => void commands.exportShotListCsv()),
+    exportEntry("Schedule PDF…", "schedule"),
     SEPARATOR,
-    ...sheetExports,
+    exportEntry("Storyboard PDF…", "storyboard"),
+    exportEntry("Setup sheets PDF…", "setups", () => commands.requestExportSetups("sheets")),
+    exportEntry("Setup table PDF…", "setups", () => commands.requestExportSetups("table")),
+    exportEntry("Setup table CSV", "setups", commands.exportSetupsCsv),
+    exportEntry("Gear list PDF…", "gear"),
+    SEPARATOR,
+    exportEntry("Takes CSV", "takes", () => commands.exportTakesCsv()),
+    exportEntry("Day report PDF…", "dayReport"),
   ];
 
   const canInstall = useCanInstall();
@@ -243,8 +227,7 @@ export function TopBar() {
   const moreEntries: MenuEntry[] = [
     { label: "Open…", shortcut: keysFor("open"), onSelect: () => void commands.requestOpenProject() },
     { label: "Save", shortcut: keysFor("save"), onSelect: () => void commands.saveZip() },
-    SEPARATOR,
-    ...exportEntries.map((entry): MenuEntry => ("label" in entry ? { ...entry, label: `Export: ${entry.label}` } : entry)),
+    { label: "Export…", onSelect: () => commands.requestExport() },
     SEPARATOR,
     { label: "Settings…", shortcut: keysFor("settings"), onSelect: () => openSettings(true) },
     { label: "Keyboard shortcuts", shortcut: keysFor("shortcuts"), onSelect: () => openSettings(true, "shortcuts") },
@@ -276,18 +259,10 @@ export function TopBar() {
             <Save {...ICON} />
             Save
           </button>
-          <Menu
-            triggerClassName="topbar-btn"
-            align="end"
-            trigger={
-              <>
-                <Upload {...ICON} />
-                Export
-                <ChevronDown size={13} strokeWidth={1.75} />
-              </>
-            }
-            entries={exportEntries}
-          />
+          <button type="button" className="topbar-btn" onClick={() => commands.requestExport()}>
+            <Upload {...ICON} />
+            Export
+          </button>
           <div className="topbar-theme" role="radiogroup" aria-label="Theme">
             {THEMES.map(({ value, label, Icon }) => (
               <button

@@ -39,6 +39,8 @@ export type SheetPdfOptions = {
   sceneOnNewPage: boolean;
   /** Storyboard pages, after the frames. */
   boards: boolean;
+  /** Setups: a sheet for each, the table of them, or that as a spreadsheet. */
+  setupsAs: "sheets" | "table" | "csv";
   /** Setup sheets and the setup table: in script order or in shooting order. */
   setupOrder: "script" | "shooting";
   /** A page of each room with every camera in it, before the first of its setups. */
@@ -54,6 +56,7 @@ export const DEFAULT_SHEET_PDF: SheetPdfOptions = {
   framesPerPage: 6,
   sceneOnNewPage: true,
   boards: true,
+  setupsAs: "sheets",
   setupOrder: "script",
   rooms: false,
   sizes: true,
@@ -111,7 +114,7 @@ function fitLines(text: string, width: number, most: number, measure: (t: string
 }
 
 /** Titles at the top of each page and numbers at the bottom, once the page count is known. */
-function withTitles(pages: (PrintPage & { title: string; right?: string })[], { measure, printedOn }: PrintExtra): PrintPage[] {
+function withTitles<Page extends PrintPage>(pages: (Page & { title: string; right?: string })[], { measure, printedOn }: PrintExtra): Page[] {
   return pages.map(({ title, right = printedOn ?? "", ...page }, i) => {
     const edge = page.widthPt - MARGIN;
     const label = `Page ${i + 1} of ${pages.length}`;
@@ -122,7 +125,7 @@ function withTitles(pages: (PrintPage & { title: string; right?: string })[], { 
       ...(right ? [textOp(edge - rightW, MARGIN + TITLE_PT, right, SMALL_PT, { gray: 0.4 })] : []),
       textOp(edge - measure(label, SMALL_PT, false), page.heightPt - MARGIN, label, SMALL_PT, { gray: 0.4 }),
     ];
-    return { ...page, ops };
+    return { ...(page as unknown as Page), ops };
   });
 }
 
@@ -153,7 +156,13 @@ export function frameGrid(paper: PaperId, perPage: SheetPdfOptions["framesPerPag
   return grids.reduce((best, one) => (one.frameW > best.frameW + 0.5 ? one : best));
 }
 
-function storyboardPages(project: Project, options: SheetPdfOptions, extra: PrintExtra): PrintPage[] {
+/** A frame's place on a page: what it takes up with its words, and in that the frame itself. */
+export type FramePlace = { frame: Frame; x: number; y: number; w: number; h: number; frameX: number; frameW: number };
+/** A page of frames. Pages with a scene each say which. */
+export type FramePage = PrintPage & { places: FramePlace[]; sceneId?: string };
+
+/** The frames as they print, page by page. */
+export function framePages(project: Project, options: SheetPdfOptions, extra: PrintExtra): FramePage[] {
   const scenes = scenesOf(project, options).filter((scene) => scene.frames?.length);
   const { widthPt, heightPt } = frameSize(project);
   const ratio = heightPt / widthPt;
@@ -172,14 +181,15 @@ function storyboardPages(project: Project, options: SheetPdfOptions, extra: Prin
   const page = paperSize(options.paper, grid.landscape);
   const frameH = grid.frameW * ratio;
 
-  const groups: { title: string; frames: Frame[] }[] = options.sceneOnNewPage
-    ? scenes.map((scene) => ({ title: sceneTitle(project, scene), frames: scene.frames! }))
+  const groups: { title: string; frames: Frame[]; sceneId?: string }[] = options.sceneOnNewPage
+    ? scenes.map((scene) => ({ title: sceneTitle(project, scene), frames: scene.frames!, sceneId: scene.id }))
     : [{ title: `${nameOf(project)}: Storyboard`, frames: scenes.flatMap((scene) => scene.frames!) }];
   const right = options.sceneOnNewPage ? [`${nameOf(project)}: Storyboard`, extra.printedOn].filter(Boolean).join("   ") : extra.printedOn;
 
-  const pages = groups.flatMap(({ title, frames }) =>
+  const pages = groups.flatMap(({ title, frames, sceneId }) =>
     Array.from({ length: Math.ceil(frames.length / per) }, (_, n) => {
       const ops: DrawOp[] = [];
+      const places: FramePlace[] = [];
       frames.slice(n * per, (n + 1) * per).forEach((frame, i) => {
         const cellX = MARGIN + (i % grid.cols) * (grid.cellW + GAP);
         const x = cellX + (grid.cellW - grid.frameW) / 2;
@@ -189,6 +199,7 @@ function storyboardPages(project: Project, options: SheetPdfOptions, extra: Prin
         // Upright frames are narrow: their words may use the whole cell.
         const narrow = grid.frameW < grid.cellW * 0.6;
         const [left, width] = narrow ? [cellX, grid.cellW] : [x, grid.frameW];
+        places.push({ frame, x: left, y, w: width, h: frameH + textH, frameX: x, frameW: grid.frameW });
         y += frameH + 6 + size;
         if (text.number || text.details) {
           const indent = text.number ? extra.measure(text.number, size, true) + size * 0.7 : 0;
@@ -199,12 +210,16 @@ function storyboardPages(project: Project, options: SheetPdfOptions, extra: Prin
         }
         if (text.caption) fitLines(text.caption, width, captionLines, measure(false)).forEach((line, j) => ops.push(textOp(left, y + j * lh, line, size)));
       });
-      return { ...page, ops, title, right };
+      return { ...page, ops, places, sceneId, title, right };
     })
   );
+  return withTitles<FramePage>(pages, extra);
+}
+
+function storyboardPages(project: Project, options: SheetPdfOptions, extra: PrintExtra): PrintPage[] {
   const boards = options.boards ? (project.boards ?? []) : [];
   return [
-    ...withTitles(pages, extra),
+    ...framePages(project, options, extra),
     // Whole pages print at their own size, with nothing added.
     ...boards.map(({ id, sheet }): PrintPage => ({ widthPt: sheet.widthPt, heightPt: sheet.heightPt, ops: [{ op: "sheet", ref: boardSheet(id)!, x: 0, y: 0, w: sheet.widthPt }] })),
   ];

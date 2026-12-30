@@ -7,9 +7,7 @@ import { BoardImportDialog } from "./components/BoardImportDialog";
 import { ScaleDialog } from "./components/ScaleDialog";
 import { ContextMenuHost } from "./components/ContextMenu";
 import { ImportDialog } from "./components/ImportDialog";
-import { PdfExportDialog } from "./components/PdfExportDialog";
-import { SheetPdfDialog } from "./components/SheetPdfDialog";
-import { ShotListPdfDialog } from "./components/ShotListPdfDialog";
+import { ExportWindow } from "./components/export/ExportWindow";
 import { RestorePointsDialog } from "./components/RestorePointsDialog";
 import { NoticeArea } from "./components/NoticeArea";
 import { SetList } from "./components/onset/SetList";
@@ -47,9 +45,7 @@ function App() {
       </ScheduleDrag>
       <SettingsDialog />
       <ImportDialog />
-      <PdfExportDialog />
-      <ShotListPdfDialog />
-      <SheetPdfDialog />
+      <ExportWindow />
       <RestorePointsDialog />
       <ConfirmDialog />
       <ScaleDialog />

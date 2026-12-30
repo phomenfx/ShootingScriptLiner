@@ -17,7 +17,7 @@ export function isTyping(target: EventTarget | null): boolean {
 const ACTIONS: Record<CommandId, () => void> = {
   save: () => void commands.saveZip(),
   open: () => void commands.requestOpenProject(),
-  exportPdf: () => commands.requestExportLinedPdf(),
+  exportPdf: () => commands.requestExport("lined"),
   settings: () => useSessionStore.getState().setSettingsOpen(true),
   shortcuts: () => useSessionStore.getState().setSettingsOpen(true, "shortcuts"),
   find: () => commands.openFind(),

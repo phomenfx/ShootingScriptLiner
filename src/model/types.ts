@@ -1,7 +1,5 @@
 import type { SceneExtras, ShotExtras } from "./shotFields";
-import type { PdfExportOptions } from "./pdfOptions";
-import type { SheetPdfOptions } from "./sheetPdf";
-import type { ShotListPdfOptions } from "./shotListPdf";
+import type { ExportChoices } from "./exports";
 
 /**
  * Project data, version 2. This is both the save format and what the stores hold.
@@ -668,8 +666,8 @@ export type ProjectSettings = {
   customFields?: CustomField[];
   /** Storyboards: the shape of the frames, and what is written under them. Missing ones use the defaults. */
   storyboard?: { shape?: string; fields?: string[] };
-  /** Choices of the export dialogs, saved with the project. */
-  exportChoices?: { linedPdf?: PdfExportOptions; shotListPdf?: ShotListPdfOptions; sheetPdf?: SheetPdfOptions };
+  /** Choices of the export window, saved with the project. */
+  exportChoices?: Partial<ExportChoices>;
 };
 
 export type Project = {

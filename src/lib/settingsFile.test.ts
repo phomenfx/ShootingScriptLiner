@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PDF_OPTIONS } from "../model/pdfOptions";
-import { DEFAULT_SHOT_LIST_PDF } from "../model/shotListPdf";
+import { DEFAULT_EXPORTS } from "../model/exports";
 import { DEFAULT_TOOL_KEYBINDS } from "../types/toolKeybinds";
 import { defaultSettings } from "../model/defaults";
 import { profileSettings, type Profile } from "../model/profiles";
@@ -11,7 +10,7 @@ const base: FileSettings = {
   showActionBar: true, actionBarSwatches: "above", alignmentGuides: false, rulers: false, rulerUnit: "in", toolHints: true, rowColors: true, confirmDeletes: true, lineHitTolerancePx: 12, touchFingers: "auto",
   autosave: true, autosaveSeconds: 3, restorePoints: 5, maxMountedPdfPages: 10, tableZoom: 1,
   toolKeybinds: { ...DEFAULT_TOOL_KEYBINDS }, shortcuts: {}, coveragePatterns: null, profiles: [], newProfile: "Basics",
-  linedPdf: DEFAULT_PDF_OPTIONS, shotListPdf: DEFAULT_SHOT_LIST_PDF,
+  exports: DEFAULT_EXPORTS,
 };
 
 /** A profile with something of every kind changed. */
@@ -47,7 +46,7 @@ describe("settings file", () => {
       toolKeybinds: { ...DEFAULT_TOOL_KEYBINDS, line: "l" },
       shortcuts: { scenesView: ["Ctrl+K"] },
       profiles: [mine, { ...mine, name: "Second \"unit\"" }], newProfile: "Film style", coveragePatterns: [{ name: "Mine", shots: [{ type: "WS", who: "all" }, { type: "CU", who: "each" }] }],
-      linedPdf: { ...DEFAULT_PDF_OPTIONS, include: { ...DEFAULT_PDF_OPTIONS.include, notes: false } },
+      exports: { ...DEFAULT_EXPORTS, linedPdf: { ...DEFAULT_EXPORTS.linedPdf, include: { ...DEFAULT_EXPORTS.linedPdf.include, notes: false } }, sheetPdf: { ...DEFAULT_EXPORTS.sheetPdf, direction: { ...DEFAULT_EXPORTS.sheetPdf.direction, gear: "landscape" as const } }, schedulePdf: { ...DEFAULT_EXPORTS.schedulePdf, shots: false } },
     };
     const back = readSettingsFile(writeSettingsFile(changed), base);
     expect(back.skipped).toEqual([]);

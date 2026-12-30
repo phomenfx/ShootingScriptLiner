@@ -12,7 +12,7 @@ import { AT_POINTER } from "../../lib/dndCollision";
 import { findFrame } from "../../model/frames";
 import { useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
-import { FramePaper } from "./FramesView";
+import { FramePaper } from "./FrameTile";
 
 // Kept as it is: a new one draws every frame again.
 const DRAG_AFTER = { activationConstraint: { distance: 6 } };
@@ -47,7 +47,7 @@ function spotAt(x: number, y: number, moving: string[]): Spot | undefined {
     return { el: tile, how: "after", to: { home, before: frames[frameIndex + 1]?.id } };
   }
   const group = under?.closest<HTMLElement>("[data-frames-of]");
-  return group ? { el: group.querySelector("header")!, how: "into", to: { home: group.dataset.framesOf! } } : undefined;
+  return group ? { el: group.querySelector("header") ?? group, how: "into", to: { home: group.dataset.framesOf! } } : undefined;
 }
 
 export function FrameDrag({ children }: { children: ReactNode }) {

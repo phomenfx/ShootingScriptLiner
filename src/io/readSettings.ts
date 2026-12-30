@@ -1,7 +1,5 @@
 /** Reads the settings of a project file. */
-import { DEFAULT_PDF_OPTIONS, type PdfExportOptions } from "../model/pdfOptions";
-import { DEFAULT_SHEET_PDF, SHEET_KINDS, type SheetPdfOptions } from "../model/sheetPdf";
-import { DEFAULT_SHOT_LIST_PDF, type ShotListPdfOptions } from "../model/shotListPdf";
+import { readExportChoices } from "../model/exports";
 import {
   completeCaptionFields,
   defaultSettings,
@@ -20,18 +18,6 @@ import { isClockTime } from "../model/schedule";
 import { RATINGS } from "../model/takes";
 import { cleanCustomFields } from "../model/customFields";
 import { cleanFieldsOff } from "../model/shotFields";
-
-/** Page directions from a project. Older ones have none, and print as they did. */
-function readDirections(raw: unknown): SheetPdfOptions["direction"] {
-  const direction = { ...DEFAULT_SHEET_PDF.direction };
-  if (isRecord(raw)) {
-    for (const { id } of SHEET_KINDS) {
-      const value = raw[id];
-      if (value === "landscape" || value === "portrait" || (value === "auto" && id === "storyboard")) direction[id] = value;
-    }
-  }
-  return direction;
-}
 
 function readDayDefaults(raw: unknown): ShootDayDefaults | undefined {
   if (!isRecord(raw)) return undefined;
@@ -161,16 +147,7 @@ export function readSettings(raw: unknown): ProjectSettings {
     const fields = Array.isArray(raw.storyboard.fields) ? raw.storyboard.fields.filter((id): id is string => typeof id === "string") : undefined;
     if (shape || fields) settings.storyboard = { ...(shape ? { shape } : {}), ...(fields ? { fields } : {}) };
   }
-  if (isRecord(raw.exportChoices)) {
-    const choices: NonNullable<ProjectSettings["exportChoices"]> = {};
-    if (isRecord(raw.exportChoices.linedPdf)) choices.linedPdf = { ...DEFAULT_PDF_OPTIONS, ...(raw.exportChoices.linedPdf as Partial<PdfExportOptions>) };
-    if (isRecord(raw.exportChoices.shotListPdf)) choices.shotListPdf = { ...DEFAULT_SHOT_LIST_PDF, ...(raw.exportChoices.shotListPdf as Partial<ShotListPdfOptions>) };
-    if (isRecord(raw.exportChoices.sheetPdf)) {
-      const saved = raw.exportChoices.sheetPdf;
-      choices.sheetPdf = { ...DEFAULT_SHEET_PDF, ...(saved as Partial<SheetPdfOptions>), direction: readDirections(saved.direction) };
-    }
-    settings.exportChoices = choices;
-  }
+  if (isRecord(raw.exportChoices)) settings.exportChoices = readExportChoices(raw.exportChoices);
   if (isRecord(raw.revisions)) {
     settings.revisions = { enabled: raw.revisions.enabled === true, current: nonEmpty(raw.revisions.current) ?? "white" };
   }

@@ -7,7 +7,7 @@ import { findFrame, frameSize, frameText, sceneFrames } from "../model/frames";
 import { sceneNumber } from "../model/numbering";
 import { useProjectStore } from "../stores/projectStore";
 import { useSessionStore } from "../stores/sessionStore";
-import { FramePaper, FrameWords } from "./pdf/FramesView";
+import { FramePaper, FrameWords } from "./pdf/FrameTile";
 
 const STEPS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, " ": 1, Enter: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1, Backspace: -1 };
 /** A sideways swipe this long goes to the next frame. */

@@ -22,6 +22,23 @@ function project(shotsPerScene: number[]): Project {
   return p;
 }
 
+describe("on paper", () => {
+  it("ticks what is filmed and nothing else", () => {
+    const p = project([3]);
+    p.scenes[0]!.shots[0]!.status = "shot";
+    p.scenes[0]!.shots[1]!.status = "pickup";
+    const boxes = layoutShotList(p, DEFAULT_SHOT_LIST_PDF, TABLE_COLUMNS, {}, measure).pages.flat().filter((op) => op.op === "box");
+    expect(boxes.map((op) => op.op === "box" && !!op.ticked)).toEqual([true, false, false]);
+  });
+
+  it("doesn't say the day in a column when it is in the headings", () => {
+    const heads = (groupBy: "scene" | "date") => texts(layoutShotList(project([1]), { ...DEFAULT_SHOT_LIST_PDF, groupBy }, TABLE_COLUMNS, {}, measure).pages.flat());
+    const day = TABLE_COLUMNS.find(({ id }) => id === "date")!.label;
+    expect(heads("scene")).toContain(day);
+    expect(heads("date")).not.toContain(day);
+  });
+});
+
 describe("text fitting", () => {
   const m = (t: string) => t.length;
   it("wraps by words and breaks long words", () => {

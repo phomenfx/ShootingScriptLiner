@@ -76,14 +76,21 @@ const columnsFor = (cameras: number): Column[] => [
   { head: "Description", read: (take) => (take.shotId ? shotText(take.values as Shot) : "Sound only") },
 ];
 
-/** Every take in the order they were recorded, under a row of names. What isn't known is left blank. */
-export function takesSheet(project: Project): string[][] {
-  const takes = project.takes ?? [];
+/** Every take in the order they were recorded, or those of one day, under a row of names. What isn't known is left blank. */
+export function takesSheet(project: Project, day?: string): string[][] {
+  const takes = (project.takes ?? []).filter((take) => day === undefined || (take.dayId ?? "") === day);
   const columns = columnsFor(Math.max(0, ...takes.map((take) => take.cameras.length))).filter((column) => !column.field || fieldOn(project, column.field));
   return [columns.map((column) => column.head), ...takes.map((take) => columns.map((column) => column.read(take, project)))];
 }
 
 /* ---------- a day's report ---------- */
+
+/** The days there is something to report of. Takes on no day come last, with an empty id. */
+export function reportDays(project: Project): { id: string; label: string }[] {
+  const takes = project.takes ?? [];
+  const days = (project.days ?? []).filter((day) => day.items.length > 0 || takes.some((take) => take.dayId === day.id));
+  return [...days.map((day) => ({ id: day.id, label: dayTitle(project, day) })), ...(takes.some((take) => !take.dayId) ? [{ id: "", label: "Not on a day" }] : [])];
+}
 
 const REPORT_COLUMNS = [
   { id: "shot", label: "Shot", width: 4.5 },
@@ -129,13 +136,18 @@ export function dayReport(project: Project, dayId: string | undefined, look: Tab
   const hasTakes = (shot: Shot) => takes.some((take) => take.shotId === shot.id);
   const open = shots.filter((shot) => !["shot", "pickup", "cut"].includes(shot.status));
   const sound = looseTakes(project, dayId);
+  const missed = open.filter((shot) => !hasTakes(shot));
+  const nameOf = (shot: Shot) => {
+    const { sceneIndex, shotIndex } = findShot(project, shot.id)!;
+    return [shotIdLabel(project, sceneIndex, shotIndex), shotText(shot)].filter(Boolean).join(", ");
+  };
   const groups = [
     group("Filmed", shots.filter((shot) => shot.status === "shot")),
     group("Pickup", shots.filter((shot) => shot.status === "pickup")),
     group("Not finished", open.filter(hasTakes)),
-    group("Not filmed", open.filter((shot) => !hasTakes(shot))),
     group("Cut", shots.filter((shot) => shot.status === "cut")),
     { title: "Sound only", meta: count(sound.length, "recording"), rows: sound.map((take): PrintRow => ({ cells: [take.scene ?? "", take.name, ...takeCells(take)] })) },
+    { title: "Not reached today", meta: count(missed.length, "shot"), rows: missed.length > 0 ? [{ cells: [], across: missed.map(nameOf).join("  ·  ") }] : [] },
   ].filter(({ rows }) => rows.length > 0);
 
   const day = project.days?.find((one) => one.id === dayId);

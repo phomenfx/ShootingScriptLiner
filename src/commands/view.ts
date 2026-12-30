@@ -110,7 +110,8 @@ const ZOOM_STEP_PERCENT = 10;
 /** With all storyboard frames showing, zooming changes how many go across. */
 function zoomFrames(by: 1 | -1): boolean {
   if (!isFrameSheet(currentSheet()) || drawing().script) return false;
-  session().setFrameColumns(session().frameColumns - by);
+  const { boardView, frameColumns, setFrameColumns } = session();
+  if (boardView !== "pages") setFrameColumns(boardView, frameColumns[boardView] - by);
   return true;
 }
 

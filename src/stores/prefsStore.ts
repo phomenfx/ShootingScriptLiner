@@ -9,8 +9,7 @@ import { FIRST_PROFILE, isBuiltIn, olderDefaults, profileNamed, type Profile } f
 import type { SuggestionLists } from "../model/suggestions";
 import { cleanPatterns, type CoveragePattern } from "../model/coveragePatterns";
 import { isLengthUnit, type LengthUnit } from "../lib/units";
-import { DEFAULT_PDF_OPTIONS, type PdfExportOptions } from "../model/pdfOptions";
-import { DEFAULT_SHOT_LIST_PDF, type ShotListPdfOptions } from "../model/shotListPdf";
+import { DEFAULT_EXPORTS, EXPORTS, readExportChoices, type ExportChoices, type ExportKind } from "../model/exports";
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import {
@@ -100,10 +99,10 @@ export type PrefsValues = {
   scheduleColumnsShown: Record<string, boolean>;
   /** Shot list table zoom, 1 = 100%. */
   tableZoom: number;
-  /** Export shot list PDF choices. */
-  shotListPdf: ShotListPdfOptions;
-  /** "Save as my defaults" for the lined PDF: new projects start from these. */
-  linedPdf: PdfExportOptions;
+  /** "Save as my defaults" in the export window: new projects start from these. */
+  exports: ExportChoices;
+  /** What was exported last, which the window opens at. */
+  lastExport: ExportKind;
   /** Keep unsaved work in this browser between visits. */
   autosave: boolean;
   /** How often unsaved work is copied to the browser, in seconds. */
@@ -165,8 +164,8 @@ type PrefsState = PrefsValues & {
   setLevels: (list: LevelList, levels: Level[]) => void;
   setColumnShown: (table: "setups" | "schedule", column: string, shown: boolean) => void;
   setTableZoom: (zoom: number) => void;
-  setShotListPdf: (options: ShotListPdfOptions) => void;
-  setLinedPdf: (options: PdfExportOptions) => void;
+  setExportDefaults: (choices: Partial<ExportChoices>) => void;
+  setLastExport: (kind: ExportKind) => void;
   setAutosave: (on: boolean) => void;
   setAutosaveSeconds: (seconds: number) => void;
   setRestorePoints: (count: number) => void;
@@ -296,8 +295,8 @@ export const usePrefsStore = create<PrefsState>()(
       setupColumnsShown: {},
       scheduleColumnsShown: {},
       tableZoom: 1,
-      shotListPdf: DEFAULT_SHOT_LIST_PDF,
-      linedPdf: DEFAULT_PDF_OPTIONS,
+      exports: DEFAULT_EXPORTS,
+      lastExport: "lined",
       autosave: true,
       autosaveSeconds: 3,
       restorePoints: 5,
@@ -434,8 +433,8 @@ export const usePrefsStore = create<PrefsState>()(
       setColumnShown: (table, column, shown) =>
         set((s) => (table === "setups" ? { setupColumnsShown: { ...s.setupColumnsShown, [column]: shown } } : { scheduleColumnsShown: { ...s.scheduleColumnsShown, [column]: shown } })),
       setTableZoom: (zoom) => set({ tableZoom: clampTableZoom(zoom) }),
-      setShotListPdf: (shotListPdf) => set({ shotListPdf }),
-      setLinedPdf: (linedPdf) => set({ linedPdf }),
+      setExportDefaults: (choices) => set((s) => ({ exports: { ...s.exports, ...choices } })),
+      setLastExport: (lastExport) => set({ lastExport }),
       setTableColumnHidden: (column, hidden) =>
         set((s) => ({
           hiddenTableColumns: hidden ? [...new Set([...s.hiddenTableColumns, column])] : s.hiddenTableColumns.filter((c) => c !== column),
@@ -460,8 +459,9 @@ export const usePrefsStore = create<PrefsState>()(
           setupColumnsShown: s.setupColumnsShown && typeof s.setupColumnsShown === "object" ? s.setupColumnsShown : {},
           scheduleColumnsShown: s.scheduleColumnsShown && typeof s.scheduleColumnsShown === "object" ? s.scheduleColumnsShown : {},
           tableZoom: typeof s.tableZoom === "number" ? clampTableZoom(s.tableZoom) : 1,
-          shotListPdf: { ...DEFAULT_SHOT_LIST_PDF, ...(s.shotListPdf && typeof s.shotListPdf === "object" ? s.shotListPdf : {}) },
-          linedPdf: { ...DEFAULT_PDF_OPTIONS, ...(s.linedPdf && typeof s.linedPdf === "object" ? s.linedPdf : {}) },
+          // Before the export window, two of them were saved on their own.
+          exports: { ...DEFAULT_EXPORTS, ...readExportChoices(s), ...readExportChoices(s.exports) },
+          lastExport: EXPORTS.some(({ id }) => id === s.lastExport) ? s.lastExport! : "lined",
           alignmentGuides: s.alignmentGuides === true,
           rulers: s.rulers === true,
           toolHints: s.toolHints !== false,
@@ -513,8 +513,8 @@ export const usePrefsStore = create<PrefsState>()(
         setupColumnsShown,
         scheduleColumnsShown,
         tableZoom,
-        shotListPdf,
-        linedPdf,
+        exports,
+        lastExport,
         autosave,
         autosaveSeconds,
         restorePoints,
@@ -550,8 +550,8 @@ export const usePrefsStore = create<PrefsState>()(
         setupColumnsShown,
         scheduleColumnsShown,
         tableZoom,
-        shotListPdf,
-        linedPdf,
+        exports,
+        lastExport,
         autosave,
         autosaveSeconds,
         restorePoints,
