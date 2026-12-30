@@ -40,7 +40,7 @@ export const generalSection = ({ project, apply, s, setGeneral, setCaptions }: S
     },
     {
       label: "Default color",
-      hint: "New scenes, lines and shapes start with this color (notes use Note color). The color bar above Properties sets it too, when nothing is selected.",
+      hint: "New lines and shapes start with this color (notes use Note color). New scenes take the next color in the color bar until you choose one here. The color bar sets it too, when nothing is selected.",
       control: (
         <span className="set-color">
           <ColorInput value={s.general.newShotColor} onChange={(color) => setGeneral({ newShotColor: color })} />
@@ -59,6 +59,20 @@ export const generalSection = ({ project, apply, s, setGeneral, setCaptions }: S
           </span>
           <span className="set-preview">{formatExcelDate("2012-03-14", s.captions.dateFormat) || "—"}</span>
         </span>
+      ),
+    },
+    {
+      label: "Clock",
+      hint: "How start times and call times are shown. Either can be typed.",
+      control: (
+        <Segmented
+          value={s.general.clock ?? "12"}
+          options={[
+            { value: "12", label: "2:30 PM" },
+            { value: "24", label: "14:30" },
+          ]}
+          onChange={(clock) => setGeneral({ clock: clock === "24" ? "24" : undefined })}
+        />
       ),
     },
   ],

@@ -93,7 +93,7 @@ function SheetPage({ tab }: { tab: "setups" | "storyboards" }) {
         {onFrame ? <FrameToolbar /> : tab === "setups" ? <ScriptToolbar /> : <ScriptToolbar lead={<BoardLead />} tail={page && <BoardTools />} />}
         {!page && (
           <div className="pdf-placeholder-inner">
-            <p className="pdf-placeholder-title">{tab === "setups" ? "No setups yet" : "No storyboard pages yet"}</p>
+            <p className="pdf-placeholder-title">{tab === "setups" ? "No setups yet" : "No board PDFs yet"}</p>
             <p>{tab === "setups" ? "A setup is one camera and lighting position. Each has a page to draw its plan on." : "Import a storyboard PDF and box its drawings to make them frames, or add a blank page to sketch on."}</p>
             <div className="pdf-placeholder-actions">
               <button type="button" onClick={tab === "setups" ? commands.newSetupHere : commands.newBoard}>
@@ -254,7 +254,7 @@ function BoardTools() {
         <Crop size={15} strokeWidth={1.75} />
         <span>Box a frame</span>
       </button>
-      <button type="button" className="plan-tool" title="Adds the pages of a PDF, or a picture, as storyboard pages" onClick={() => void commands.importBoardPages()}>
+      <button type="button" className="plan-tool" title="Adds the pages of a storyboard PDF, or a picture" onClick={() => void commands.importBoardPages()}>
         <FileUp size={15} strokeWidth={1.75} />
         <span>Import pages…</span>
       </button>

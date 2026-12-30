@@ -5,6 +5,34 @@
  */
 import type { Project, Scene, Setup } from "./types";
 
+/** The color bar. Red is the default until another is chosen. */
+export const SWATCHES = [
+  "#E53935",
+  "#FB8C00",
+  "#FDD835",
+  "#43A047",
+  "#00897B",
+  "#1E88E5",
+  "#3949AB",
+  "#8E24AA",
+  "#D81B60",
+  "#6D4C41",
+  "#757575",
+  "#212121",
+];
+export const DEFAULT_COLOR = SWATCHES[0]!;
+/** What scenes take in turn: not the gray and black, which look like nothing was picked. */
+const SCENE_COLORS = SWATCHES.slice(0, -2);
+
+/** The color of a new scene: the one after the last scene's in the bar, or the default color when one was chosen. */
+function nextSceneColor(newShotColor: string, scenes: Scene[]): string {
+  if (newShotColor.toLowerCase() !== DEFAULT_COLOR.toLowerCase()) return newShotColor;
+  const last = scenes.flatMap((scene) => scene.color ?? []).at(-1)?.toLowerCase();
+  if (!last) return DEFAULT_COLOR;
+  const at = SCENE_COLORS.findIndex((color) => color.toLowerCase() === last);
+  return SCENE_COLORS[(at < 0 ? scenes.length : at + 1) % SCENE_COLORS.length]!;
+}
+
 export const sceneColor = (project: Project, scene: Scene): string => scene.color ?? project.settings.general.newShotColor;
 
 export const setupColor = (project: Project, scene: Scene, setup: Setup): string => setup.color ?? sceneColor(project, scene);
@@ -26,8 +54,14 @@ export function keepColors(before: Project, after: Project): Project {
   const recolored = fallback !== after.settings.general.newShotColor;
   if (after.scenes === before.scenes && !recolored) return after;
   const same = new Set(before.scenes);
-  // A scene from before colors passed down keeps the default it was shown in.
-  const scenes = after.scenes.map((scene) => (same.has(scene) ? (recolored ? settleColors(scene, fallback) : scene) : settleColors(scene, after.settings.general.newShotColor)));
+  const known = new Set(before.scenes.map((scene) => scene.id));
+  const { newShotColor } = after.settings.general;
+  const scenes = [...after.scenes];
+  after.scenes.forEach((scene, i) => {
+    if (same.has(scene)) scenes[i] = recolored ? settleColors(scene, fallback) : scene;
+    // A scene from before colors passed down keeps the default it was shown in.
+    else scenes[i] = settleColors(scene, known.has(scene.id) ? newShotColor : nextSceneColor(newShotColor, scenes));
+  });
   return scenes.every((scene, i) => scene === after.scenes[i]) ? after : { ...after, scenes };
 }
 

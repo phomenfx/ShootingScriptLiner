@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { Mark, PlanScale, ShapeMark } from "../model/types";
 import type { Point } from "./geometry";
 import { alongWall, endsOf, newPlanItem, withEnds } from "./planItems";
-import { formatSize, parseSize, PLAN_SCALES, scaleSlider } from "./planSizes";
+import { formatRoom, formatSize, parseSize, PLAN_SCALES, scaleSlider } from "./planSizes";
 import { createProject } from "../model/defaults";
-import { carry, closedWalls, cornerNear, isJoined, pushWall, removeCorner, replaceWalls, resizeWall, splitWall, roomWalls, usualRoom, wallOf, wallSizes, withOpenings } from "./planWalls";
+import { carry, closedWalls, cornerNear, isJoined, pushWall, removeCorner, replaceWalls, resizeWall, roomSize, splitWall, roomWalls, usualRoom, wallOf, wallSizes, withOpenings } from "./planWalls";
 import { shapeCenter } from "./shapeGeometry";
 
 const FT: PlanScale = { unit: "ft", pt: 18 };
@@ -275,5 +275,22 @@ describe("rooms and sizes", () => {
     expect(parseSize("10'", M)).toBeCloseTo(109.73);
     for (const text of ["", "0", "wide", "-4", "3 2 1", "1/0"]) expect(parseSize(text, FT), text).toBeNull();
     expect(parseSize("3 2", M)).toBeNull();
+  });
+});
+
+describe("how large a room is", () => {
+  it("inside its walls, with its doors, whatever its shape", () => {
+    for (const [scale, square, l] of [[FT, "12 × 12 ft", "16 × 12 ft"], [M, "4.00 × 4.00 m", "5.00 × 4.00 m"]] as const) {
+      const walls = (shape: "square" | "l") => roomWalls(shape, 1, ...usualRoom(shape, at(300, 300), scale), [], scale);
+      const square1 = walls("square");
+      expect(formatRoom(roomSize([...square1, put("door", "d", square1, at(300, 200))])!, scale)).toBe(square);
+      expect(formatRoom(roomSize(walls("l"))!, scale)).toBe(l);
+    }
+    expect(formatRoom([FT.pt * 10.5, FT.pt * 9], FT)).toBe("10' 6\" × 9'");
+  });
+
+  it("is not told for walls that are open, or with other items", () => {
+    expect(roomSize(room().slice(1))).toBeNull();
+    expect(roomSize([...room(), newPlanItem("actor", 1, at(200, 200), [])])).toBeNull();
   });
 });

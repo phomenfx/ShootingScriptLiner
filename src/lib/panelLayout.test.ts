@@ -10,6 +10,7 @@ import {
   clampShare,
   draggedSizePx,
   panelSides,
+  readShares,
   uprightListWidthPx,
 } from "./panelLayout";
 
@@ -29,6 +30,14 @@ describe("panelLayout", () => {
 
   it("keeps room for both the takes and the script", () => {
     expect([0.5, 0, 2, undefined, Number.NaN, "wide"].map((value) => clampShare("takes", value))).toEqual([0.5, MIN_SHARE, MAX_SHARE, ...Array<number>(3).fill(DEFAULT_SHARE.takes)]);
+  });
+
+  it("gives the page two thirds of an upright window, and half on set, unless another share was picked", () => {
+    expect(readShares()).toEqual({ takes: 0.6, page: 2 / 3, onSetPage: 0.5 });
+    // Saved while one share was for every tab.
+    expect(readShares({ takes: 0.4, page: 0.5 })).toEqual({ takes: 0.4, page: 2 / 3, onSetPage: 0.5 });
+    expect(readShares({ page: 0.42 })).toMatchObject({ page: 0.42, onSetPage: 0.42 });
+    expect(readShares({ page: 0.6, onSetPage: 0.45 })).toMatchObject({ page: 0.6, onSetPage: 0.45 });
   });
 
   it("gives the list of an upright window a third of it, and on a phone only its numbers", () => {

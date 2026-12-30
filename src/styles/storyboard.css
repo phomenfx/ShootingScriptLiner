@@ -358,9 +358,10 @@
   align-items: center;
   gap: 0.3125rem;
   height: 1.75rem;
-  padding: 0 0.4375rem;
+  padding: 0 0.1875rem;
   border-radius: 5px;
   color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
   cursor: pointer;
 }
 .ghost-check:hover,

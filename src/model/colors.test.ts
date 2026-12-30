@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { readProjectJson } from "../io/readProject";
 import { serializeProject } from "../io/writeProject";
 import { replaceProject, useProjectStore } from "../stores/projectStore";
-import { setupColor } from "./colors";
+import { DEFAULT_COLOR, setupColor, SWATCHES } from "./colors";
 import { createProject, createScene, createShot } from "./defaults";
-import { addShot, updateSettings, type Edit } from "./edits";
+import { addScene, addShot, updateSettings, type Edit } from "./edits";
 import { colorSource, followColor, recolor } from "./recolor";
 import { createSetup, deleteSetup, linkShot } from "./setups";
 import type { Project } from "./types";
@@ -82,5 +82,30 @@ describe("a project from before scenes had colors", () => {
     replaceProject(project);
     step((p) => recolor(p, { kind: "scene", ids: ["k"] }, "#123456"));
     expect(colors()).toEqual(["#123456", `#123456,${BLUE}`, `${RED},${BLUE},${GREEN}`]);
+  });
+});
+
+describe("new scenes", () => {
+  const fresh = (id: string) => ({ ...createScene(), id });
+  const sceneColors = () => now().scenes.map((scene) => scene.color);
+
+  it("take the next color in the bar, and start over before the gray and black", () => {
+    replaceProject(createProject());
+    step(addScene(fresh("a")));
+    // Several at once count on too.
+    step((p) => ({ ...p, scenes: [...p.scenes, fresh("b"), fresh("c")] }));
+    expect(sceneColors()).toEqual(SWATCHES.slice(0, 3));
+    step((p) => recolor(p, { kind: "scene", ids: ["c"] }, SWATCHES[9]!));
+    step(addScene(fresh("d")));
+    expect(sceneColors().at(-1)).toBe(DEFAULT_COLOR);
+    // They keep theirs when another is added.
+    expect(sceneColors().slice(0, 2)).toEqual(SWATCHES.slice(0, 2));
+  });
+
+  it("start with the default color once one was chosen", () => {
+    replaceProject(createProject());
+    step(updateSettings((s) => ({ ...s, general: { ...s.general, newShotColor: BLUE } })));
+    for (const id of ["a", "b"]) step(addScene(fresh(id)));
+    expect(sceneColors()).toEqual([BLUE, BLUE]);
   });
 });

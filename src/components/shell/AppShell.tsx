@@ -83,9 +83,11 @@ export function AppShell({ topBar, notices, properties, script, scenes, scenesTo
 
   const { ref: main, height } = useHeight();
   const share = panels.share;
+  const pagePart = onSet ? "onSetPage" : "page";
+  const page = share[pagePart];
   const track = (part: number) => `minmax(0, ${part}fr)`;
   const column = (panel: SidePanel) => (!isThere(panel) ? [] : fills(panel) ? track(1) : isShared(panel) ? track(share.takes) : `${columnWidth(panel)}px`);
-  const rows = panels.pageOnTop ? [share.page, 1 - share.page] : [1 - share.page, share.page];
+  const rows = panels.pageOnTop ? [page, 1 - page] : [1 - page, page];
   const layout: CSSProperties = upright
     ? { gridTemplateColumns: [column(sides.left), column(sides.right)].flat().join(" "), gridTemplateRows: rows.map(track).join(" ") }
     : { gridTemplateColumns: [column(sides.left), track(sharing ? 1 - share.takes : 1), column(sides.right)].flat().join(" ") };
@@ -142,7 +144,7 @@ export function AppShell({ topBar, notices, properties, script, scenes, scenesTo
           )}
         </section>
         {sidePanel("right")}
-        {upright && <ShareResizer part="page" label="the page" side={panels.pageOnTop ? "top" : "bottom"} bothPx={height - 3 * PANEL_GAP_PX} />}
+        {upright && <ShareResizer part={pagePart} label="the page" side={panels.pageOnTop ? "top" : "bottom"} bothPx={height - 3 * PANEL_GAP_PX} />}
       </main>
     </div>
   );

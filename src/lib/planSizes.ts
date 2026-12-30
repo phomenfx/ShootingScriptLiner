@@ -25,6 +25,13 @@ export function formatSize(pt: number, scale: PlanScale): string {
   return feet === 0 ? `${rest}"` : rest === 0 ? `${feet}'` : `${feet}' ${rest}"`;
 }
 
+/** How large a room is: 24 × 23 ft, or 10' 6" × 9' when it isn't in whole feet. */
+export function formatRoom([w, h]: [number, number], scale: PlanScale): string {
+  if (scale.unit === "m") return `${(w / scale.pt).toFixed(2)} × ${(h / scale.pt).toFixed(2)} m`;
+  const feet = [w, h].map((pt) => Math.round((pt / scale.pt) * 12) / 12);
+  return feet.every(Number.isInteger) ? `${feet.join(" × ")} ft` : [w, h].map((pt) => formatSize(pt, scale)).join(" × ");
+}
+
 const NUMBER = String.raw`(\d+(?:[.,]\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+)`;
 const FEET = new RegExp(String.raw`^${NUMBER}\s*(?:'|ft|feet|foot)\s*(?:${NUMBER}\s*(?:"|''|in|inch|inches)?)?$`);
 const INCHES = new RegExp(String.raw`^${NUMBER}\s*(?:"|''|in|inch|inches)$`);

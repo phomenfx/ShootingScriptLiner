@@ -15,7 +15,7 @@ import { framesOf } from "../../model/frames";
 import { placeOf, rowOf, sceneItems, setupItems } from "../../model/schedule";
 import { DayPicker, RemoveButton, TimeField } from "./DayForms";
 import { FrameChips } from "./FrameForm";
-import { describeLength, formatEighths, formatPageRange, sceneLength, shotLength } from "../../model/pageLength";
+import { describeLength, formatPageRange, linedPages, sceneLength, shotLength } from "../../model/pageLength";
 import { shotIdLabel } from "../../model/shotList";
 import { choiceEntries, choiceLabel } from "../../model/registry";
 import type { CameraRow, CustomField, LineMark, MarkOwn, Project, Scene, Setup, SetupDefaults, Shot, ShotOwn, TextMark } from "../../model/types";
@@ -747,7 +747,7 @@ export function SceneInspector({ project, scene }: { project: Project; scene: Sc
     plural(scene.shots.length, "shot"),
     plural(length.lineCount, "line"),
     formatPageRange(length.pages),
-    length.lineCount > 0 ? `${formatEighths(length.eighths)} pgs` : "",
+    length.lineCount > 0 ? linedPages(length.eighths) : "",
     minutes > 0 ? `${minutes} min` : "",
   ].filter(Boolean);
 

@@ -4,8 +4,9 @@ import * as commands from "../../commands";
 import { castList } from "../../commands/coveragePatterns";
 import { formatExcelDate } from "../../lib/dateFormat";
 import { addCast, dayCast, removeCast, setCastCall } from "../../model/dayCast";
-import { DAY_START, dayName, dayPlans, dayTitle, everyTime, isAgain, isBlock, itemId, placeOf, rowOf, setDayValue, setOwnMinutes, setupItems, takesFirstTime, targetOf, updateBlock } from "../../model/schedule";
+import { clockMinutes, DAY_START, dayName, dayPlans, dayTitle, everyTime, isAgain, isBlock, itemId, placeOf, rowOf, setDayValue, setOwnMinutes, setupItems, takesFirstTime, targetOf, updateBlock } from "../../model/schedule";
 import { findSetup } from "../../model/setups";
+import { formatClock, parseClock } from "../../model/shotTable";
 import { fieldOn } from "../../model/shotFields";
 import type { Project, ShootDay, TimeBlock } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
@@ -97,7 +98,7 @@ export function DayInspector({ project, day }: { project: Project; day: ShootDay
             <CommitInput label="Date" type={day.date && !weekday ? "text" : "date"} value={day.date ?? ""} onCommit={set("date")} />
           </Field>
           <Field label="Call" hint="When the day starts. The start times follow it.">
-            <TextInput label="Call time" type="time" value={day.call ?? DAY_START} onChange={set("call")} />
+            <ClockInput project={project} label="Call time" value={day.call ?? DAY_START} onChange={set("call")} />
           </Field>
           <Field label="Notes" wide>
             <TextInput label="Notes" multiline value={day.notes ?? ""} onChange={set("notes")} />
@@ -114,6 +115,21 @@ export function DayInspector({ project, day }: { project: Project; day: ShootDay
   );
 }
 
+/** A time of day, typed in either clock and shown in the project's. */
+function ClockInput({ project, label, value, onChange }: { project: Project; label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <CommitInput
+      label={label}
+      value={formatClock(project, clockMinutes(value))}
+      onCommit={(text) => {
+        const time = parseClock(text);
+        if (time || !text) onChange(time ?? "");
+        else useSessionStore.getState().flashNotice({ text: `Type a time, like ${formatClock(project, clockMinutes("09:30"))}`, brief: true });
+      }}
+    />
+  );
+}
+
 /** Who is needed that day and when. Those in its shots are there already. */
 function CastGroup({ project, day }: { project: Project; day: ShootDay }) {
   const cast = dayCast(dayPlans(project).find((plan) => plan.day === day)!);
@@ -126,7 +142,7 @@ function CastGroup({ project, day }: { project: Project; day: ShootDay }) {
           <div className="pf-cast" key={name}>
             <span title={name}>{name}</span>
             <Lockable locked={!own} what="the day's call" onToggle={() => apply(setCastCall(day.id, name, own ? undefined : call))}>
-              <TextInput label={`Call time of ${name}`} type="time" value={call} onChange={(value) => apply(setCastCall(day.id, name, value || undefined))} />
+              <ClockInput project={project} label={`Call time of ${name}`} value={call} onChange={(value) => apply(setCastCall(day.id, name, value || undefined))} />
             </Lockable>
             <button type="button" className="pf-icon-btn" title="Remove from this day" aria-label={`Remove ${name} from this day`} onClick={() => apply(removeCast(day.id, name))}>
               <X size={13} strokeWidth={1.75} />

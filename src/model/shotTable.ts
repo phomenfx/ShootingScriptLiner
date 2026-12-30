@@ -179,10 +179,20 @@ export function formatMinutes(minutes: number | undefined): string {
   return h > 0 ? `${h}h${m ? ` ${m}m` : ""}` : `${m}m`;
 }
 
-/** Minutes after midnight as a time of day: 8:40 AM. */
-export function formatClock(minutes: number): string {
+/** Minutes after midnight as a time of day: 8:40 AM, or 08:40 on a 24 hour clock. */
+export function formatClock({ settings }: Project, minutes: number): string {
   const h = Math.floor(minutes / 60) % 24;
+  if (settings.general.clock === "24") return `${String(h).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
   return `${h % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+/** A typed time of day as "14:30": 2:30 pm, 230p, 14:30, 1430 or 14. Undefined when it isn't one. */
+export function parseClock(text: string): string | undefined {
+  const typed = /^(\d{1,2}?)(?:[:. ]?(\d{2}))?\s*(?:([ap])\.?m?\.?)?$/i.exec(text.trim());
+  if (!typed) return undefined;
+  const [h, m, half] = [Number(typed[1]), Number(typed[2] ?? 0), typed[3]?.toLowerCase()];
+  if (m > 59 || h > 23 || (half && (h < 1 || h > 12))) return undefined;
+  return `${String(half ? (h % 12) + (half === "p" ? 12 : 0) : h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
 /** Camera names typed as "A; B". Each row keeps its lenses by position. */

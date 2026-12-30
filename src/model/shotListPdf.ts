@@ -3,7 +3,7 @@
  * The pages themselves are laid out in printLayout.ts.
  */
 import { sceneNumber } from "./numbering";
-import { formatEighths, sceneLength } from "./pageLength";
+import { linedPages, sceneLength } from "./pageLength";
 import { layoutTable, type Measure, type PaperId, type TableLayout } from "./printLayout";
 import { dayTitle } from "./schedule";
 import { groupByDay, type TableColumn, type TableScene } from "./shotTable";
@@ -95,7 +95,7 @@ export function printGroups(project: Project, options: ShotListPdfOptions, forma
     return [
       `${shots.length} ${shots.length === 1 ? "shot" : "shots"}`,
       minutes ? `Est. ${formatMinutes(minutes)}` : "",
-      length.lineCount ? `${formatEighths(length.eighths)} pgs` : "",
+      length.lineCount ? linedPages(length.eighths) : "",
     ]
       .filter(Boolean)
       .join(" · ");

@@ -5,8 +5,8 @@ export type SidePanel = "properties" | "scenes";
 /** Where a part that can be sized is. Its edge toward the others is dragged. */
 export type PanelSide = "left" | "right" | "top" | "bottom";
 
-/** What has a share of the room, not a width: the takes beside the script, and the page over or under the panels. */
-export type Shared = "takes" | "page";
+/** What has a share of the room, not a width: the takes beside the script, and the page over or under the panels, which On set has its own for. */
+export type Shared = "takes" | "page" | "onSetPage";
 
 /** Where a panel sits. Only `docked` exists on desktop; the others are for the tablet layouts. */
 type PanelPlacement = "docked" | "overlay" | "sheet";
@@ -24,8 +24,10 @@ export type PanelPrefs = {
 };
 
 export const DEFAULT_PANEL_WIDTH_PX: Record<SidePanel, number> = { properties: 300, scenes: 320 };
-/** The takes start with the most room, for their table and two columns of fields. */
-export const DEFAULT_SHARE: Record<Shared, number> = { takes: 0.6, page: 0.5 };
+/** The takes start with the most room, for their table and two columns of fields. Elsewhere the page does. */
+export const DEFAULT_SHARE: Record<Shared, number> = { takes: 0.6, page: 2 / 3, onSetPage: 0.5 };
+/** What the page started with on every tab before. */
+const OLD_PAGE_SHARE = 0.5;
 export const MIN_SHARE = 0.3;
 export const MAX_SHARE = 0.75;
 /** The Outliner can go down to its numbers and icons. */
@@ -79,6 +81,12 @@ export function clampPanelWidthPx(panel: SidePanel, value: number, viewportWidth
 
 export function clampShare(part: Shared, value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? Math.max(MIN_SHARE, Math.min(MAX_SHARE, value)) : DEFAULT_SHARE[part];
+}
+
+/** Saved shares. One share was for the page on every tab before, and nobody had picked it while it was the usual one. */
+export function readShares(saved: Partial<Record<Shared, unknown>> = {}): Record<Shared, number> {
+  const { takes, page, onSetPage = page } = saved;
+  return { takes: clampShare("takes", takes), page: clampShare("page", page === OLD_PAGE_SHARE ? undefined : page), onSetPage: clampShare("onSetPage", onSetPage) };
 }
 
 /** How wide the list is in an upright window, and whether that is all it can be. */

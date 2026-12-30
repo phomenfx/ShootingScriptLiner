@@ -1,7 +1,6 @@
 /** Small helpers every command file uses: the stores, notices, questions and the file picker. */
-import {
-  useProjectStore,
-} from "../stores/projectStore";
+import { downloadBlob } from "../io/projectFiles";
+import { useProjectStore } from "../stores/projectStore";
 import { type ConfirmOption, useSessionStore } from "../stores/sessionStore";
 
 export const project = () => useProjectStore.getState().project;
@@ -10,6 +9,12 @@ export const session = () => useSessionStore.getState();
 
 export function notify(...messages: string[]): void {
   session().addNotices(messages);
+}
+
+/** Gives the browser a file to keep, and says so. */
+export function download(blob: Blob, fileName: string): void {
+  downloadBlob(blob, fileName);
+  session().flashNotice({ text: `Saved ${fileName}`, brief: true });
 }
 
 export function errorText(error: unknown, fallback: string): string {

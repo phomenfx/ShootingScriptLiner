@@ -1,5 +1,6 @@
 import { newId } from "../lib/ids";
 import { defaultDivider, isCaptionDivider } from "./captions";
+import { DEFAULT_COLOR } from "./colors";
 import { CAPTION_FIELDS, isCaptionFieldId } from "./registry";
 import type {
   CaptionField,
@@ -68,7 +69,7 @@ export function defaultSettings(): ProjectSettings {
     general: {
       shotIdStyle: "letter",
       additionalInfoStyle: "parens",
-      newShotColor: "#E53935",
+      newShotColor: DEFAULT_COLOR,
       newShotPriority: "normal",
     },
     captions: {

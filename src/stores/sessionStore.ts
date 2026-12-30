@@ -39,6 +39,8 @@ export type Notice =
       action?: { label: string; run: () => void };
       /** Shown over the drawing, one at a time, so the page under the pointer stays where it is. */
       over?: boolean;
+      /** A short word that needs nothing done. It lies over the top of the window for a moment, so nothing moves. */
+      brief?: boolean;
     };
 
 /** Whether the schedule is what is seen. */
@@ -485,7 +487,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   dismissNotice: (index) => set((s) => ({ notices: s.notices.filter((_, i) => i !== index) })),
   flashNotice: (notice) => {
     set((s) => ({ notices: [...s.notices.filter((n) => n !== notice && !(isOver(notice) && isOver(n))), notice] }));
-    setTimeout(() => get().clearNotice(notice), typeof notice === "string" ? 6000 : 12000);
+    setTimeout(() => get().clearNotice(notice), typeof notice === "string" ? 6000 : notice.brief ? 4000 : 12000);
   },
   clearNotice: (notice) => set((s) => (s.notices.includes(notice) ? { notices: s.notices.filter((n) => n !== notice) } : s)),
   setViewerPage: (page) =>

@@ -83,8 +83,7 @@
 
 .script-tool:focus-visible,
 .script-iconbtn:focus-visible,
-.script-view-picker:focus-visible,
-.script-field input:focus-visible {
+.script-view-picker:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
 }
@@ -968,7 +967,23 @@
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
 }
-@container (max-width: 47.5rem) {
+/* Then the names go under the icons, and only when that is too wide too are there none. */
+@container (max-width: 48.5rem) {
+  .plan-toolbar .plan-tool {
+    flex-direction: column;
+    gap: 0;
+    height: 2.125rem;
+    padding: 0.125rem 0.125rem 0;
+    font-size: 0.625rem;
+    line-height: 1.1;
+  }
+}
+@container (max-width: 28.75rem) {
+  .plan-toolbar .plan-tool {
+    height: 1.75rem;
+    padding: 0 0.1875rem;
+    justify-content: center;
+  }
   .plan-tool span {
     position: absolute;
     width: 1px;

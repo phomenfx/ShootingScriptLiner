@@ -76,6 +76,17 @@ export async function jumpToScene(sceneId: string): Promise<boolean> {
   return true;
 }
 
+/** The table of the shots or setups, whichever was used last. */
+export function openTable(): void {
+  if (session().tableOf === "schedule") session().setTableOf("shots");
+  showTab("table");
+}
+
+export function openSchedule(): void {
+  session().setTableOf("schedule");
+  showTab("table");
+}
+
 /** Alt+T: opens the table with the table used last, or goes back to the tab before it. */
 export function toggleTableView(): void {
   const { tab, tabBefore } = session();

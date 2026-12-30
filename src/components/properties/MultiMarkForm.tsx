@@ -11,7 +11,10 @@ import {
   SendToBack,
 } from "lucide-react";
 import * as commands from "../../commands";
+import { formatRoom } from "../../lib/planSizes";
+import { roomSize } from "../../lib/planWalls";
 import * as edits from "../../model/edits";
+import { findSheet } from "../../model/sheets";
 import type { Project, ShapeMark } from "../../model/types";
 import { ShotRow } from "./drawnParts";
 import { PlanLook, PlanText } from "./PlanLook";
@@ -44,15 +47,19 @@ export function MultiMarkInspector({ project, ids }: { project: Project; ids: st
   useShortcutKeys(); // redraw when a key changes
   const marks = ids.map((id) => edits.findMark(project, id)).filter((m): m is NonNullable<typeof m> => !!m);
   const items = marks.filter((m): m is ShapeMark => m.kind === "shape" && !!m.plan);
-  const onScript = useSheetRef() === null;
+  const sheetRef = useSheetRef();
+  const onScript = sheetRef === null;
   const counts = new Map<string, number>();
   for (const mark of marks) counts.set(mark.kind, (counts.get(mark.kind) ?? 0) + 1);
   const summary = [...counts].map(([kind, n]) => `${n} ${NAMES[kind]![n === 1 ? 0 : 1]}`).join(", ");
+  const room = roomSize(marks);
+  const scale = sheetRef ? findSheet(project, sheetRef)?.scale : undefined;
+  const title = room ? (scale ? `Room, ${formatRoom(room, scale)}` : "Room") : `${marks.length} marks`;
   const shotIds = new Set(marks.map((m) => edits.markShotId(m) ?? ""));
   return (
     <>
       <div className="pf-scroll pf-drawn">
-        <Group name="multi-arrange" title={`${marks.length} marks`}>
+        <Group name="multi-arrange" title={title}>
           <p className="pf-none">{summary}. Drag any of them to move them together; the color bar recolors them all.</p>
           {onScript && <ShotRow project={project} ids={ids} label="Link all to shot" shotId={[...shotIds][0]!} mixed={shotIds.size > 1} />}
           <div className="pf-arrange">

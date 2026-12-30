@@ -12,7 +12,7 @@ import { fieldOn } from "../../model/shotFields";
 import { STAGE_TABS } from "../pdf/Stage";
 import { useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
-import { hasOutliner, isOnSet, useSessionStore } from "../../stores/sessionStore";
+import { hasOutliner, isOnSet, onSchedule, useSessionStore, type StageTab } from "../../stores/sessionStore";
 import { UI_SCALES, type ColorTheme } from "../../types/appPreferences";
 import { Menu, type MenuEntry } from "./Menu";
 import { ProjectName } from "./ProjectName";
@@ -42,7 +42,7 @@ export function TopBar() {
   const stageTab = useSessionStore((s) => (onScript && s.tab !== "onset" ? "script" : s.tab));
   const onSet = useSessionStore(isOnSet);
   const { mode } = useShellMode();
-  const tableView = useSessionStore((s) => s.tab === "table");
+  const scheduleShown = useSessionStore(onSchedule);
   const setupsOn = useProjectStore((s) => fieldOn(s.project, "setup"));
   const hasFrames = useProjectStore((s) => s.project.scenes.some((scene) => !!scene.frames?.length));
   const openSettings = useSessionStore((s) => s.setSettingsOpen);
@@ -129,8 +129,16 @@ export function TopBar() {
     { label: "Search everything…", shortcut: keysFor("search"), hint: "Scenes, shots, setups, storyboards and notes", onSelect: commands.openSearch },
   ];
 
+  // The schedule is on the Table tab, and has a row of its own.
+  const tabEntry = (id: StageTab, label: string): MenuEntry =>
+    id === "table"
+      ? { kind: "radio", label, checked: stageTab === id && !scheduleShown, shortcut: keysFor("scenesView"), onSelect: commands.openTable }
+      : { kind: "radio", label, checked: stageTab === id, onSelect: () => commands.showTab(id) };
   const viewEntries: MenuEntry[] = [
-    ...STAGE_TABS.filter((t) => t.id !== "setups" || setupsOn).map((t): MenuEntry => ({ kind: "radio", label: t.label, checked: stageTab === t.id, onSelect: () => commands.showTab(t.id) })),
+    ...STAGE_TABS.filter((t) => t.id !== "setups" || setupsOn).flatMap((t) => [
+      tabEntry(t.id, t.label),
+      ...(t.id === "table" ? [{ kind: "radio", label: "Schedule", checked: scheduleShown, onSelect: commands.openSchedule } as const] : []),
+    ]),
     { label: "Present storyboard", hint: "Shows the frames full screen, one at a time", disabled: !hasFrames, onSelect: () => commands.present() },
     SEPARATOR,
     {
@@ -149,10 +157,18 @@ export function TopBar() {
         },
       ],
     },
-    SEPARATOR,
     { label: "Zoom in", shortcut: keysFor("zoomIn"), onSelect: commands.zoomIn },
     { label: "Zoom out", shortcut: keysFor("zoomOut"), onSelect: commands.zoomOut },
     { label: "Fit page", shortcut: keysFor("zoomFit"), onSelect: commands.zoomToFit },
+    {
+      kind: "sub",
+      label: "Guides",
+      entries: [
+        { kind: "check", label: "Alignment guides", checked: prefs.alignmentGuides, shortcut: keysFor("guides"), onChange: prefs.setAlignmentGuides },
+        { kind: "check", label: "Rulers and guide lines", checked: prefs.rulers, shortcut: keysFor("rulers"), onChange: prefs.setRulers },
+        { label: "Clear guide lines", disabled: !hasGuides, onSelect: commands.clearGuides },
+      ],
+    },
     SEPARATOR,
     {
       kind: "check",
@@ -173,29 +189,9 @@ export function TopBar() {
       checked: prefs.showActionBar,
       onChange: prefs.setShowActionBar,
     },
-    {
-      kind: "check",
-      label: "Table",
-      checked: tableView,
-      shortcut: keysFor("scenesView"),
-      onChange: commands.toggleTableView,
-    },
-    {
-      kind: "check",
-      label: "Row colors",
-      hint: "Tints scenes and setups with their color in the Outliner, the schedule and On set",
-      checked: prefs.rowColors,
-      onChange: prefs.setRowColors,
-    },
-    {
-      kind: "sub",
-      label: "Guides",
-      entries: [
-        { kind: "check", label: "Alignment guides", checked: prefs.alignmentGuides, shortcut: keysFor("guides"), onChange: prefs.setAlignmentGuides },
-        { kind: "check", label: "Rulers and guide lines", checked: prefs.rulers, shortcut: keysFor("rulers"), onChange: prefs.setRulers },
-        { label: "Clear guide lines", disabled: !hasGuides, onSelect: commands.clearGuides },
-      ],
-    },
+    { kind: "check", label: "Swap side panels", checked: prefs.panels.swapSides, onChange: prefs.setSwapSides },
+    { kind: "check", label: "Page on top", checked: prefs.panels.pageOnTop, disabled: mode !== "upright", onChange: prefs.setPageOnTop },
+    SEPARATOR,
     {
       kind: "check",
       label: "Coverage check",
@@ -213,32 +209,33 @@ export function TopBar() {
       checked: checkOpen,
       onChange: commands.setProjectCheck,
     },
-    { kind: "check", label: "Swap side panels", checked: prefs.panels.swapSides, onChange: prefs.setSwapSides },
-    { kind: "check", label: "Page on top", checked: prefs.panels.pageOnTop, disabled: mode !== "upright", onChange: prefs.setPageOnTop },
     SEPARATOR,
     {
       kind: "sub",
-      label: "Theme",
-      entries: THEMES.map(
-        ({ value, label }): MenuEntry => ({
-          kind: "radio",
-          label,
-          checked: prefs.colorTheme === value,
-          onSelect: () => prefs.setColorTheme(value),
-        })
-      ),
-    },
-    {
-      kind: "sub",
-      label: "UI scale",
-      entries: UI_SCALES.map(
-        (scale): MenuEntry => ({
-          kind: "radio",
-          label: `${scale}%`,
-          checked: prefs.uiScale === scale,
-          onSelect: () => prefs.setUiScale(scale),
-        })
-      ),
+      label: "Appearance",
+      entries: [
+        ...THEMES.map(({ value, label }): MenuEntry => ({ kind: "radio", label, checked: prefs.colorTheme === value, onSelect: () => prefs.setColorTheme(value) })),
+        SEPARATOR,
+        {
+          kind: "sub",
+          label: "UI scale",
+          entries: UI_SCALES.map(
+            (scale): MenuEntry => ({
+              kind: "radio",
+              label: `${scale}%`,
+              checked: prefs.uiScale === scale,
+              onSelect: () => prefs.setUiScale(scale),
+            })
+          ),
+        },
+        {
+          kind: "check",
+          label: "Outliner color highlights",
+          hint: "Tints scenes and setups with their color in the Outliner, the schedule and On set",
+          checked: prefs.rowColors,
+          onChange: prefs.setRowColors,
+        },
+      ],
     },
   ];
 

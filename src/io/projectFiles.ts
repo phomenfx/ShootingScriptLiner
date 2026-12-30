@@ -28,13 +28,16 @@ export function scriptNameInJson(json: string): string | undefined {
 }
 
 export async function readProjectFile(file: File): Promise<ProjectFileContents> {
+  if (file.name.toLowerCase().endsWith(".pdf")) throw new Error("It is a PDF, not a project. To bring in a script, use File, Import script PDF.");
   if (!file.name.toLowerCase().endsWith(".zip")) {
     return { json: await file.text(), pdfFile: null, assets: {} };
   }
-  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const zip = await JSZip.loadAsync(await file.arrayBuffer()).catch(() => {
+    throw new Error("It is damaged, or is not really a ZIP. Try another copy of it.");
+  });
   const entries = Object.values(zip.files).filter((e) => !e.dir && !e.name.startsWith("assets/"));
   const jsonEntry = entries.find((e) => e.name.toLowerCase().endsWith(".json"));
-  if (!jsonEntry) throw new Error("This ZIP has no project file in it.");
+  if (!jsonEntry) throw new Error("This ZIP is not a project: nothing saved here is in it.");
   const json = await jsonEntry.async("string");
 
   // The script is found by the name the project gives, not by taking the first PDF.

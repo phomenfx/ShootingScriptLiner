@@ -55,6 +55,12 @@ describe("cells", () => {
     const off = { ...project, settings: { ...project.settings, fieldsOff: ["estimatedMinutes" as const] } };
     expect(dayColumns(off).map((column) => column.id).filter(dayColumnUsual)).toEqual(["setup", "description", "status", "priority", "pages"]);
   });
+
+  it("show the calls of the day beside the description, when anyone is needed", () => {
+    const ids = dayColumns(sample(), 3).map((column) => column.id);
+    expect(ids[ids.indexOf("description") + 1]).toBe("calls");
+    expect(dayColumns(sample()).some((column) => column.id === "calls")).toBe(false);
+  });
 });
 
 describe("the shot list's other columns", () => {

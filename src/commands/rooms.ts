@@ -335,15 +335,28 @@ export function addRoomAt(shape: RoomShape, at: Point): void {
   });
 }
 
+/** Names nobody on the plan has yet. */
+function notOnPlan(p: Project, setup: Setup, names: string[]): string[] {
+  const there = new Set(planOf(p, setup).marks.flatMap((mark) => (mark.kind === "shape" && mark.shape === "actor" && mark.plan?.label ? [mark.plan.label.trim().toLowerCase()] : [])));
+  return [...new Set(names)].filter((name) => name.trim() && !there.has(name.trim().toLowerCase()));
+}
+
+const inShotsOf = (p: Project, setup: Setup): string[] => shotsOf(findSetup(p, setup.id)!.scene, setup.id).flatMap((shot) => shot.cast ?? []);
+
+/** Who the Actor tool puts down next when nobody was picked: the first in the setup's shots who isn't on the plan. */
+export function nextInShots(): string | undefined {
+  const p = project();
+  const setup = planSetup(p);
+  return setup && notOnPlan(p, setup, inShotsOf(p, setup))[0];
+}
+
 /** The cast to put on the plan: who is in the setup's shots first, then everyone else, without those who are there. */
 export function castForPlan(p: Project): string[] {
   const setup = planSetup(p);
   if (!setup) return [];
   const { scene } = findSetup(p, setup.id)!;
-  const inShots = shotsOf(scene, setup.id).flatMap((shot) => shot.cast ?? []);
   const inScene = scene.shots.flatMap((shot) => shot.cast ?? []);
-  const there = new Set(planOf(p, setup).marks.flatMap((mark) => (mark.kind === "shape" && mark.shape === "actor" && mark.plan?.label ? [mark.plan.label.trim().toLowerCase()] : [])));
-  return [...new Set([...inShots, ...inScene, ...suggestionsFor(p, "cast", {})])].filter((name) => name.trim() && !there.has(name.trim().toLowerCase()));
+  return notOnPlan(p, setup, [...inShotsOf(p, setup), ...inScene, ...suggestionsFor(p, "cast", {})]);
 }
 
 /** Writes the length of every wall. On a plan without a scale, asks for one first. */

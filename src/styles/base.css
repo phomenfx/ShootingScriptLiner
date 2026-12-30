@@ -11,6 +11,30 @@ body {
   color: var(--color-text);
 }
 
+/* Where the keyboard is. Any part can have its own ring: this counts for less than a class. */
+:where(a, button, input, select, textarea, [tabindex]):where(:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* A field in a box with an icon or a unit: the box gets the ring. */
+.topbar-project:focus-within,
+.scene-search:focus-within,
+.settings-search:focus-within,
+.script-field:focus-within {
+  border-color: var(--color-accent);
+  outline: 2px solid var(--color-accent);
+  outline-offset: -1px;
+}
+
+/* Those that fill a box that cuts off what is outside it. */
+.shot-table-scroll:focus-visible,
+.pdf-canvas-wrap:focus-visible,
+.table-of button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
 /* Shared form controls */
 .field {
   display: flex;

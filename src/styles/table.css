@@ -57,7 +57,14 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  outline: none;
+}
+
+/* There is more to the right. The scrollbars, if any, keep their full strength. */
+.shot-table-scroll[data-more] {
+  mask:
+    linear-gradient(to left, transparent var(--bar-x), rgb(0 0 0 / 0.25) var(--bar-x), #000 calc(var(--bar-x) + 2.5rem)),
+    linear-gradient(#000 0 0) right / var(--bar-x) 100% no-repeat,
+    linear-gradient(#000 0 0) bottom / 100% var(--bar-y) no-repeat;
 }
 
 .shot-table table {

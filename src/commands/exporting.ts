@@ -1,7 +1,6 @@
 /** Everything that exports: the lined script, lists, storyboards, setups and gear, and the choices they remember. */
 import type { AddedPages, PdfExportOptions } from "../model/pdfOptions";
 import type { ProjectSettings } from "../model/types";
-import { downloadBlob } from "../io/projectFiles";
 import { buildShotListRows, rowsToCsv, toCsv } from "../io/shotListCsv";
 import { projectFileStem } from "../io/writeProject";
 import { loadPdfFromCache } from "../lib/pdfCache";
@@ -18,7 +17,7 @@ import { orderColumns, projectColumns, type TableColumn } from "../model/shotTab
 import { formatExcelDate } from "../lib/dateFormat";
 import { usePrefsStore } from "../stores/prefsStore";
 import { cacheKey } from "./files";
-import { errorText, notify, project, session } from "./shared";
+import { download, errorText, notify, project, session } from "./shared";
 
 export async function exportBoth(): Promise<void> {
   await exportLinedPdf();
@@ -26,7 +25,7 @@ export async function exportBoth(): Promise<void> {
 }
 
 function downloadPdf(bytes: Uint8Array, name: string): void {
-  downloadBlob(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" }), `${projectFileStem(project())}-${name}.pdf`);
+  download(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" }), `${projectFileStem(project())}-${name}.pdf`);
 }
 
 export async function scriptFileForExport(): Promise<File | null> {
@@ -157,14 +156,14 @@ export async function exportShotListPdf(): Promise<void> {
 
 export async function exportShotListCsv(): Promise<void> {
   const csv = rowsToCsv(buildShotListRows(project()), project());
-  downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${projectFileStem(project())}-shot-list.csv`);
+  download(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${projectFileStem(project())}-shot-list.csv`);
 }
 
 /* ---------- takes ---------- */
 
 /** A row for every take, for the edit. */
 export function exportTakesCsv(): void {
-  downloadBlob(new Blob([toCsv(takesSheet(project()))], { type: "text/csv;charset=utf-8" }), `${projectFileStem(project())}-takes.csv`);
+  download(new Blob([toCsv(takesSheet(project()))], { type: "text/csv;charset=utf-8" }), `${projectFileStem(project())}-takes.csv`);
 }
 
 /** What was filmed on a day and what wasn't, with its takes. */
@@ -242,5 +241,5 @@ export function exportSetupsCsv(): void {
   const columns = setupColumns(p, shooting).filter((c) => c.id !== "scene");
   const setups = shooting ? setupsInShooting(p) : setupsInScript(p);
   const rows = setups.map(({ scene, sceneIndex, setup }) => [sceneNumber(p, sceneIndex), scene.heading.location, ...columns.map((c) => c.read(p, scene, setup).text)]);
-  downloadBlob(new Blob([toCsv([["Scene", "Location", ...columns.map((c) => (c.id === "place" ? "Order" : c.label))], ...rows])], { type: "text/csv;charset=utf-8" }), `${projectFileStem(p)}-setups.csv`);
+  download(new Blob([toCsv([["Scene", "Location", ...columns.map((c) => (c.id === "place" ? "Order" : c.label))], ...rows])], { type: "text/csv;charset=utf-8" }), `${projectFileStem(p)}-setups.csv`);
 }

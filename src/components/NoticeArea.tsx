@@ -1,6 +1,7 @@
 import { useSessionStore, type Notice } from "../stores/sessionStore";
 
 const textOf = (notice: Notice) => (typeof notice === "string" ? notice : notice.text);
+const isBrief = (notice: Notice) => typeof notice !== "string" && !!notice.brief;
 const isOver = (notice: Notice) => typeof notice !== "string" && !!notice.over;
 
 /**
@@ -16,7 +17,7 @@ export function NoticeArea({ over = false }: { over?: boolean }) {
   return (
     <div className={over ? "notice-over" : "notice-area"} role="status">
       {notices.map(({ notice, index }) => (
-        <div className="notice" key={`${index}-${textOf(notice)}`}>
+        <div className={isBrief(notice) ? "notice notice-brief" : "notice"} key={`${index}-${textOf(notice)}`}>
           <span>{textOf(notice)}</span>
           {typeof notice !== "string" && notice.action && (
             <button type="button" className="notice-action" onClick={notice.action.run}>

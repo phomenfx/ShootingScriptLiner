@@ -59,6 +59,9 @@ export function formatEighths(eighths: number): string {
   return rest === 0 ? String(whole) : `${whole} ${rest}/8`;
 }
 
+/** Counted from the lines, so it isn't the length of the script. */
+export const linedPages = (eighths: number): string => `${formatEighths(eighths)} pgs lined`;
+
 export function formatPageRange(pages: number[]): string {
   if (pages.length === 0) return "";
   const first = pages[0]!;
@@ -66,12 +69,12 @@ export function formatPageRange(pages: number[]): string {
   return first === last ? `page ${first}` : `pages ${first}–${last}`;
 }
 
-/** "3 lines · pages 2–4 · 1 3/8 pgs", or "Not on script". */
+/** "3 lines · pages 2–4 · 1 3/8 pgs lined", or "Not on script". */
 export function describeLength(length: PageLength): string {
   if (length.lineCount === 0) return "Not on script";
   return [
     `${length.lineCount} line${length.lineCount === 1 ? "" : "s"}`,
     formatPageRange(length.pages),
-    `${formatEighths(length.eighths)} pgs`,
+    linedPages(length.eighths),
   ].join(" · ");
 }

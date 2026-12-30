@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { setName } from "../../model/edits";
+import { formatClock } from "../../model/shotTable";
 import { breakUndoGroup, isProjectUnsaved, useProjectStore } from "../../stores/projectStore";
 
 /** The project name, centered in the top bar and editable in place, with the unsaved dot. */
 export function ProjectName() {
   const name = useProjectStore((s) => s.project.name);
   const unsaved = useProjectStore(isProjectUnsaved);
+  const savedAt = useProjectStore((s) => s.savedAt);
+  const project = useProjectStore((s) => s.project);
   const apply = useProjectStore((s) => s.apply);
   const [draft, setDraft] = useState(name);
   const cancelled = useRef(false);
@@ -44,6 +47,7 @@ export function ProjectName() {
           }
         }}
       />
+      {savedAt && <span className="topbar-saved">Saved {formatClock(project, savedAt.getHours() * 60 + savedAt.getMinutes())}</span>}
       {unsaved && <span className="topbar-unsaved" role="img" aria-label="Unsaved changes" />}
     </div>
   );

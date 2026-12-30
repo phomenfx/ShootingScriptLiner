@@ -6,8 +6,8 @@ import { addNewScenes } from "../model/scriptScenes";
 import { compareScripts } from "../model/scriptCompare";
 import { matchText, readDraft } from "../model/textMatch";
 import { placeUnplacedV1Marks } from "../io/migrateV1";
-import { buildProjectZip, downloadBlob, readProjectFile, scriptNameInJson } from "../io/projectFiles";
-import { readProjectJson } from "../io/readProject";
+import { buildProjectZip, readProjectFile, scriptNameInJson } from "../io/projectFiles";
+import { NOT_A_PROJECT, readProjectJson } from "../io/readProject";
 import { compareScript, describeScript, scriptMismatchMessage } from "../io/scriptIdentity";
 import { projectFileStem } from "../io/writeProject";
 import { loadPdfFromCache, savePdfToCache } from "../lib/pdfCache";
@@ -30,7 +30,7 @@ import { freshProject,
 import { startChecking } from "./checking";
 import { scriptFileForExport } from "./exporting";
 import { scriptLayout } from "./find";
-import { choose, confirm, confirmWithOption, confirmWithOptions, errorText, notify, pickFile, project, session } from "./shared";
+import { choose, confirm, confirmWithOption, confirmWithOptions, download, errorText, notify, pickFile, project, session } from "./shared";
 
 /** Key of a project's script in the browser's PDF cache. */
 export function cacheKey(name: string, scriptFileName: string | undefined): string {
@@ -217,7 +217,7 @@ export async function openProject(file: File): Promise<void> {
     let pdfFile = contents.pdfFile;
     if (!pdfFile) {
       // A bare JSON file: the script may still be in this browser from last time.
-      const name = (JSON.parse(contents.json) as { name?: string }).name ?? "";
+      const name = nameInJson(contents.json);
       pdfFile = await loadPdfFromCache(cacheKey(name, scriptNameInJson(contents.json))).catch(() => null);
     }
     const script = pdfFile ? await describeScript(await pdfFile.arrayBuffer(), pdfFile.name) : undefined;
@@ -252,7 +252,15 @@ export async function openProject(file: File): Promise<void> {
     // Back where it was left: page, zoom, layout, List or Table.
     restoreView(opened.view);
   } catch (error) {
-    notify(errorText(error, "Could not open this file. Use a project .zip or .json file."));
+    notify(`Could not open ${file.name}. ${errorText(error, NOT_A_PROJECT)}`);
+  }
+}
+
+function nameInJson(json: string): string {
+  try {
+    return (JSON.parse(json) as { name?: string } | null)?.name ?? "";
+  } catch {
+    throw new Error(NOT_A_PROJECT);
   }
 }
 
@@ -305,7 +313,7 @@ export async function saveZip(): Promise<void> {
       notify(`The script "${p.script.fileName}" is not loaded, so this save has no PDF in it. Import the script and save again.`);
     }
     const zip = await buildProjectZip(withCurrentView(p), pdfFile, assetBlob);
-    downloadBlob(zip, `${projectFileStem(p)}.zip`);
+    download(zip, `${projectFileStem(p)}.zip`);
     if (zip.size > LARGE_SAVE_BYTES) {
       const large = largePictures(p).length;
       notify(`This project is ${megabytes(zip.size)}, which makes saving and opening slow. ${large > 0 ? "Most of it is pictures larger than they need to be: File > Shrink large pictures makes it smaller." : "Most of it is pictures. Deleting ones you don't need makes it smaller."}`);

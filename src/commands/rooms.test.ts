@@ -164,6 +164,12 @@ describe("the cast on the plan", () => {
     commands.nameItem(item("actor").id, " ada ");
     expect(item("actor").plan!.label).toBe("ada");
     expect(commands.castForPlan(useProjectStore.getState().project)).toEqual(["Milo", "Vera"]);
+    // The tool puts down who is in this setup's shots, and nobody else on its own.
+    expect(commands.nextInShots()).toBe("Milo");
+    commands.nameItem(item("actor").id, "Milo");
+    expect(commands.nextInShots()).toBe("Ada");
+    useProjectStore.getState().apply(updateShot(mine, (shot) => ({ ...shot, cast: ["Milo"] })));
+    expect(commands.nextInShots()).toBeUndefined();
   });
 
   it("a tool can stay on, and is put down with the Select tool", () => {

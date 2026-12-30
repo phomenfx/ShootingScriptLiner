@@ -36,10 +36,6 @@
   color: var(--color-text-dim);
 }
 
-.settings-search:focus-within {
-  border-color: var(--color-accent);
-}
-
 .settings-search input {
   flex: 1;
   min-width: 0;

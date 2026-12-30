@@ -3,10 +3,11 @@ import { Copy, CornerUpRight, GripVertical, Menu as MenuIcon, Merge, Pin, Scisso
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ColorInput } from "../ColorInput";
 import * as commands from "../../commands";
-import { actionBarPosition, shiftActionBar, type Bounds } from "../../lib/actionBarLayout";
+import { actionBarPosition, shiftActionBar, type Bounds, type Obstacle } from "../../lib/actionBarLayout";
 import { shotName } from "../../model/captions";
 import { findShot } from "../../model/edits";
-import { applyColor, SWATCHES } from "../properties/ColorBar";
+import { SWATCHES } from "../../model/colors";
+import { applyColor } from "../properties/ColorBar";
 import { listScenes } from "../../model/shotList";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { useDrawing, useSheetRef } from "../../stores/drawing";
@@ -23,12 +24,14 @@ type Props = {
   isLine: boolean;
   /** Around the selected marks. It sits beside them until dragged. */
   bounds: Bounds;
+  /** What else is on the page: it goes to the side where it covers the least. */
+  obstacles: Obstacle[];
   pageWidth: number;
   pageHeight: number;
 };
 
 /** Color, a menu with copy, paste and link to shot, then duplicate, rejoin, split, lock and delete beside the selected mark. */
-export function ScriptActionBar({ markIds, shotId, isLine, bounds, pageWidth, pageHeight }: Props) {
+export function ScriptActionBar({ markIds, shotId, isLine, bounds, obstacles, pageWidth, pageHeight }: Props) {
   // How wide it is depends on what is selected, so it is measured, and sits as near as it can.
   const barRef = useRef<HTMLDivElement>(null);
   const [barWidth, setBarWidth] = useState<number>();
@@ -41,7 +44,7 @@ export function ScriptActionBar({ markIds, shotId, isLine, bounds, pageWidth, pa
     sizes.observe(bar);
     return () => sizes.disconnect();
   }, []);
-  const { left: anchorLeft, top: anchorTop } = actionBarPosition(bounds, pageWidth, pageHeight, barWidth);
+  const { left: anchorLeft, top: anchorTop } = actionBarPosition(bounds, pageWidth, pageHeight, barWidth, undefined, obstacles);
   useShortcutKeys(); // redraw when a key changes
   const project = useDrawing();
   const onScript = useSheetRef() === null;

@@ -53,7 +53,7 @@ export function SetList() {
     const takes = row.shot && counts.get(row.shot.id);
     return (
       <>
-        {row.start !== undefined && <span className="row-days">{formatClock(row.start)}</span>}
+        {row.start !== undefined && <span className="row-days">{formatClock(project, row.start)}</span>}
         {takes && <span className="row-days">{plural(takes, "take")}</span>}
         {row.shot && row.shot.status !== "planned" && <ChoiceMark field="status" value={row.shot.status} label={choiceLabel("status", row.shot.status, project.settings.lists)} named={false} />}
       </>

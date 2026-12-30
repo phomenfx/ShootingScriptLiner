@@ -105,7 +105,7 @@ const choiceColumn = (field: "status" | "priority"): DayColumn => ({ ...shotColu
 
 /** Each stays as wide as it is set, as in the shot list. */
 const COLUMNS: DayColumn[] = [
-  { id: "start", label: "Start", width: 4.75, readOnly: true, read: (_p, _s, row) => ({ text: formatClock(row.start) }) },
+  { id: "start", label: "Start", width: 5.5, readOnly: true, read: (project, _s, row) => ({ text: formatClock(project, row.start) }) },
   {
     id: "setup",
     label: "Scene / setup / shot",
@@ -164,15 +164,19 @@ export const dayColumnUsual = (id: string) => dayColumnFixed(id) || USUAL.includ
 /** What the schedule already says in a column of its own. */
 const SAID = ["shot", "setup", "date", "estimatedMinutes", "status", "priority", "subject", "pages", "eighths", "lines"];
 
-/** Every column this project's schedule can show: its own, with the shot list's others before the time. Without estimates there are no start times. */
-export function dayColumns(project: Project): DayColumn[] {
+/**
+ * Every column this project's schedule can show: its own, with the shot list's
+ * others before the time, and the calls of the day with the most people beside
+ * the description. Without estimates there are no start times.
+ */
+export function dayColumns(project: Project, people = 0): DayColumn[] {
   const own = COLUMNS.filter((c) => (c.id === "start" || c.id === "minutes" ? fieldOn(project, "estimatedMinutes") : !c.cycles || fieldOn(project, c.id)));
   const others = projectColumns(project).filter(({ id }) => !SAID.includes(id)).map((column) => shotOrSetupColumn(column, project));
-  return [...own.filter(({ id }) => id !== "minutes"), ...others, ...own.filter(({ id }) => id === "minutes")];
+  return [...own.filter(({ id }) => id !== "minutes").flatMap((column) => (column.id === "description" && people > 0 ? [column, callsColumn(people)] : [column])), ...others, ...own.filter(({ id }) => id === "minutes")];
 }
 
 /** Who is needed when, as wide as the day with the most people needs. */
-export const callsColumn = (people: number): DayColumn => ({
+const callsColumn = (people: number): DayColumn => ({
   id: "calls",
   label: "Call times",
   width: 4.25,

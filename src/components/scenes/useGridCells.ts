@@ -49,6 +49,25 @@ export function useGridCells<Row>({ project, rowIds, columns, find, select, isPi
   const gridRef = useRef<HTMLDivElement>(null);
   const zoom = usePrefsStore((s) => s.tableZoom);
 
+  // Fades the right edge while more columns are past it. The scrollbars stay as they are.
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const look = () => {
+      grid.toggleAttribute("data-more", grid.scrollLeft + grid.clientWidth < grid.scrollWidth - 1);
+      grid.style.setProperty("--bar-x", `${grid.offsetWidth - grid.clientWidth}px`);
+      grid.style.setProperty("--bar-y", `${grid.offsetHeight - grid.clientHeight}px`);
+    };
+    look();
+    grid.addEventListener("scroll", look, { passive: true });
+    const sizes = new ResizeObserver(look);
+    for (const part of [grid, ...grid.children]) sizes.observe(part);
+    return () => {
+      grid.removeEventListener("scroll", look);
+      sizes.disconnect();
+    };
+  }, []);
+
   // Ctrl+scroll zooms the table instead of the page.
   useEffect(() => {
     const grid = gridRef.current;

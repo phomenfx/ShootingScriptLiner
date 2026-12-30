@@ -329,6 +329,9 @@ function readV2(input: unknown): ReadResult {
   return { project: framesFollowShots(datesToDays(project)), notices };
 }
 
+/** For any file that is something else. */
+export const NOT_A_PROJECT = "This file is not a project. Open a .zip or .json file that was saved here.";
+
 /**
  * Parses project JSON of any supported version. `script` describes the PDF
  * that came with the file, when there is one; version 1 files need its page
@@ -339,9 +342,9 @@ export function readProjectJson(json: string, script?: ScriptInfo): ReadResult {
   try {
     raw = JSON.parse(json);
   } catch {
-    throw new ProjectReadError("This file is not a project: it could not be read as JSON.");
+    throw new ProjectReadError(NOT_A_PROJECT);
   }
-  if (!isRecord(raw)) throw new ProjectReadError("This file is not a project.");
+  if (!isRecord(raw)) throw new ProjectReadError(NOT_A_PROJECT);
   if (raw.version === 1) {
     const { project, notices } = migrateV1(raw, script);
     return { project: datesToDays(project), notices };

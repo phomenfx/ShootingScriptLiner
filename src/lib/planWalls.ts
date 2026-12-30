@@ -452,6 +452,22 @@ export function usualRoom(shape: RoomShape, at: Point, scale?: PlanScale): [Poin
   return [{ x: at.x - x, y: at.y - y }, { x: at.x + x, y: at.y + y }];
 }
 
+/** The width and depth inside walls that close a room, across its longest wall and the other way. Null for anything else. */
+export function roomSize(marks: Mark[]): [number, number] | null {
+  const walls = wallsOf(marks);
+  if (walls.length < 3 || !marks.every((mark) => isWall(mark) || isOpening(mark)) || !walls.every((wall) => endsOf(wall).every((p) => meetingAt(walls, wall, p).length > 0))) return null;
+  const longest = walls.reduce((a, b) => (b.widthPt > a.widthPt ? b : a));
+  const d = unit(...endsOf(longest));
+  const corners = walls.flatMap(endsOf);
+  const reach = (way: Point) => {
+    const at = corners.map((p) => dot(p, way));
+    return Math.max(...at) - Math.min(...at) - longest.heightPt;
+  };
+  const [w, h] = [reach(d), reach(across(d))];
+  // Named across the page first.
+  return Math.abs(d.x) >= Math.abs(d.y) ? [w, h] : [h, w];
+}
+
 /* ---------- lengths, measured inside the room ---------- */
 
 /** A wall's length along the inside of its room: how long, where that starts and ends along its middle, and which side the room is on. */

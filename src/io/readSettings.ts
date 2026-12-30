@@ -40,6 +40,7 @@ export function readSettings(raw: unknown): ProjectSettings {
   settings.general.newShotColor = nonEmpty(general.newShotColor) ?? settings.general.newShotColor;
   settings.general.newShotPriority =
     nonEmpty(general.newShotPriority) ?? settings.general.newShotPriority;
+  if (general.clock === "24") settings.general.clock = "24";
   const newShotStatus = nonEmpty(general.newShotStatus);
   if (newShotStatus) settings.general.newShotStatus = newShotStatus;
 

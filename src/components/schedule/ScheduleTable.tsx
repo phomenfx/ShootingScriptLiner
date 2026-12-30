@@ -13,7 +13,7 @@ import { castTimes, dayCast, filmedShots, setCastIn, type CastCall, type CastTim
 import { pickKeys, type PickKeys } from "../../lib/picking";
 import type { Edit } from "../../model/edits";
 import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, dayTree, isBefore, itemId, moveDay, moveRow, rowOf, shotRows, type DayPlan, type DayRow } from "../../model/schedule";
-import { callsColumn, dayColumnFixed, dayColumns, dayColumnUsual, looseText, MIXED, rowName, type DayColumn } from "../../model/scheduleTable";
+import { dayColumnFixed, dayColumns, dayColumnUsual, looseText, MIXED, rowName, type DayColumn } from "../../model/scheduleTable";
 import type { Level } from "../../model/levels";
 import { choiceEntries } from "../../model/registry";
 import { formatClock, formatMinutes, orderColumns } from "../../model/shotTable";
@@ -84,7 +84,7 @@ export function ScheduleTable() {
   const treeOf = (plan: DayPlan) => trees.get(plan.day.id)!;
   const casts = new Map(plans.map((plan) => [plan.day.id, fieldOn(project, "cast") ? dayCast(plan) : []]));
   const people = Math.max(0, ...[...casts.values()].map((cast) => cast.length));
-  const all = useMemo(() => orderColumns([...dayColumns(project), ...(people > 0 ? [callsColumn(people)] : [])], columnOrder), [project, people, columnOrder]);
+  const all = useMemo(() => orderColumns(dayColumns(project, people), columnOrder), [project, people, columnOrder]);
   const columns = all.filter((column) => isShown(column.id));
   const hasCalls = columns.some((column) => column.id === "calls");
   const { widthOf, handle, headProps, headItems } = useColumnHeads("schedule", all, columns);
@@ -329,7 +329,7 @@ export function ScheduleTable() {
     const says = (
       <>
         <span className="table-slug">{day.date ? formatExcelDate(day.date, "ddd, mmm d") || day.date : "No date"}</span>
-        <span className="table-scene-meta">{[timed && (own.length > 0 ? `${formatClock(start)} to ${formatClock(end)}` : `Call ${formatClock(start)}`), countText(own, levels), !called && cast.map((one) => one.name).join(", ")].filter(Boolean).join(" · ")}</span>
+        <span className="table-scene-meta">{[timed && (own.length > 0 ? `${formatClock(project, start)} to ${formatClock(project, end)}` : `Call ${formatClock(project, start)}`), countText(own, levels), !called && cast.map((one) => one.name).join(", ")].filter(Boolean).join(" · ")}</span>
       </>
     );
     return (
@@ -351,9 +351,9 @@ export function ScheduleTable() {
           <td className="day-calls" onContextMenu={(e) => (e.preventDefault(), e.stopPropagation())}>
             <span className="day-people">
               {cast.map(({ name, call, own }) => (
-                <span key={name} title={`${name}, ${formatClock(clockMinutes(call))}`}>
+                <span key={name} title={`${name}, ${formatClock(project, clockMinutes(call))}`}>
                   <span>{name}</span>
-                  <span className={own ? undefined : "table-scene-meta"}>{formatClock(clockMinutes(call))}</span>
+                  <span className={own ? undefined : "table-scene-meta"}>{formatClock(project, clockMinutes(call))}</span>
                 </span>
               ))}
             </span>
@@ -367,7 +367,7 @@ export function ScheduleTable() {
   /** The end of an open day: when it is done and how long it was. */
   const wrapRow = ({ day, rows: own, end, shooting }: DayPlan) => (
     <tr className="day-wrap" onContextMenu={(e) => dayMenu(e, day)}>
-      {own.length > 0 && timed && <td className="pin">{formatClock(end)}</td>}
+      {own.length > 0 && timed && <td className="pin">{formatClock(project, end)}</td>}
       <td colSpan={columns.length - (own.length > 0 && timed ? 1 : 0)}>
         {own.length === 0 ? (
           <span className="table-scene-meta">Drag setups here from the list, or pick this day in Properties.</span>

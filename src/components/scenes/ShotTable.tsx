@@ -13,7 +13,7 @@ import { MenuRows, openContextMenu, openMenuAt, type ContextMenuItem } from "../
 import { pickKeys, type PickKeys } from "../../lib/picking";
 import * as edits from "../../model/edits";
 import { withFilmed } from "../../model/filmedColumns";
-import { formatEighths, sceneLength } from "../../model/pageLength";
+import { linedPages, sceneLength } from "../../model/pageLength";
 import { isChecked } from "../../model/customFields";
 import { nextPriority, nextStatus } from "../../model/shotList";
 import { sceneMinutes } from "../../model/setups";
@@ -396,7 +396,7 @@ export function ShotTable() {
                         {folded ? `${scene.shots.length} shots · ` : ""}
                         {minutes ? `Est. ${formatMinutes(minutes)}` : ""}
                         {minutes && length.lineCount ? " · " : ""}
-                        {length.lineCount ? `${formatEighths(length.eighths)} pgs` : ""}
+                        {length.lineCount ? linedPages(length.eighths) : ""}
                       </span>
                     </span>
                   </td>
@@ -438,7 +438,7 @@ export function ShotTable() {
         <span>
           {totalMinutes ? `Est. ${formatMinutes(totalMinutes)}` : ""}
           {totalMinutes && totalLength.lineCount ? " · " : ""}
-          {totalLength.lineCount ? `${formatEighths(totalLength.eighths)} pgs` : ""}
+          {totalLength.lineCount ? linedPages(totalLength.eighths) : ""}
         </span>
       </div>
     </div>

@@ -65,10 +65,6 @@
   background: var(--color-input);
 }
 
-.topbar-project:focus-within {
-  border-color: var(--color-accent);
-}
-
 .topbar-project-name {
   min-width: 0;
   max-width: 100%;
@@ -80,6 +76,12 @@
   font: inherit;
   text-align: center;
   text-overflow: ellipsis;
+}
+
+.topbar-saved {
+  flex: none;
+  color: var(--color-text-dim);
+  font-size: var(--font-size-sm);
 }
 
 .topbar-unsaved {
@@ -273,6 +275,22 @@
   border-left: 3px solid var(--color-unsaved);
   border-radius: var(--radius-md);
   background: var(--color-card);
+}
+
+/* Over the top of the page, which stays where it is. */
+.notice-area:not(:has(.notice:not(.notice-brief))) {
+  height: 0;
+  padding: 0;
+}
+
+.notice-brief {
+  position: relative;
+  z-index: 15;
+  align-self: center;
+  /* Under the tabs and the tools. */
+  margin-top: 5.25rem;
+  border-left-color: var(--color-accent);
+  box-shadow: var(--shadow-menu, 0 4px 16px rgb(0 0 0 / 0.35));
 }
 
 .notice button {

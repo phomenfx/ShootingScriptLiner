@@ -12,26 +12,12 @@ import * as edits from "../../model/edits";
 import { frameIdOf } from "../../model/sheets";
 import { sceneColor, setupColor } from "../../model/colors";
 import { colorSource, followColor, recolor } from "../../model/recolor";
+import { SWATCHES } from "../../model/colors";
 import { findSetup } from "../../model/setups";
 import type { ImageMark, Mark, Project } from "../../model/types";
 import { applyDrawing, drawing, useDrawing, useSheetRef } from "../../stores/drawing";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 import { useSessionStore } from "../../stores/sessionStore";
-
-export const SWATCHES = [
-  "#E53935",
-  "#FB8C00",
-  "#FDD835",
-  "#43A047",
-  "#00897B",
-  "#1E88E5",
-  "#3949AB",
-  "#8E24AA",
-  "#D81B60",
-  "#6D4C41",
-  "#757575",
-  "#212121",
-];
 
 type Selection = ReturnType<typeof useSessionStore.getState>["selection"];
 

@@ -23,6 +23,7 @@ import {
 import {
   clampPanelWidthPx,
   clampShare,
+  readShares,
   DEFAULT_PANEL_WIDTH_PX,
   DEFAULT_SHARE,
   defaultPanelPrefs,
@@ -453,7 +454,7 @@ export const usePrefsStore = create<PrefsState>()(
             placement: { ...d.placement, ...s.panels?.placement },
             swapSides: s.panels?.swapSides ?? d.swapSides,
             pageOnTop: s.panels?.pageOnTop === true,
-            share: { takes: clampShare("takes", s.panels?.share?.takes), page: clampShare("page", s.panels?.share?.page) },
+            share: readShares(s.panels?.share),
           },
         };
       },

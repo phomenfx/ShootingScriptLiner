@@ -29,10 +29,6 @@
   color: var(--color-text-dim);
 }
 
-.scene-search:focus-within {
-  border-color: var(--color-accent);
-}
-
 .scene-search input {
   flex: 1;
   min-width: 0;

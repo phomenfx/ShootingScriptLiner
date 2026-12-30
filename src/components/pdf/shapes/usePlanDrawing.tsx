@@ -9,6 +9,7 @@ import { inUsualStyle } from "../../../model/markDefaults";
 import type { ShapeMark } from "../../../model/types";
 import { applyDrawing, drawing } from "../../../stores/drawing";
 import { breakUndoGroup } from "../../../stores/projectStore";
+import { nextInShots } from "../../../commands";
 import { useSessionStore } from "../../../stores/sessionStore";
 import { ShapeGraphic } from "../ShapeGraphic";
 import { boxFrom, type Pt } from "./newShape";
@@ -125,7 +126,8 @@ export function usePlanDrawing(page: ShapePage, hits: ShapeHits) {
   const itemAt = (a: Pt, b: Pt, shift: boolean): ShapeMark => {
     const kind = tool === "room" ? "wall" : tool;
     const made = newItem(kind, a);
-    const item = kind === "actor" && nextActor ? { ...made, plan: { ...made.plan, label: nextActor } } : made;
+    const who = kind === "actor" && (nextActor ?? nextInShots());
+    const item = who ? { ...made, plan: { ...made.plan, label: who } } : made;
     if (isClick(a, b)) return putDown(item, a, shapes, wallReach);
     if (kind === "furniture") return { ...item, ...boxFrom(a, b, shift) };
     // Pressed where it stands and dragged to where it looks.

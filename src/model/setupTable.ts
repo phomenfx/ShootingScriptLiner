@@ -169,7 +169,7 @@ const ORDER_COLUMNS: SetupColumn[] = [
     readOnly: true,
     read: (project, _s, setup) => {
       const start = setupStarts(project).get(setup.id);
-      return { text: start === undefined ? "" : formatClock(start) };
+      return { text: start === undefined ? "" : formatClock(project, start) };
     },
   },
   {

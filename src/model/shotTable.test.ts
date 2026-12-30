@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createProject, createScene, createShot } from "./defaults";
 import { findShot } from "./edits";
-import { parseCellBlock, parseMinutes, pasteRows, TABLE_COLUMNS, tableRows } from "./shotTable";
+import { formatClock, parseCellBlock, parseClock, parseMinutes, pasteRows, TABLE_COLUMNS, tableRows } from "./shotTable";
 import type { Project } from "./types";
 
 function sample(): Project {
@@ -71,5 +71,20 @@ describe("pasting and filters", () => {
     expect(rows[0]!.shots.map((s) => s.id)).toEqual(["a"]);
     expect(rows[0]!.hiddenByFilter).toBe(1);
     expect(tableRows(sample(), "alice", [], TABLE_COLUMNS)[0]!.shots.map((s) => s.id)).toEqual(["b"]);
+  });
+});
+
+describe("times of day", () => {
+  it("are shown on the project's clock", () => {
+    const project = createProject();
+    const on24 = { ...project, settings: { ...project.settings, general: { ...project.settings.general, clock: "24" as const } } };
+    expect([0, 520, 720, 1291, 1500].map((minutes) => formatClock(project, minutes))).toEqual(["12:00 AM", "8:40 AM", "12:00 PM", "9:31 PM", "1:00 AM"]);
+    expect([0, 520, 720, 1291, 1500].map((minutes) => formatClock(on24, minutes))).toEqual(["00:00", "08:40", "12:00", "21:31", "01:00"]);
+  });
+
+  it("can be typed either way", () => {
+    const typed = { "9:30 am": "09:30", "9:30PM": "21:30", "930": "09:30", "930p": "21:30", "21:30": "21:30", "2130": "21:30", "7": "07:00", "12 am": "00:00", "12:15 p.m.": "12:15", "8.45": "08:45" };
+    for (const [text, time] of Object.entries(typed)) expect([text, parseClock(text)]).toEqual([text, time]);
+    for (const text of ["", "noon", "25:00", "9:75", "13 pm", "0 am"]) expect([text, parseClock(text)]).toEqual([text, undefined]);
   });
 });

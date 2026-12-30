@@ -86,6 +86,25 @@ export const appearanceSection = ({ prefs }: SettingsParts): Section => ({
       ),
     },
     {
+      label: "In an upright window",
+      hint: "Whether the page is under or over the side panels when the window is taller than wide.",
+      control: (
+        <Segmented
+          value={prefs.panels.pageOnTop ? "top" : "bottom"}
+          options={[
+            { value: "bottom", label: "Panels on top" },
+            { value: "top", label: "Page on top" },
+          ]}
+          onChange={(at) => prefs.setPageOnTop(at === "top")}
+        />
+      ),
+    },
+    {
+      label: "Outliner color highlights",
+      hint: "Tints scenes and setups with their color in the Outliner, the schedule and On set.",
+      control: <input type="checkbox" checked={prefs.rowColors} onChange={(e) => prefs.setRowColors(e.target.checked)} />,
+    },
+    {
       label: "Floating action bar",
       hint: "Color, copy, paste, link, duplicate, split, lock and delete beside the selected mark.",
       control: (

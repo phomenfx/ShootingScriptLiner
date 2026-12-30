@@ -38,6 +38,7 @@ import { ScriptActionBar } from "./ScriptActionBar";
 import { ScriptTextBlock } from "./ScriptTextBlock";
 import { useShapeGestures } from "./shapes/useShapeGestures";
 import { useAlignGuides } from "./useAlignGuides";
+import { useObstacles } from "./useObstacles";
 import { pullBox, useMarkDrag } from "./useMarkDrag";
 
 type Props = {
@@ -569,6 +570,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
     mark.page === pageNum && (mark.kind === "line" ? lines.some((line) => line.id === mark.id) : mark.kind !== "text" || placedNotes.some((note) => note.text.id === mark.id));
   const barMarks = firstSelected?.page === pageNum ? selectedIds.flatMap((id) => markById.get(id) ?? []).filter(isShown) : [];
   const bar = barBounds(v2Project, project, barMarks, ptPerPx);
+  const obstacles = useObstacles({ project: v2Project, drawn: project, pageNum, labels: placedLabels, selectedIds, ptPerPx, width, height, onScript, wanted: !!bar && showActionBar });
 
   return (
     <>
@@ -674,6 +676,7 @@ export function AnnotationLayer({ pageNum, width, height }: Props) {
         shotId={barLine?.shotId ?? barNote?.text.shotId ?? (firstSelected && firstSelected.kind !== "image" ? firstSelected.shotId : undefined)}
         isLine={Boolean(barLine) && selectedIds.length === 1}
         bounds={scaleBox(bar, 1 / ptPerPx)}
+        obstacles={obstacles}
         pageWidth={width}
         pageHeight={height}
       />

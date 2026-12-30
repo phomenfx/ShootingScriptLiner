@@ -610,6 +610,8 @@ export type ProjectSettings = {
     additionalInfoStyle: "parens" | "hyphen";
     newShotColor: string;
     newShotPriority: string;
+    /** Times of day as 14:30. Unset: 2:30 PM. */
+    clock?: "24";
     /** Status key new shots start with (planned unless changed). */
     newShotStatus?: string;
   };

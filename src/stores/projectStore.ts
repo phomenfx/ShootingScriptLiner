@@ -24,6 +24,8 @@ type ProjectState = {
   project: Project;
   /** The project as last saved or opened. The project is unsaved when it differs. */
   savedProject: Project;
+  /** When it was last saved to a file, since it was opened. */
+  savedAt?: Date;
   /** With `revised`, those shots count as changed for the revision, not the ones the edit touches. */
   apply: (edit: Edit, revised?: string[]) => void;
 };
@@ -95,7 +97,7 @@ const history = () => useProjectStore.temporal.getState();
 /** Replaces the whole project (New, Open). Clears undo history; the result counts as saved. */
 export function replaceProject(project: Project): void {
   history().pause();
-  useProjectStore.setState({ project, savedProject: project });
+  useProjectStore.setState({ project, savedProject: project, savedAt: undefined });
   history().resume();
   history().clear();
   breakUndoGroup();
@@ -133,7 +135,7 @@ export function markProjectUnsaved(): void {
 
 export function markProjectSaved(): void {
   history().pause();
-  useProjectStore.setState((state) => ({ savedProject: state.project }));
+  useProjectStore.setState((state) => ({ savedProject: state.project, savedAt: new Date() }));
   history().resume();
 }
 

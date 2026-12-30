@@ -190,8 +190,8 @@ describe("page length", () => {
     ];
     const a = shotLength(project, "a");
     expect(a).toEqual({ lineCount: 3, pages: [1, 2], eighths: 7 });
-    expect(describeLength(a)).toBe("3 lines · pages 1–2 · 7/8 pgs");
-    expect(describeLength(shotLength(project, "b"))).toBe("1 line · page 2 · 1 pgs");
+    expect(describeLength(a)).toBe("3 lines · pages 1–2 · 7/8 pgs lined");
+    expect(describeLength(shotLength(project, "b"))).toBe("1 line · page 2 · 1 pgs lined");
     expect(describeLength(shotLength(project, "nobody"))).toBe("Not on script");
   });
 

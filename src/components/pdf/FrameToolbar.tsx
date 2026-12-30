@@ -15,7 +15,7 @@ import { SHAPE_ICONS } from "./ScriptToolbar";
 const ICON = { size: 17, strokeWidth: 1.75 } as const;
 
 // Tools the script's toolbar has too are in the same order as there.
-const FIRST: { id: ActiveTool; label: string; Icon: typeof Pencil; key?: ScriptTool }[] = [
+const FIRST: { id: ActiveTool; label: string; Icon: typeof Pencil; key?: ScriptTool; /** What the icon alone would not say. */ hint?: string }[] = [
   { id: "select", label: "Select", Icon: MousePointer2, key: "select" },
   { id: "text", label: "Text", Icon: Type, key: "text" },
 ];
@@ -28,8 +28,8 @@ const TOOLS: typeof FIRST = [
 /** For what the camera and people do. Only frames have them. */
 const MOVES: typeof TOOLS = [
   { id: "arrow", label: "Arrow", Icon: ArrowUpRight },
-  { id: "push", label: "Push in: a box around where the camera ends", Icon: Minimize2 },
-  { id: "pull", label: "Pull out: a box around where the camera starts", Icon: Maximize2 },
+  { id: "push", label: "Push in", hint: "A box around where the camera ends", Icon: Minimize2 },
+  { id: "pull", label: "Pull out", hint: "A box around where the camera starts", Icon: Maximize2 },
 ];
 
 export function FrameToolbar() {
@@ -49,9 +49,10 @@ export function FrameToolbar() {
     ...SHAPE_KINDS.map((kind) => ({ key: kind, label: choiceLabel("shape", kind), Icon: SHAPE_ICONS[kind]!, on: tool === "shape" && shapeKind === kind, pick: () => setShapeKind(kind) })),
   ];
   const buttons = (tools: typeof TOOLS) =>
-    tools.map(({ id, label, Icon, key }) => (
-      <button key={id} type="button" className={tool === id ? "script-tool on" : "script-tool"} aria-pressed={tool === id} aria-label={label} title={key ? `${label} (${formatToolKeyDisplay(binds[key])})` : label} onClick={() => setActiveTool(id)}>
+    tools.map(({ id, label, Icon, key, hint }) => (
+      <button key={id} type="button" className={[hint ? "plan-tool" : "script-tool", tool === id && "on"].filter(Boolean).join(" ")} aria-pressed={tool === id} aria-label={label} title={hint ? `${label}: ${hint}` : key ? `${label} (${formatToolKeyDisplay(binds[key])})` : label} onClick={() => setActiveTool(id)}>
         <Icon {...ICON} />
+        {hint && <span>{label}</span>}
       </button>
     ));
   return (
@@ -90,9 +91,10 @@ export function FrameToolbar() {
         ))}
       </span>
       <span className="script-spacer" />
-      <label className="ghost-check" title="Ghost: shows the frame before this one faintly, to draw over">
+      <label className="ghost-check" title="Shows the frame before this one faintly, to draw over">
         <input type="checkbox" aria-label="Show the frame before faintly" checked={trace} onChange={(e) => setTraceFrame(e.target.checked)} />
         <Ghost {...ICON} aria-hidden="true" />
+        <span>Ghost</span>
       </label>
     </div>
   );
