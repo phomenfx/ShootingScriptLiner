@@ -1,15 +1,12 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import {
-  Search,
-  X,
-} from "lucide-react";
-import { useEffect, useRef, useState, } from "react";
+import { Search, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { loadBundledFonts } from "../../lib/fonts";
 import { useSessionStore } from "../../stores/sessionStore";
-import type { Section } from "./fields";
-import { columnsSection, generalSection, shotsSection, suggestionsSection, coverageSection, scriptDrawingSection } from "./projectSections";
-import { captionsSection, markDefaultsSection } from "./markSections";
-import { appearanceSection, autosaveSection, interactionSection, performanceSection, shortcutsSection, settingsFileSection, aboutSection } from "./preferenceSections";
+import { ProfileMenu } from "./ProfileMenu";
+import { found, saysSo, wordsOf } from "./search";
+import { settingsSections } from "./sections";
+import { SetRow } from "./SetRow";
 import { useSettingsParts } from "./useSettingsParts";
 
 export function SettingsDialog() {
@@ -26,34 +23,11 @@ export function SettingsDialog() {
   }, [open]);
 
   const parts = useSettingsParts();
-  const sections: Section[] = [
-    generalSection(parts),
-    shotsSection(parts),
-    columnsSection(parts),
-    suggestionsSection(parts),
-    captionsSection(parts),
-    markDefaultsSection(parts),
-    scriptDrawingSection(parts),
-    appearanceSection(parts),
-    autosaveSection(parts),
-    interactionSection(parts),
-    coverageSection(parts),
-    performanceSection(parts),
-    shortcutsSection(),
-    settingsFileSection(),
-    aboutSection(),
-  ];
-
-  const needle = query.trim().toLowerCase();
-  const shown = sections
-    .map((section) => ({
-      ...section,
-      rows:
-        !needle || section.title.toLowerCase().includes(needle)
-          ? section.rows
-          : section.rows.filter((row) => `${row.label} ${row.hint ?? ""}`.toLowerCase().includes(needle)),
-    }))
-    .filter((section) => section.rows.length > 0);
+  const sections = settingsSections(parts);
+  const find = wordsOf(query);
+  const shown = found(sections, find);
+  // A search can leave out the section that was being read.
+  const at = shown.some((section) => section.id === active) ? active : shown[0]?.id;
 
   const jumpTo = (id: string) => {
     setActive(id);
@@ -102,8 +76,9 @@ export function SettingsDialog() {
           </header>
           <div className="settings-body">
             <nav className="settings-nav" aria-label="Settings sections">
+              <ProfileMenu parts={parts} />
               {(["Project", "Preferences"] as const).map((group) => (
-                <div key={group}>
+                <div key={group} className="settings-nav-list">
                   <p className="settings-nav-group">
                     {group}
                     <span>{group === "Project" ? "Saved in the project file" : "Saved in this browser"}</span>
@@ -114,7 +89,7 @@ export function SettingsDialog() {
                       <button
                         key={section.id}
                         type="button"
-                        className={section.id === active ? "on" : undefined}
+                        className={section.id === at ? "on" : undefined}
                         disabled={!shown.some((sh) => sh.id === section.id)}
                         onClick={() => jumpTo(section.id)}
                       >
@@ -130,16 +105,11 @@ export function SettingsDialog() {
               {shown.map((section) => (
                 <section key={section.id} id={`settings-${section.id}`} className="settings-section-block">
                   <h3>
-                    {section.title} <span>{section.group}</span>
+                    {section.title} <span>{section.saved ?? section.group}</span>
                   </h3>
                   {section.intro && <p className="settings-intro">{section.intro}</p>}
                   {section.rows.map((row) => (
-                    <div className={`set-row${row.stacked ? " set-row-stacked" : ""}`} key={row.label}>
-                      <span className="set-label" title={row.hint}>
-                        {row.label}
-                      </span>
-                      <div className="set-control">{row.control}</div>
-                    </div>
+                    <SetRow key={row.label} row={row} find={find} opened={find.length > 0 && !saysSo(find, section, row)} />
                   ))}
                 </section>
               ))}

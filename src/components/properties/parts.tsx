@@ -143,7 +143,7 @@ export function TextInput({ value, label, placeholder, suggestions, multiline, g
  * change moves things around (scene and shot numbers). Escape puts it back. A
  * date applies as soon as its year is typed or it is picked from the calendar.
  */
-export function CommitInput({ value, label, placeholder, auto, type = "text", onCommit }: { value: string; label: string; placeholder?: string; auto?: boolean; type?: "text" | "date"; onCommit: (value: string) => void }) {
+export function CommitInput({ id, value, label, placeholder, auto, type = "text", onCommit }: { id?: string; value: string; label: string; placeholder?: string; auto?: boolean; type?: "text" | "date"; onCommit: (value: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     // A counted number typed as it is still commits, so it can be fixed in place.
@@ -152,6 +152,7 @@ export function CommitInput({ value, label, placeholder, auto, type = "text", on
   };
   return (
     <input
+      id={id}
       className={`pf-input${auto && draft === null ? " pf-input-auto" : ""}`}
       type={type}
       aria-label={label}

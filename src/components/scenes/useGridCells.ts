@@ -10,6 +10,7 @@ import type { Edit } from "../../model/edits";
 import { endTag, joined, parseCellBlock, pasteRows, splitTags, type TableColumn } from "../../model/shotTable";
 import { rememberingTags } from "../../model/suggestions";
 import type { Project, Scene } from "../../model/types";
+import { listsForNew } from "../../model/profiles";
 import { usePrefsStore } from "../../stores/prefsStore";
 
 export type Cell = { rowId: string; columnId: string };
@@ -84,7 +85,7 @@ export function useGridCells<Row>({ project, rowIds, columns, find, select, isPi
 
   const columnOf = (id: string) => columns.find((c) => c.id === id);
   const cellOf = (cell: Cell) => gridRef.current?.querySelector(`[data-cell="${cell.rowId}:${cell.columnId}"]`);
-  const remembering = (edit: Edit) => rememberingTags(edit, usePrefsStore.getState().suggestionDefaults);
+  const remembering = (edit: Edit) => rememberingTags(edit, listsForNew(usePrefsStore.getState()));
   const canClear = (column: TableColumn<Row>) => !!column.write && !column.readOnly && (!column.cycles || column.cycles === "check");
 
   const activate = (cell: Cell, keys?: PickKeys) => {

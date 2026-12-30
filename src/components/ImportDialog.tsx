@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import * as commands from "../commands";
 import { guessMapping, importFields, parseTable, planImport, rememberMapping, turnedOffHeaders, type ImportField, type ImportMode } from "../model/shotImport";
 import { rememberingTags } from "../model/suggestions";
+import { listsForNew } from "../model/profiles";
 import { usePrefsStore } from "../stores/prefsStore";
 import { useProjectWhile } from "../stores/drawing";
 import { breakUndoGroup, useProjectStore } from "../stores/projectStore";
@@ -65,7 +66,7 @@ export function ImportDialog() {
     breakUndoGroup();
     // The column choices are remembered with the project for the next import.
     useProjectStore.getState().apply((current) => {
-      const next = rememberingTags((p) => planImport(p, rows, used, mode).project, usePrefsStore.getState().suggestionDefaults)(current);
+      const next = rememberingTags((p) => planImport(p, rows, used, mode).project, listsForNew(usePrefsStore.getState()))(current);
       return { ...next, settings: { ...next.settings, importMapping: rememberMapping(remembered, header, plan.mapping, off, next.settings.customFields) } };
     });
     breakUndoGroup();

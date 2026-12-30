@@ -96,7 +96,7 @@ export function setSelectionAsDefault(): void {
   applyDrawing(updateSettings((s) => markAsDefaults(s, mark)));
   breakUndoGroup();
   const what = mark.kind === "shape" && isPlanKind(mark.shape) ? `${PLAN_NAMES[mark.shape].toLowerCase()} items` : mark.kind === "line" ? "lines" : mark.kind === "text" ? "notes" : mark.kind === "shape" && mark.shape === "highlight" ? "highlights" : "shapes";
-  session().flashNotice(`New ${what} will start with this style (Settings > Mark defaults).`);
+  session().flashNotice(`New ${what} will start with this style (Settings > New lines and notes).`);
 }
 
 /** Whether a page is at least partly on screen. */

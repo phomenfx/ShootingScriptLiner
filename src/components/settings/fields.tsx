@@ -8,16 +8,37 @@ import { tuneLabel, type TuneField } from "../../lib/strokeGeometry";
 import { editStrokeTune, tunePercent } from "../../model/segments";
 import { usePrefsStore } from "../../stores/prefsStore";
 
-export type Row = { label: string; control: ReactNode; hint?: string; stacked?: boolean };
+export type Row = {
+  label: string;
+  /** The box or button. Given the id its label points to, and the words being searched for. */
+  control: (id: string, find: string[]) => ReactNode;
+  /** A gray line under the label. */
+  hint?: string;
+  /** The longer story, opened with the ? beside the label. */
+  help?: string;
+  /** What else a search finds this by: its choices, and other words for it. */
+  words?: string[];
+  /** The control goes under the label, over the full width. */
+  stacked?: boolean;
+  /** A list that is folded away, and how many are in it. */
+  count?: number;
+};
 export type Section = {
   id: string;
   group: "Project" | "Preferences";
   title: string;
   icon: ReactNode;
+  /** Said after the title, where it is saved somewhere else than its group. */
+  saved?: string;
   /** A line of help under the title. */
   intro?: string;
   rows: Row[];
 };
+
+/** A box to tick. Its label ticks it too. */
+export const Tick = ({ id, checked, onChange }: { id: string; checked: boolean; onChange: (checked: boolean) => void }) => (
+  <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+);
 
 export function Segmented<T extends string | number>({
   value,
@@ -52,7 +73,7 @@ export function strokeTuneRow(stroke: LineDefaults["stroke"], field: TuneField, 
     return {
       label,
       hint: "Which side the wavy strand sits on, looking along the line.",
-      control: (
+      control: () => (
         <Segmented
           value={stroke.waveSide ?? "right"}
           options={[
@@ -67,8 +88,9 @@ export function strokeTuneRow(stroke: LineDefaults["stroke"], field: TuneField, 
   return {
     label,
     hint: tuneHint(field),
-    control: (
+    control: (id) => (
       <NumberField
+        id={id}
         value={tunePercent(stroke, field)}
         min={25}
         step={5}
@@ -86,11 +108,12 @@ export function tuneHint(field: TuneField): string {
 }
 
 /** A number in Settings. Unit "len" is a length stored in points, shown in the chosen unit. */
-export function NumberField(props: { value: number; min: number; max?: number; step?: number; unit?: string; onChange: (value: number) => void }) {
+export function NumberField(props: { id?: string; /** When it has no label of its own. */ label?: string; value: number; min: number; max?: number; step?: number; unit?: string; onChange: (value: number) => void }) {
   const u = usePrefsStore((s) => s.lengthUnit);
   if (props.unit !== "len") return <PlainNumberField {...props} />;
   return (
     <PlainNumberField
+      id={props.id}
       value={fromPoints(props.value, u)}
       min={fromPoints(props.min, u)}
       max={props.max === undefined ? undefined : fromPoints(props.max, u)}
@@ -102,6 +125,8 @@ export function NumberField(props: { value: number; min: number; max?: number; s
 }
 
 export function PlainNumberField({
+  id,
+  label,
   value,
   min,
   max,
@@ -109,6 +134,8 @@ export function PlainNumberField({
   unit,
   onChange,
 }: {
+  id?: string;
+  label?: string;
   value: number;
   min: number;
   /** Leave out for no upper limit. */
@@ -120,6 +147,8 @@ export function PlainNumberField({
   return (
     <span className="set-number">
       <input
+        id={id}
+        aria-label={label}
         type="number"
         value={value}
         min={min}
@@ -147,17 +176,19 @@ export function CaptionPreview({ style, children }: { style: { font: string; bol
 }
 
 export function FontField({
+  id,
   style,
   fonts,
   onChange,
 }: {
+  id: string;
   style: { font: string; sizePt: number; bold: boolean };
   fonts: { value: string; label: string }[];
   onChange: (patch: { font?: string; sizePt?: number; bold?: boolean }) => void;
 }) {
   return (
     <span className="set-inline">
-      <select value={style.font} onChange={(e) => onChange({ font: e.target.value })}>
+      <select id={id} value={style.font} onChange={(e) => onChange({ font: e.target.value })}>
         {!fonts.some((font) => font.value === style.font) && <option value={style.font}>{style.font}</option>}
         {fonts.map((font) => (
           <option key={font.value} value={font.value}>
@@ -165,7 +196,7 @@ export function FontField({
           </option>
         ))}
       </select>
-      <NumberField value={style.sizePt} min={4} max={96} unit="pt" onChange={(sizePt) => onChange({ sizePt })} />
+      <NumberField label="Font size" value={style.sizePt} min={4} max={96} unit="pt" onChange={(sizePt) => onChange({ sizePt })} />
       <label className="set-check">
         <input type="checkbox" checked={style.bold} onChange={(e) => onChange({ bold: e.target.checked })} />
         Bold
@@ -178,16 +209,18 @@ export function EndingField({ value, onChange }: { value: Ending; onChange: (val
   return (
     <span className="set-inline set-ending">
       <EndingPicker label="Ending shape" value={value} onChange={(type) => onChange({ ...value, type })} />
-      <NumberField value={value.sizePct} min={50} step={10} unit="%" onChange={(sizePct) => onChange({ ...value, sizePct })} />
+      <NumberField label="Size of the ending" value={value.sizePct} min={50} step={10} unit="%" onChange={(sizePct) => onChange({ ...value, sizePct })} />
       <FillToggle label="Fill the ending" value={value} onChange={(filled) => onChange({ ...value, filled })} />
     </span>
   );
 }
 
 export function TagsField({
+  id,
   tags,
   onChange,
 }: {
+  id: string;
   tags: { key: string; label: string }[];
   onChange: (tags: { key: string; label: string }[]) => void;
 }) {
@@ -212,6 +245,7 @@ export function TagsField({
         </span>
       ))}
       <input
+        id={id}
         placeholder="Add tag…"
         aria-label="Add tag"
         value={draft}
@@ -229,7 +263,7 @@ export function TagsField({
 }
 
 /** A list of plain values (a field's dropdown): remove with ×, add by typing and Enter. */
-export function ValueListField({ values, label, onChange }: { values: string[]; label: string; onChange: (values: string[]) => void }) {
+export function ValueListField({ id, values, label, onChange }: { id?: string; values: string[]; label: string; onChange: (values: string[]) => void }) {
   const [draft, setDraft] = useState("");
   const add = () => {
     const parts = draft.split(";").map((p) => p.trim()).filter(Boolean);
@@ -249,6 +283,7 @@ export function ValueListField({ values, label, onChange }: { values: string[]; 
         </span>
       ))}
       <input
+        id={id}
         placeholder="Add…"
         aria-label={`Add to ${label}`}
         value={draft}

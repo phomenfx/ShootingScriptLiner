@@ -1,29 +1,27 @@
-/** Settings saved in the project: general, shots, suggestions and the script. */
+/** Settings saved in the project: general, shots, shooting days, columns and lists. */
 import { ColorInput } from "../ColorInput";
 import { FIELD_GROUPS, fieldOn } from "../../model/shotFields";
-import { isCustomId } from "../../model/customFields";
 import { allColumns, TABLE_COLUMNS } from "../../model/shotTable";
-import { CAST_ADDED, castInUse, defaultsFromProject, PROJECT_ONLY, projectOnlyLists, remembersTyped, SUGGESTION_FIELDS, suggestionsFor } from "../../model/suggestions";
+import { CAST_ADDED, castInUse, PROJECT_ONLY, remembersTyped, SUGGESTION_FIELDS, suggestionsFor } from "../../model/suggestions";
 import { clearRevisionTags, REVISION_COLORS, revisionColor } from "../../model/revisions";
-import {
-  BookOpen,
-  Clapperboard,
-  Columns3,
-  FileText,
-  Film,
-  ListPlus,
-} from "lucide-react";
+import { CalendarDays, Clapperboard, Columns3, FileText, Film, ListPlus } from "lucide-react";
 import { CustomColumns } from "./CustomColumns";
 import { PatternsField } from "./PatternsField";
 import { formatExcelDate } from "../../lib/dateFormat";
-import { setName, } from "../../model/edits";
+import { DEFAULT_COLOR, SWATCHES } from "../../model/colors";
+import { BUILT_IN_PATTERNS } from "../../model/coveragePatterns";
+import { setName } from "../../model/edits";
 import { setShotIdStyle } from "../../model/numbering";
-import { choiceEntries, } from "../../model/registry";
+import { choiceEntries } from "../../model/registry";
 import type { Project } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
-import { useSessionStore } from "../../stores/sessionStore";
-import { DATE_CODES, } from "./texts";
-import { Segmented, NumberField, TagsField, ValueListField, type Section } from "./fields";
+import { listsForNew } from "../../model/profiles";
+import { DAY_START, LUNCH } from "../../model/schedule";
+import { RATINGS } from "../../model/takes";
+import { ClockInput } from "../properties/ClockInput";
+import { CommitInput } from "../properties/parts";
+import { DATE_CODES } from "./texts";
+import { Segmented, NumberField, TagsField, Tick, ValueListField, type Section } from "./fields";
 import type { SettingsParts } from "./useSettingsParts";
 
 const icon = { size: 15, strokeWidth: 1.75 } as const;
@@ -36,35 +34,79 @@ export const generalSection = ({ project, apply, s, setGeneral, setCaptions }: S
   rows: [
     {
       label: "Project name",
-      control: <input type="text" className="set-wide" value={project.name} onChange={(e) => apply(setName(e.target.value))} />,
-    },
-    {
-      label: "Default color",
-      hint: "New lines and shapes start with this color (notes use Note color). New scenes take the next color in the color bar until you choose one here. The color bar sets it too, when nothing is selected.",
-      control: (
-        <span className="set-color">
-          <ColorInput value={s.general.newShotColor} onChange={(color) => setGeneral({ newShotColor: color })} />
-          {s.general.newShotColor}
-        </span>
-      ),
+      words: ["title", "film"],
+      control: (id) => <input id={id} type="text" className="set-wide" value={project.name} onChange={(e) => apply(setName(e.target.value))} />,
     },
     {
       label: "Date format",
-      hint: "Shown in captions and the lined PDF. The shot list CSV always writes YYYY-MM-DD.",
-      control: (
+      hint: "In captions and on what you print.",
+      help: `${DATE_CODES}\nThe shot list CSV always writes YYYY-MM-DD.`,
+      words: ["day", "month", "year"],
+      control: (id) => (
         <span className="set-inline">
-          <input type="text" className="set-short" value={s.captions.dateFormat} onChange={(e) => setCaptions({ dateFormat: e.target.value })} />
-          <span className="set-help" title={DATE_CODES} aria-label={`Date codes: ${DATE_CODES}`}>
-            ?
-          </span>
+          <input id={id} type="text" className="set-short" value={s.captions.dateFormat} onChange={(e) => setCaptions({ dateFormat: e.target.value })} />
           <span className="set-preview">{formatExcelDate("2012-03-14", s.captions.dateFormat) || "—"}</span>
         </span>
       ),
     },
     {
+      label: "Color for new scenes",
+      hint: "Shots and setups follow their scene.",
+      words: ["Next in the color bar", "Always one color", "default color", "colour", "swatch"],
+      control: (id) => {
+        const one = s.general.newShotColor.toLowerCase() !== DEFAULT_COLOR.toLowerCase();
+        return (
+          <span className="set-inline">
+            <select id={id} value={one ? "one" : "next"} onChange={(e) => setGeneral({ newShotColor: e.target.value === "one" ? SWATCHES[1]! : DEFAULT_COLOR })}>
+              <option value="next">Next in the color bar</option>
+              <option value="one">Always one color</option>
+            </select>
+            {one && (
+              <span className="set-color">
+                <ColorInput value={s.general.newShotColor} onChange={(color) => setGeneral({ newShotColor: color })} />
+                {s.general.newShotColor}
+              </span>
+            )}
+          </span>
+        );
+      },
+    },
+  ],
+});
+
+/** Days without their own times and words use these. */
+export const daysSection = ({ project, s, setDays, setGeneral }: SettingsParts): Section => ({
+  id: "days",
+  group: "Project",
+  title: "Shoot days",
+  icon: <CalendarDays {...icon} />,
+  rows: [
+    {
+      label: "Usual call time",
+      hint: "New days start here. Left empty, they start like the day before.",
+      words: ["start", "morning", "schedule"],
+      control: (id) => (
+        <span className="set-inline set-time">
+          <ClockInput id={id} project={project} label="Usual call time" value={s.days?.call} usual={DAY_START} onChange={(call) => setDays({ call: call || undefined })} />
+        </span>
+      ),
+    },
+    {
+      label: "Usual lunch",
+      hint: "Used when you add Lunch to a day on the Schedule.",
+      words: ["meal", "break", "time block", "schedule"],
+      control: (id) => (
+        <span className="set-inline set-time">
+          <ClockInput id={id} project={project} label="When lunch starts" value={s.days?.lunchAt} usual={LUNCH.at} onChange={(lunchAt) => setDays({ lunchAt: lunchAt || undefined })} />
+          <NumberField label="How long lunch is" value={s.days?.lunchMinutes ?? LUNCH.minutes} min={5} max={240} step={5} unit="min" onChange={(lunchMinutes) => setDays({ lunchMinutes })} />
+        </span>
+      ),
+    },
+    {
       label: "Clock",
-      hint: "How start times and call times are shown. Either can be typed.",
-      control: (
+      hint: "Used wherever a time shows. Either can be typed.",
+      words: ["2:30 PM", "14:30", "12 hour", "24 hour", "military", "time"],
+      control: () => (
         <Segmented
           value={s.general.clock ?? "12"}
           options={[
@@ -73,6 +115,27 @@ export const generalSection = ({ project, apply, s, setGeneral, setCaptions }: S
           ]}
           onChange={(clock) => setGeneral({ clock: clock === "24" ? "24" : undefined })}
         />
+      ),
+    },
+    {
+      label: "Take ratings",
+      hint: "Your words for them, best to worst.",
+      words: [...RATINGS.map(({ label }) => label), "on set", "circle"],
+      control: () => (
+        <span className="set-inline set-ratings">
+          {RATINGS.map(({ value, label }) => (
+            <CommitInput
+              key={value}
+              label={`Your word for ${label}`}
+              value={s.days?.ratings?.[value] ?? label}
+              onCommit={(word) => {
+                const { [value]: _before, ...rest } = s.days?.ratings ?? {};
+                const ratings = word && word !== label ? { ...rest, [value]: word } : rest;
+                setDays({ ratings: Object.keys(ratings).length > 0 ? ratings : undefined });
+              }}
+            />
+          ))}
+        </span>
       ),
     },
   ],
@@ -85,41 +148,37 @@ export const shotsSection = ({ s, set, setGeneral }: SettingsParts): Section => 
   icon: <Film {...icon} />,
   rows: [
     {
-      label: "Shot IDs",
-      hint: "Shots count on in list order unless you type a Shot # (gaps like 1A, 1C are fine). Switching converts typed numbers too.",
-      control: (
+      label: "Shot numbers",
+      hint: "Counted in list order, unless you type one.",
+      help: "Gaps like 1A, 1C are fine. Switching changes the numbers you typed too.",
+      words: ["Letters", "1A", "1B", "Numbers", "1.1", "1.2", "shot IDs", "naming"],
+      control: () => (
         <Segmented
           value={s.general.shotIdStyle}
           options={[
-            { value: "letter", label: "Letters · 1A, 1B" },
-            { value: "decimal", label: "Numbers · 1.1, 1.2" },
+            { value: "letter", label: "Letters, 1A" },
+            { value: "decimal", label: "Numbers, 1.1" },
           ]}
           onChange={(shotIdStyle) => useProjectStore.getState().apply((p) => setShotIdStyle(p, shotIdStyle))}
         />
       ),
     },
     {
-      label: "Script revisions",
-      hint: "For scripts that go out in colored revision pages. While on, shots that are added or changed, or whose lines change, get the current revision's color tag. After Update script, only shots whose own text changed get it, not those that moved down the page.",
-      control: (
-        <label className="set-inline">
-          <input
-            type="checkbox"
-            checked={!!s.revisions?.enabled}
-            onChange={(e) => set((p) => ({ ...p, revisions: { current: p.revisions?.current ?? "white", enabled: e.target.checked } }))}
-          />
-          Track revisions
-        </label>
-      ),
+      label: "Track script revisions",
+      hint: "For scripts that go out in colored pages.",
+      help: "While on, shots that are added or changed, or whose lines change, get the current revision's color tag. After Update script, only shots whose own text changed get it, not those that moved down the page.",
+      words: ["revision", ...REVISION_COLORS.map((r) => r.label)],
+      control: (id) => <Tick id={id} checked={!!s.revisions?.enabled} onChange={(enabled) => set((p) => ({ ...p, revisions: { current: p.revisions?.current ?? "white", enabled } }))} />,
     },
     ...(s.revisions?.enabled
       ? [
           {
             label: "Current revision",
-            control: (
+            words: REVISION_COLORS.map((r) => r.label),
+            control: (id: string) => (
               <span className="set-inline">
-                <span className="revision-chip" style={{ background: revisionColor(s.revisions.current) }} />
-                <select value={s.revisions.current} onChange={(e) => set((p) => ({ ...p, revisions: { enabled: true, current: e.target.value } }))}>
+                <span className="revision-chip" style={{ background: revisionColor(s.revisions!.current) }} />
+                <select id={id} value={s.revisions!.current} onChange={(e) => set((p) => ({ ...p, revisions: { enabled: true, current: e.target.value } }))}>
                   {REVISION_COLORS.map((r) => (
                     <option key={r.key} value={r.key}>
                       {r.label}
@@ -136,8 +195,9 @@ export const shotsSection = ({ s, set, setGeneral }: SettingsParts): Section => 
       : []),
     {
       label: "New shot status",
-      control: (
-        <select value={s.general.newShotStatus ?? "planned"} onChange={(e) => setGeneral({ newShotStatus: e.target.value })}>
+      words: choiceEntries("status", s.lists).map((entry) => entry.label),
+      control: (id) => (
+        <select id={id} value={s.general.newShotStatus ?? "planned"} onChange={(e) => setGeneral({ newShotStatus: e.target.value })}>
           {choiceEntries("status", s.lists).map((entry) => (
             <option key={entry.key} value={entry.key}>
               {entry.label}
@@ -148,8 +208,9 @@ export const shotsSection = ({ s, set, setGeneral }: SettingsParts): Section => 
     },
     {
       label: "New shot priority",
-      control: (
-        <select value={s.general.newShotPriority} onChange={(e) => setGeneral({ newShotPriority: e.target.value })}>
+      words: choiceEntries("priority", s.lists).map((entry) => entry.label),
+      control: (id) => (
+        <select id={id} value={s.general.newShotPriority} onChange={(e) => setGeneral({ newShotPriority: e.target.value })}>
           {choiceEntries("priority", s.lists).map((entry) => (
             <option key={entry.key} value={entry.key}>
               {entry.label}
@@ -160,7 +221,9 @@ export const shotsSection = ({ s, set, setGeneral }: SettingsParts): Section => 
     },
     {
       label: "Shot tags",
-      control: <TagsField tags={s.lists.tags ?? []} onChange={(tags) => set((p) => ({ ...p, lists: { ...p.lists, tags } }))} />,
+      hint: "The tags a shot can have.",
+      words: ["labels", ...(s.lists.tags ?? []).map((tag) => tag.label)],
+      control: (id) => <TagsField id={id} tags={s.lists.tags ?? []} onChange={(tags) => set((p) => ({ ...p, lists: { ...p.lists, tags } }))} />,
     },
   ],
 });
@@ -174,24 +237,23 @@ function shotsUsing(project: Project, id: string): number {
   return project.scenes.reduce((n, scene) => n + scene.shots.filter((shot) => column.read(project, scene, shot).text).length, 0);
 }
 
-export const columnsSection = ({ project, prefs, s, set }: SettingsParts): Section => {
+export const columnsSection = ({ project, s, set }: SettingsParts): Section => {
   const setOff = (ids: string[]) => set((p) => ({ ...p, fieldsOff: ids }));
   const off = s.fieldsOff ?? [];
   const toggle = (id: string, on: boolean) => setOff(on ? off.filter((f) => f !== id) : [...off, id]);
-  // My defaults cover the app's columns; the project's own stay with the project.
-  const mine = off.filter((id) => !isCustomId(id));
-  const same = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
   return {
     id: "columns",
     group: "Project",
     title: "Columns",
     icon: <Columns3 {...icon} />,
-    intro: "A column turned off here also leaves Properties, captions, exports and imports. What's typed in it is kept and comes back with it. To hide a column in the table only, use the table's Columns menu.",
+    intro: "A column turned off here leaves Properties, captions, exports and imports too. What you typed in it is kept. To hide one in a table only, use that table's Columns menu.",
     rows: [
       ...FIELD_GROUPS.map((group) => ({
         label: group.label,
         hint: group.hint,
-        control: (
+        words: ["field", ...group.ids.map(columnLabel)],
+        stacked: true,
+        control: () => (
           <span className="set-columns">
             {group.ids.map((id) => {
               const on = fieldOn(project, id);
@@ -213,38 +275,18 @@ export const columnsSection = ({ project, prefs, s, set }: SettingsParts): Secti
       })),
       {
         label: "Custom columns",
-        hint: "Your own columns for this project. They're in the table, Properties, imports and exports.",
+        hint: "Your own, for this project. They work like the others.",
+        words: ["add", "field", ...(s.customFields ?? []).map((field) => field.label)],
         stacked: true,
-        control: <CustomColumns project={project} usedBy={(id) => shotsUsing(project, id)} onToggle={toggle} />,
+        control: () => <CustomColumns project={project} usedBy={(id) => shotsUsing(project, id)} onToggle={toggle} />,
       },
       {
         label: "All columns",
-        control: (
+        words: ["fields", "every"],
+        control: () => (
           <button type="button" className="dialog-btn" disabled={off.length === 0} onClick={() => setOff([])}>
             Turn all on
           </button>
-        ),
-      },
-      {
-        label: "My default columns",
-        hint: "New projects start with your default columns.",
-        control: (
-          <span className="set-inline">
-            <button
-              type="button"
-              className="dialog-btn"
-              disabled={same(mine, prefs.fieldsOffDefaults)}
-              onClick={() => {
-                prefs.setFieldsOffDefaults(mine);
-                useSessionStore.getState().flashNotice("Saved: new projects start with these columns.");
-              }}
-            >
-              Save as my defaults
-            </button>
-            <button type="button" className="dialog-btn" disabled={same(mine, prefs.fieldsOffDefaults)} onClick={() => setOff([...prefs.fieldsOffDefaults, ...off.filter(isCustomId)])}>
-              Use my defaults
-            </button>
-          </span>
         ),
       },
     ],
@@ -256,100 +298,51 @@ export const suggestionsSection = ({ project, prefs, set }: SettingsParts): Sect
   group: "Project",
   title: "Suggestions",
   icon: <ListPlus {...icon} />,
-  rows: [
-    ...SUGGESTION_FIELDS.filter((f) => fieldOn(project, f.id === "lenses" ? "lens" : f.id)).map((f) => ({
+  intro: "What each field offers when you click it. You can always type something else.",
+  rows: SUGGESTION_FIELDS.filter((f) => fieldOn(project, f.id === "lenses" ? "lens" : f.id)).map((f) => {
+    const values = suggestionsFor(project, f.id, listsForNew(prefs));
+    return {
       label: f.label,
+      count: values.length,
+      words: ["dropdown", "choices", ...values],
       hint:
         f.id === "cast"
           ? "Everyone in the project, and names you add here. Someone you take out of every shot leaves the list."
           : PROJECT_ONLY.includes(f.id)
-          ? "Only for this project. It stays with the project and is never saved as your default."
-          : !remembersTyped(f.id)
-            ? "Offered in the field's dropdown; you can still type anything."
-            : "Offered when you click the field. Values you type there are added here.",
-      stacked: true,
-      control: (
+            ? "Stays with this project. Profiles leave it out."
+            : remembersTyped(f.id)
+              ? "What you type in the field is added here."
+              : undefined,
+      control: (id) => (
         <ValueListField
+          id={id}
           label={f.label}
-          values={suggestionsFor(project, f.id, prefs.suggestionDefaults)}
-          onChange={(values) => {
+          values={values}
+          onChange={(next) => {
             // Those in the project are on the list by themselves.
             const there = f.id === "cast" ? castInUse(project) : [];
-            set((p) => ({ ...p, suggestions: { ...p.suggestions, [f.id === "cast" ? CAST_ADDED : f.id]: values.filter((value) => !there.includes(value)) } }));
+            set((p) => ({ ...p, suggestions: { ...p.suggestions, [f.id === "cast" ? CAST_ADDED : f.id]: next.filter((value) => !there.includes(value)) } }));
           }}
         />
       ),
-    })),
-    {
-      label: "My defaults",
-      hint: "New projects start with your default lists. Cast, props and wardrobe are never included.",
-      control: (
-        <span className="set-inline">
-          <button
-            type="button"
-            className="dialog-btn"
-            onClick={() => {
-              prefs.setSuggestionDefaults(defaultsFromProject(project, prefs.suggestionDefaults));
-              useSessionStore.getState().flashNotice("Saved these lists (all but Cast, Props and Wardrobe) as your defaults.");
-            }}
-          >
-            Save as my defaults
-          </button>
-          <button
-            type="button"
-            className="dialog-btn"
-            title="Replace this project's lists (all but Cast, Props and Wardrobe) with your defaults"
-            onClick={() =>
-              set((p) => ({ ...p, suggestions: projectOnlyLists(p) }))
-            }
-          >
-            Use my defaults
-          </button>
-        </span>
-      ),
-    },
-  ],
+    };
+  }),
 });
 
 export const coverageSection = ({ project, prefs }: SettingsParts): Section => ({
   id: "coverage",
-  group: "Preferences",
+  group: "Project",
   title: "Coverage patterns",
+  saved: "This browser",
   icon: <Clapperboard {...icon} />,
+  intro: "Sets of shots to add with Add coverage, when you right-click a scene. Kept in this browser, for every project.",
   rows: [
     {
       label: "Patterns",
-      hint: "The sets of shots Add coverage offers when you right-click a scene. Each shot shows everyone in the scene, each person in turn, or no one.",
+      hint: "Each shot shows everyone in the scene, each person in turn, or no one.",
+      words: ["add coverage", "master", "singles", ...(prefs.coveragePatterns ?? BUILT_IN_PATTERNS).flatMap(({ name, shots }) => [name, ...shots.map((shot) => shot.type)])],
       stacked: true,
-      control: <PatternsField types={suggestionsFor(project, "type", prefs.suggestionDefaults)} />,
-    },
-  ],
-});
-
-export const scriptDrawingSection = ({ s, setDrawing }: SettingsParts): Section => ({
-  id: "script-drawing",
-  group: "Project",
-  title: "Script & drawing",
-  icon: <BookOpen {...icon} />,
-  rows: [
-    {
-      label: "Book spread",
-      hint: "Page 1 sits by itself, like a title page. Only book spread uses this.",
-      control: (
-        <label className="set-check">
-          <input
-            type="checkbox"
-            checked={s.drawing.firstPageAlone}
-            onChange={(e) => setDrawing({ firstPageAlone: e.target.checked })}
-          />
-          First page alone
-        </label>
-      ),
-    },
-    {
-      label: "Snap angle step",
-      hint: "With Snap on, lines, edges and rotation snap to this many degrees. 0 turns Snap off; Shift snaps at 15° when Snap is off.",
-      control: <NumberField value={s.drawing.angleSnapDegrees} min={0} max={90} unit="°" onChange={(angleSnapDegrees) => setDrawing({ angleSnapDegrees })} />,
+      control: () => <PatternsField types={suggestionsFor(project, "type", listsForNew(prefs))} />,
     },
   ],
 });

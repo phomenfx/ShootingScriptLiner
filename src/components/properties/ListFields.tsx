@@ -7,6 +7,7 @@ import { X } from "lucide-react";
 import { useId, useState, type KeyboardEvent } from "react";
 import { updateSettings } from "../../model/edits";
 import { remembersTyped, rememberSuggestions, suggestionsFor, type SuggestionField } from "../../model/suggestions";
+import { listsForNew } from "../../model/profiles";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { breakUndoGroup, useProjectStore } from "../../stores/projectStore";
 
@@ -227,14 +228,14 @@ export function TagInput({ values, label, placeholder = "Add…", suggestions, d
 export function rememberTyped(field: SuggestionField, values: string[]) {
   if (!remembersTyped(field)) return;
   const { project, apply } = useProjectStore.getState();
-  const list = suggestionsFor(project, field, usePrefsStore.getState().suggestionDefaults);
+  const list = suggestionsFor(project, field, listsForNew(usePrefsStore.getState()));
   if (rememberSuggestions(project.settings, field, list, values) !== project.settings) apply(updateSettings((s) => rememberSuggestions(s, field, list, values)));
 }
 
 /** A tag field that uses the project's list for it, and adds new values to that list. */
 export function TagPicker({ field, values, onChange, ...rest }: Omit<TagInputProps, "suggestions" | "display"> & { field: SuggestionField }) {
   const project = useProjectStore((s) => s.project);
-  const myDefaults = usePrefsStore((s) => s.suggestionDefaults);
+  const myDefaults = usePrefsStore(listsForNew);
   return (
     <TagInput
       {...rest}

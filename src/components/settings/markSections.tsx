@@ -1,143 +1,87 @@
 /** Settings saved in the project: captions, and how new marks look. */
-import { ColorInput } from "../ColorInput";
-import {
-  ArrowDown,
-  ArrowUp,
-  List,
-  PenLine,
-} from "lucide-react";
-import { CAPTION_DIVIDERS, customDividerSeed, isCaptionDivider } from "../../model/captions";
+import { List, PenLine } from "lucide-react";
+import { CAPTION_DIVIDERS } from "../../model/captions";
 import { defaultSettings } from "../../model/defaults";
-import { CAPTION_FIELDS, } from "../../model/registry";
-import type { CaptionDivider, } from "../../model/types";
-import { patternFields, } from "../../lib/strokeGeometry";
+import { CAPTION_FIELDS, choiceEntries } from "../../model/registry";
+import type { CaptionDivider } from "../../model/types";
+import { patternFields } from "../../lib/strokeGeometry";
+import { ColorInput } from "../ColorInput";
 import { PatternPicker } from "../properties/PatternPicker";
-import { DEFAULT_OUTLINE, } from "./texts";
-import { CaptionPreview, strokeTuneRow, NumberField, FontField, EndingField, type Section } from "./fields";
+import { CaptionFields } from "./CaptionFields";
+import { CaptionPreview, EndingField, FontField, NumberField, strokeTuneRow, Tick, type Section } from "./fields";
+import { DEFAULT_OUTLINE } from "./texts";
 import type { SettingsParts } from "./useSettingsParts";
 
 const icon = { size: 15, strokeWidth: 1.75 } as const;
 
-export const captionsSection = ({ s, setCaptions, setCaptionStyle, captionFields, moveField, captionPreview, line, fonts }: SettingsParts): Section => ({
+const ENDINGS = ["arrow", "cap", "ending"];
+
+export const captionsSection = ({ s, setCaptions, setCaptionStyle, captionFields, captionPreview, line, fonts }: SettingsParts): Section => ({
   id: "captions",
   group: "Project",
   title: "Captions",
   icon: <List {...icon} />,
   rows: [
-    { label: "Preview", control: <CaptionPreview style={line.caption}>{captionPreview}</CaptionPreview> },
+    { label: "Preview", control: () => <CaptionPreview style={line.caption}>{captionPreview}</CaptionPreview> },
     {
       label: "Caption font",
-      control: <FontField style={line.caption} fonts={fonts} onChange={setCaptionStyle} />,
+      words: ["size", "bold", "text", ...fonts.map((font) => font.label)],
+      control: (id) => <FontField id={id} style={line.caption} fonts={fonts} onChange={setCaptionStyle} />,
     },
     {
-      label: "Fields and order",
-      hint: "The divider joins that field to the one before it. Parentheses, brackets, braces and quotes wrap the field, so the defaults read 1A-WS Subject (Info). Custom uses … for the value, as in “ (…)”. A shot can still turn a field off for itself.",
-      control: (
-        <ul className="set-fields">
-          {captionFields.map((field, index) => {
-            const label = CAPTION_FIELDS.find((f) => f.id === field.id)?.label ?? field.id;
-            const chooseDivider = (divider: CaptionDivider) =>
-              setCaptions({
-                fields: s.captions.fields.map((item) => {
-                  if (item.id !== field.id) return item;
-                  if (divider !== "custom") {
-                    const { dividerText: _removed, ...rest } = item;
-                    return { ...rest, divider };
-                  }
-                  return { ...item, divider, dividerText: item.dividerText ?? customDividerSeed(item.divider) };
-                }),
-              });
-            return (
-              <li key={field.id}>
-                <label className="set-check">
-                  <input
-                    type="checkbox"
-                    checked={field.print}
-                    onChange={(e) =>
-                      setCaptions({
-                        fields: s.captions.fields.map((f) => (f.id === field.id ? { ...f, print: e.target.checked } : f)),
-                      })
-                    }
-                  />
-                  {label}
-                </label>
-                <select
-                  className="set-divider"
-                  aria-label={`Divider for ${label}`}
-                  title="Joins this field to the previous one. Wrapping choices surround the field."
-                  value={field.divider ?? "space"}
-                  onChange={(e) => {
-                    if (isCaptionDivider(e.target.value)) chooseDivider(e.target.value);
-                  }}
-                >
-                  {CAPTION_DIVIDERS.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-                {field.divider === "custom" && (
-                  <input
-                    type="text"
-                    className="set-divider-text"
-                    aria-label={`Custom divider for ${label}`}
-                    title="… stands for this field. “ (…)” wraps it, and “-…” joins it with a hyphen."
-                    value={field.dividerText ?? ""}
-                    maxLength={32}
-                    onChange={(e) =>
-                      setCaptions({
-                        fields: s.captions.fields.map((item) =>
-                          item.id === field.id ? { ...item, dividerText: e.target.value } : item
-                        ),
-                      })
-                    }
-                  />
-                )}
-                <button type="button" aria-label={`Move ${label} up`} title="Move up" disabled={index === 0} onClick={() => moveField(field.id, -1)}>
-                  <ArrowUp size={13} />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Move ${label} down`}
-                  title="Move down"
-                  disabled={index === captionFields.length - 1}
-                  onClick={() => moveField(field.id, 1)}
-                >
-                  <ArrowDown size={13} />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+      label: "Fields",
+      hint: "What a caption says, in this order. Drag to change it.",
+      help: "The choice after the hyphen joins a field to the one before it. Parentheses, brackets, braces and quotes go around the field. With Custom you type it yourself: … stands for the field, as in “ (…)”. A shot can still turn a field on or off for itself.",
+      words: ["order", "divider", "separator", ...CAPTION_FIELDS.map((field) => field.label), ...CAPTION_DIVIDERS.map((divider) => divider.label)],
+      stacked: true,
+      control: () => <CaptionFields all={s.captions.fields} known={captionFields} defaultDivider={s.captions.defaultDivider} onChange={(fields) => setCaptions({ fields })} />,
+    },
+    {
+      label: "Default divider",
+      hint: "For a field that isn't in the list, when you add it or a shot turns it on.",
+      words: ["separator", ...CAPTION_DIVIDERS.map((divider) => divider.label)],
+      control: (id) => (
+        <select id={id} value={s.captions.defaultDivider ?? ""} onChange={(e) => setCaptions({ defaultDivider: (e.target.value || undefined) as CaptionDivider | undefined })}>
+          <option value="">Each field's usual one</option>
+          {CAPTION_DIVIDERS.filter((divider) => divider.id !== "custom").map((divider) => (
+            <option key={divider.id} value={divider.id}>
+              {divider.label}
+            </option>
+          ))}
+        </select>
       ),
     },
     {
       label: "Offset across",
-      hint: "How far a caption starts to the right of its line's first point. Negative moves it to the left, beside the line.",
-      control: <NumberField value={s.captions.offsetAcrossPt} min={-400} max={400} unit="len" onChange={(offsetAcrossPt) => setCaptions({ offsetAcrossPt })} />,
+      hint: "How far right of its line a caption starts. Less than 0 is left of it.",
+      words: ["caption position", "horizontal"],
+      control: (id) => <NumberField id={id} value={s.captions.offsetAcrossPt} min={-400} max={400} unit="len" onChange={(offsetAcrossPt) => setCaptions({ offsetAcrossPt })} />,
     },
     {
       label: "Offset up",
-      hint: "Negative moves the caption below the line's first point.",
-      control: <NumberField value={s.captions.offsetAbovePt} min={-200} max={200} unit="len" onChange={(offsetAbovePt) => setCaptions({ offsetAbovePt })} />,
+      hint: "How far above its line a caption is. Less than 0 is below the top of it.",
+      words: ["caption position", "vertical"],
+      control: (id) => <NumberField id={id} value={s.captions.offsetAbovePt} min={-200} max={200} unit="len" onChange={(offsetAbovePt) => setCaptions({ offsetAbovePt })} />,
     },
     {
       label: '"(cont.)" gap',
-      hint: "Space between the end of a continued line and its (cont.) caption.",
-      control: <NumberField value={s.captions.contGapPt} min={0} max={48} unit="len" onChange={(contGapPt) => setCaptions({ contGapPt })} />,
+      hint: "Space between a continued line and its (cont.).",
+      words: ["continued"],
+      control: (id) => <NumberField id={id} value={s.captions.contGapPt} min={0} max={48} unit="len" onChange={(contGapPt) => setCaptions({ contGapPt })} />,
     },
   ],
 });
 
-export const markDefaultsSection = ({ s, set, setDrawing, setLine, setNote, setShape, setOutline, line, note, shape, outline, fonts }: SettingsParts): Section => ({
-  id: "mark-defaults",
+export const newMarksSection = ({ s, set, setDrawing, setLine, setNote, setShape, setOutline, line, note, shape, outline, fonts }: SettingsParts): Section => ({
+  id: "new-marks",
   group: "Project",
-  title: "Mark defaults",
+  title: "New lines and notes",
   icon: <PenLine {...icon} />,
   rows: [
     {
       label: "Line pattern",
-      control: (
+      words: ["style", "stroke", "mark defaults", ...choiceEntries("pattern", undefined).map((entry) => entry.label)],
+      control: () => (
         <PatternPicker
           value={line.stroke.pattern}
           onChange={(pattern) => setLine({ stroke: { ...line.stroke, pattern } })}
@@ -146,21 +90,22 @@ export const markDefaultsSection = ({ s, set, setDrawing, setLine, setNote, setS
     },
     {
       label: "Line thickness",
-      control: <NumberField value={line.stroke.widthPt} min={0.25} max={24} step={0.25} unit="len" onChange={(widthPt) => setLine({ stroke: { ...line.stroke, widthPt } })} />,
+      words: ["width", "weight"],
+      control: (id) => <NumberField id={id} value={line.stroke.widthPt} min={0.25} max={24} step={0.25} unit="len" onChange={(widthPt) => setLine({ stroke: { ...line.stroke, widthPt } })} />,
     },
     ...patternFields(line.stroke.pattern).map((field) => strokeTuneRow(line.stroke, field, (stroke) => setLine({ stroke }))),
-    { label: "Line start", control: <EndingField value={line.start} onChange={(start) => setLine({ start })} /> },
-    { label: "Line end", control: <EndingField value={line.end} onChange={(end) => setLine({ end })} /> },
+    { label: "Line start", words: ENDINGS, control: () => <EndingField value={line.start} onChange={(start) => setLine({ start })} /> },
+    { label: "Line end", words: ENDINGS, control: () => <EndingField value={line.end} onChange={(end) => setLine({ end })} /> },
     {
-      label: "New lines copy the last line",
-      hint: "A new line takes the style of the line drawn before it instead of these defaults.",
-      control: (
-        <input type="checkbox" checked={s.drawing.newLineCopiesPrevious} onChange={(e) => setDrawing({ newLineCopiesPrevious: e.target.checked })} />
-      ),
+      label: "Copy the last line",
+      hint: "A new line looks like the one drawn before it, instead of like this.",
+      words: ["previous"],
+      control: (id) => <Tick id={id} checked={s.drawing.newLineCopiesPrevious} onChange={(newLineCopiesPrevious) => setDrawing({ newLineCopiesPrevious })} />,
     },
     {
       label: "Note color",
-      control: (
+      words: ["colour", "text"],
+      control: () => (
         <span className="set-color">
           <ColorInput value={note.color} onChange={(color) => setNote({ color })} />
           {note.color}
@@ -169,12 +114,15 @@ export const markDefaultsSection = ({ s, set, setDrawing, setLine, setNote, setS
     },
     {
       label: "Note font",
-      control: <FontField style={note.style} fonts={fonts} onChange={(patch) => setNote({ style: { ...note.style, ...patch } })} />,
+      words: ["size", "bold", "text", ...fonts.map((font) => font.label)],
+      control: (id) => <FontField id={id} style={note.style} fonts={fonts} onChange={(patch) => setNote({ style: { ...note.style, ...patch } })} />,
     },
     {
       label: "Shape thickness",
-      control: (
+      words: ["width", "weight", "border"],
+      control: (id) => (
         <NumberField
+          id={id}
           value={shape.stroke?.widthPt ?? 2}
           min={0.25}
           max={24}
@@ -186,11 +134,12 @@ export const markDefaultsSection = ({ s, set, setDrawing, setLine, setNote, setS
     },
     {
       label: "Shape fill",
-      hint: "New rectangles, ellipses, polygons and stars start filled at this opacity.",
-      control: (
+      hint: "New rectangles, ellipses, polygons and stars start filled.",
+      words: ["opacity", "transparent"],
+      control: (id) => (
         <span className="set-inline">
-          <label className="set-check">
             <input
+              id={id}
               type="checkbox"
               checked={!!shape.fill}
               onChange={(e) =>
@@ -202,17 +151,16 @@ export const markDefaultsSection = ({ s, set, setDrawing, setLine, setNote, setS
                     })
               }
             />
-            Filled
-          </label>
           {shape.fill && (
-            <NumberField value={shape.fill.opacityPct} min={0} max={100} step={5} unit="%" onChange={(opacityPct) => setShape({ fill: { opacityPct } })} />
+            <NumberField label="Opacity of the fill" value={shape.fill.opacityPct} min={0} max={100} step={5} unit="%" onChange={(opacityPct) => setShape({ fill: { opacityPct } })} />
           )}
         </span>
       ),
     },
     {
       label: "Highlight color",
-      control: (
+      words: ["colour", "highlighter"],
+      control: () => (
         <span className="set-color">
           <ColorInput value={shape.highlightColor ?? "#FFE14D"} onChange={(color) => setShape({ highlightColor: color })} />
           {shape.highlightColor ?? "#FFE14D"}
@@ -221,28 +169,28 @@ export const markDefaultsSection = ({ s, set, setDrawing, setLine, setNote, setS
     },
     {
       label: "Outline",
-      hint: "A halo under new lines, captions, shapes and notes, so they read over the script text. Highlights never get one.",
-      control: (
+      hint: "A halo around new marks, so they read over the script. Highlights never get one.",
+      words: ["border", "stroke", "white"],
+      control: (id) => (
         <span className="set-inline">
-          <label className="set-check">
-            <input type="checkbox" checked={!!outline} onChange={(e) => setOutline(e.target.checked ? { ...(outline ?? DEFAULT_OUTLINE) } : undefined)} />
-            On
-          </label>
+          <Tick id={id} checked={!!outline} onChange={(on) => setOutline(on ? { ...(outline ?? DEFAULT_OUTLINE) } : undefined)} />
           {outline && (
             <>
               <span className="set-color">
                 <ColorInput value={outline.color} onChange={(color) => setOutline({ ...outline, color })} />
                 {outline.color}
               </span>
-              <NumberField value={outline.widthPt} min={0.25} max={6} step={0.25} unit="len" onChange={(widthPt) => setOutline({ ...outline, widthPt })} />
+              <NumberField label="Thickness of the outline" value={outline.widthPt} min={0.25} max={6} step={0.25} unit="len" onChange={(widthPt) => setOutline({ ...outline, widthPt })} />
             </>
           )}
         </span>
       ),
     },
     {
-      label: "Reset",
-      control: (
+      label: "Start over",
+      hint: "Puts everything in this section back as it came.",
+      words: ["reset", "defaults"],
+      control: () => (
         <button
           type="button"
           className="dialog-btn"
@@ -250,7 +198,7 @@ export const markDefaultsSection = ({ s, set, setDrawing, setLine, setNote, setS
             set((p) => ({ ...p, markDefaults: defaultSettings().markDefaults }));
           }}
         >
-          Reset mark defaults
+          Reset lines and notes
         </button>
       ),
     },

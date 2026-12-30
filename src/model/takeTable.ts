@@ -1,7 +1,7 @@
 /* The columns of the take table: a shot's takes, or a day's sound with no shot. */
 import { fieldOn } from "./shotFields";
 import { camerasFromLenses, joined, lensText, splitTags, type TableColumn } from "./shotTable";
-import { formatLength, parseLength, ratingLabel, setTake } from "./takes";
+import { formatLength, parseLength, ratingLabel, ratingNamed, setTake } from "./takes";
 import type { Project, Take, TakeCamera } from "./types";
 
 export type TakeColumn = TableColumn<Take>;
@@ -36,7 +36,7 @@ const COLUMNS: TakeColumn[] = [
   { id: "take", label: "Take", width: 3, readOnly: true, read: (_p, _s, take) => ({ text: String(take.number ?? "") }) },
   text("name", "Sound of", 10),
   text("scene", "Scene", 3.5),
-  { id: "rating", label: "Rating", width: 4.5, read: (_p, _s, take) => ({ text: ratingLabel(take.rating) }), write: (_p, take, typed) => setTake(take.id, { rating: typed ? typed.toLowerCase() : undefined }) },
+  { id: "rating", label: "Rating", width: 4.5, read: (p, _s, take) => ({ text: ratingLabel(p, take.rating) }), write: (p, take, typed) => setTake(take.id, { rating: typed ? ratingNamed(p, typed) : undefined }) },
   {
     id: "length",
     label: "Length",

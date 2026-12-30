@@ -5,6 +5,7 @@ import { choiceEntries, choiceLabel, keyForText, keyForTypedText } from "../../m
 import { fieldOn } from "../../model/shotFields";
 import { remembersTyped, suggestionsFor, type SuggestionField } from "../../model/suggestions";
 import type { CameraRow, Project } from "../../model/types";
+import { listsForNew } from "../../model/profiles";
 import { usePrefsStore } from "../../stores/prefsStore";
 import { rememberTyped, TagPicker } from "./ListFields";
 import { TextInput } from "./parts";
@@ -108,7 +109,7 @@ export function FieldInput({
 }
 
 function TextFieldInput({ project, field: f, value, onChange: write, onBlur: left }: { project: Project; field: FormField; value: string | undefined; onChange: (value: string) => void; onBlur?: (text: string) => void }) {
-  const myDefaults = usePrefsStore((s) => s.suggestionDefaults);
+  const myDefaults = usePrefsStore(listsForNew);
   // A field emptied to type something else stays empty meanwhile, even when it would follow the scene now.
   const [emptied, setEmptied] = useState(false);
   const onChange = (next: string) => {

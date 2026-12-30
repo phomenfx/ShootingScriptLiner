@@ -23,7 +23,16 @@ export const RATINGS = [
   { value: "bad", label: "Bad" },
 ] as const;
 
-export const ratingLabel = (rating: string | undefined): string => RATINGS.find((one) => one.value === rating)?.label ?? rating ?? "";
+/** The ratings in the project's own words (Settings > Shoot days). */
+export const ratingsOf = (project: Project): { value: string; label: string }[] => RATINGS.map(({ value, label }) => ({ value, label: project.settings.days?.ratings?.[value] ?? label }));
+
+export const ratingLabel = (project: Project, rating: string | undefined): string => ratingsOf(project).find((one) => one.value === rating)?.label ?? rating ?? "";
+
+/** The rating a typed word stands for: the project's word for it, or the app's. */
+export const ratingNamed = (project: Project, typed: string): string => {
+  const word = typed.trim().toLowerCase();
+  return ratingsOf(project).find(({ label }) => label.toLowerCase() === word)?.value ?? word;
+};
 
 /* ---------- the values it was filmed with ---------- */
 

@@ -2,7 +2,7 @@
 import { Star } from "lucide-react";
 import { useEffect } from "react";
 import * as commands from "../../commands";
-import { RATINGS, setTake } from "../../model/takes";
+import { ratingsOf, setTake } from "../../model/takes";
 import { takeColumns } from "../../model/takeTable";
 import type { Project, Take } from "../../model/types";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -10,8 +10,8 @@ import { openContextMenu, openMenuAt, type ContextMenuItem } from "../ContextMen
 import { GridCell, useColumnWidths } from "../scenes/GridParts";
 import { useGridCells } from "../scenes/useGridCells";
 
-const ratingItems = (take: Take): ContextMenuItem[] => [
-  ...RATINGS.map(({ value, label }) => ({ label, checked: take.rating === value, onSelect: () => commands.applySchedule(setTake(take.id, { rating: value })) })),
+const ratingItems = (project: Project, take: Take): ContextMenuItem[] => [
+  ...ratingsOf(project).map(({ value, label }) => ({ label, checked: take.rating === value, onSelect: () => commands.applySchedule(setTake(take.id, { rating: value })) })),
   "separator",
   { label: "Not rated", checked: !take.rating, onSelect: () => commands.applySchedule(setTake(take.id, { rating: undefined })) },
 ];
@@ -35,7 +35,7 @@ export function TakeTable({ project, takes, take: inHand, sound }: { project: Pr
     step: commands.applySchedule,
     openMenu: ({ rowId, columnId }, x, y) => {
       const row = columnId === "rating" ? takeOf(rowId) : undefined;
-      if (row) openMenuAt(x, y, ratingItems(row));
+      if (row) openMenuAt(x, y, ratingItems(project, row));
       return !!row;
     },
   });
@@ -81,7 +81,7 @@ export function TakeTable({ project, takes, take: inHand, sound }: { project: Pr
                       onDoubleClick={() => startEdit(cell)}
                       onContextMenu={(e) => {
                         activate(cell);
-                        openContextMenu(e, [{ heading: "Rating" }, ...ratingItems(take), "separator", { label: sound ? "Delete recording" : "Delete take", danger: true, onSelect: () => commands.removeTake(take.id) }]);
+                        openContextMenu(e, [{ heading: "Rating" }, ...ratingItems(project, take), "separator", { label: sound ? "Delete recording" : "Delete take", danger: true, onSelect: () => commands.removeTake(take.id) }]);
                       }}
                     >
                       {column.id === "rating" && take.rating === "best" ? (

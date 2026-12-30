@@ -58,7 +58,7 @@ const columnsFor = (cameras: number): Column[] => [
     },
   },
   { head: "Take", read: (take) => String(take.number ?? "") },
-  { head: "Rating", read: (take) => ratingLabel(take.rating) },
+  { head: "Rating", read: (take, project) => ratingLabel(project, take.rating) },
   ...Array.from({ length: Math.max(1, cameras) }, (_, i) => camera(i, cameras)).flat(),
   extra("tStop"),
   extra("iso"),
@@ -107,7 +107,7 @@ export function dayReport(project: Project, dayId: string | undefined, look: Tab
 
   const takeCells = (take: Take) => [
     String(take.number ?? ""),
-    ratingLabel(take.rating),
+    ratingLabel(project, take.rating),
     formatLength(take.seconds),
     take.cameras.map(({ name, roll, clip }) => [name, roll, clip].filter(Boolean).join(" ")).filter(Boolean).join("; "),
     [take.soundRoll, take.soundFile].filter(Boolean).join(" "),

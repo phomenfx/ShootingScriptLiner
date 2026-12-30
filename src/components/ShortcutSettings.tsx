@@ -6,6 +6,7 @@
 import { RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { COMMANDS, comboFromEvent, currentBindings, formatCombo, isModifierOnly, shortcutLabel, toolShortcutId, type ShortcutId } from "../lib/shortcuts";
+import { has } from "./settings/search";
 import { usePrefsStore } from "../stores/prefsStore";
 import { DEFAULT_TOOL_KEYBINDS, TOOL_KEYBIND_ORDER } from "../types/toolKeybinds";
 
@@ -19,7 +20,8 @@ const defaultKeys = (id: ShortcutId): string[] =>
     ? [DEFAULT_TOOL_KEYBINDS[id.slice(5) as keyof typeof DEFAULT_TOOL_KEYBINDS].toUpperCase()]
     : COMMANDS.find((c) => c.id === id)!.keys;
 
-export function ShortcutSettings() {
+/** Every key, or those a search in Settings finds. */
+export function ShortcutSettings({ find }: { find: string[] }) {
   const toolKeybinds = usePrefsStore((s) => s.toolKeybinds);
   const overrides = usePrefsStore((s) => s.shortcuts);
   const setShortcut = usePrefsStore((s) => s.setShortcut);
@@ -50,12 +52,11 @@ export function ShortcutSettings() {
   const changed = (id: ShortcutId) => bindings[id].join() !== defaultKeys(id).join();
   const anyChanged = GROUPS.some((g) => g.ids.some(changed));
 
+  const some = GROUPS.map((g) => ({ ...g, ids: g.ids.filter((id) => has(find, "shortcuts keys", g.title, shortcutLabel(id), ...bindings[id].map((key) => formatCombo(key)))) })).filter((g) => g.ids.length > 0);
+
   return (
     <div className="tool-keybind-settings">
-      <p className="settings-hint settings-hint-tight">
-        Click Change, then press the new key. Tools use a single letter; other commands can add Ctrl, Alt or Shift. Esc cancels.
-      </p>
-      {GROUPS.map((group) => (
+      {(some.length > 0 ? some : GROUPS).map((group) => (
         <div key={group.title} className="keybind-group">
           <div className="keybind-group-title">{group.title}</div>
           {group.ids.map((id) => (

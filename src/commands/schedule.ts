@@ -1,6 +1,6 @@
 /** The schedule: days, time blocks, and which day things are on. */
 import type { Edit } from "../model/edits";
-import { addBlock, addDay, createBlock, dayName, deleteDay, everyTime, isBlock, itemId, nextDay, placeOf, rowOf, sceneItems, sendOnlyTo, sendToDay, setupItems, takeOffDays, targetOf } from "../model/schedule";
+import { addBlock, addDay, addLunch as withLunch, createBlock, dayName, deleteDay, everyTime, isBlock, itemId, nextDay, placeOf, rowOf, sceneItems, sendOnlyTo, sendToDay, setupItems, takeOffDays, targetOf } from "../model/schedule";
 import { newId } from "../lib/ids";
 import { findSetup } from "../model/setups";
 import { breakUndoGroup, useProjectStore } from "../stores/projectStore";
@@ -54,6 +54,9 @@ export function newBlock(dayId: string, before?: string): string {
   session().select("block", block.id);
   return block.id;
 }
+
+/** Adds the project's usual lunch to a day, at its usual time. */
+export const addLunch = (dayId: string): void => applySchedule(withLunch(dayId));
 
 /** Copies a time block to right after it. */
 export function copyBlock(id: string): void {

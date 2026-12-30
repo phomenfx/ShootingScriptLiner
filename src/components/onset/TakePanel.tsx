@@ -9,7 +9,7 @@ import { fieldOn } from "../../model/shotFields";
 import { choiceEntries } from "../../model/registry";
 import { shotText } from "../../model/scheduleTable";
 import { shotIdLabel } from "../../model/shotList";
-import { formatLength, parseLength, RATINGS, setTake } from "../../model/takes";
+import { formatLength, parseLength, ratingsOf, setTake } from "../../model/takes";
 import type { Take } from "../../model/types";
 import { takesNow, useOnSet } from "../../stores/onSet";
 import { useProjectStore } from "../../stores/projectStore";
@@ -80,7 +80,7 @@ export function TakePanel() {
           <button type="button" className="tool-btn take-new" onClick={commands.newTake}>
             <Plus size={14} strokeWidth={2} /> {sound ? "New recording" : "New take"}
           </button>
-          {take && <TakeTools key={take.id} take={take} sound={sound} />}
+          {take && <TakeTools key={take.id} take={take} sound={sound} ratings={ratingsOf(project)} />}
         </div>
         {take && <TakeTable key={sound ? "sound" : shotId} project={project} takes={takes} take={take} sound={sound} />}
         {found && <SetFields project={project} found={found} />}
@@ -90,7 +90,7 @@ export function TakePanel() {
 }
 
 /** The take in hand: how it went, how long it was, and what was wrong with it. */
-function TakeTools({ take, sound }: { take: Take; sound: boolean }) {
+function TakeTools({ take, sound, ratings }: { take: Take; sound: boolean; ratings: { value: string; label: string }[] }) {
   const set = (patch: Partial<Take>) => apply(setTake(take.id, patch));
   const what = sound ? "recording" : `take ${take.number ?? ""}`.trim();
   return (
@@ -99,7 +99,7 @@ function TakeTools({ take, sound }: { take: Take; sound: boolean }) {
       <Segmented
         label={`Rating of ${what}`}
         value={take.rating ?? ""}
-        options={RATINGS.map(({ value, label }) => ({ value: value as string, label }))}
+        options={ratings}
         onChange={(rating) => commands.applySchedule(setTake(take.id, { rating: rating === take.rating ? undefined : rating }))}
       />
       <TakeLength take={take} />

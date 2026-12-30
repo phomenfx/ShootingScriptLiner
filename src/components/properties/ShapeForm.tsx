@@ -228,7 +228,7 @@ export function ShapeInspector({ project, shape }: { project: Project; shape: Sh
           {hasStroke && <OutlineRow value={shape.outline} onChange={(outline) => update((s) => edits.withLook(s, { outline }))} />}
         </Group>
       </div>
-      <MarkFooter setDefault={onFrame ? undefined : "New shapes start with this style (Settings > Mark defaults)"} />
+      <MarkFooter setDefault={onFrame ? undefined : "New shapes start with this style (Settings > New lines and notes)"} />
     </>
   );
 }

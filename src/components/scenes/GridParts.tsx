@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type R
 import { choiceEntries, choiceLabel } from "../../model/registry";
 import { endTag, fullOrder, joined, moveColumn, splitTags, type CellValue, type TableColumn } from "../../model/shotTable";
 import { suggestionsFor, type SuggestionField } from "../../model/suggestions";
+import { listsForNew } from "../../model/profiles";
 import { TABLE_ZOOM_MAX, TABLE_ZOOM_MIN, usePrefsStore } from "../../stores/prefsStore";
 import { fieldOn } from "../../model/shotFields";
 import { shownTable } from "../../stores/drawing";
@@ -92,7 +93,7 @@ type TagCellProps = {
 /** The box of tags from Properties, over a cell. */
 function TagCell({ field, label, text, onText, onKey, onBlur }: TagCellProps) {
   const project = useProjectStore((s) => s.project);
-  const myDefaults = usePrefsStore((s) => s.suggestionDefaults);
+  const myDefaults = usePrefsStore(listsForNew);
   const done = text.slice(0, text.lastIndexOf(";") + 1);
   const { lists } = project.settings;
   const box = useRef<HTMLDivElement>(null);

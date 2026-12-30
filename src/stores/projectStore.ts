@@ -11,6 +11,7 @@ import { keepDays } from "../model/schedule";
 import { create } from "zustand";
 import { temporal } from "zundo";
 import { createProject } from "../model/defaults";
+import { namedProfileEdit } from "../model/profiles";
 import type { Project as NewProject } from "../model/types";
 import { usePrefsStore } from "./prefsStore";
 import type { Edit } from "../model/edits";
@@ -52,11 +53,10 @@ export function breakUndoGroup(): void {
   groupTimer = undefined;
 }
 
-/** A new project with this browser's default columns. */
+/** A new project with the settings of the profile new ones start with. */
 export function freshProject(): NewProject {
-  const project = createProject();
-  const off = usePrefsStore.getState().fieldsOffDefaults;
-  return off.length > 0 ? { ...project, settings: { ...project.settings, fieldsOff: [...off] } } : project;
+  const { profiles, newProfile } = usePrefsStore.getState();
+  return namedProfileEdit(profiles, newProfile)?.(createProject()) ?? createProject();
 }
 
 export const useProjectStore = create<ProjectState>()(

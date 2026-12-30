@@ -5,10 +5,12 @@ import { addShot, deleteScene, deleteShot, moveShot, setName, updateShot, type E
 import {
   addBlock,
   addDay,
+  addLunch,
   createBlock,
   dayPlans,
   daysOf,
   deleteDay,
+  hasLunch,
   isBefore,
   itemId,
   moveDay,
@@ -306,5 +308,34 @@ describe("rows of a day", () => {
   it("share minutes out whole, evenly when nothing has a time", () => {
     expect(shareOut(50, [30, 10, 10])).toEqual([30, 10, 10]);
     expect(shareOut(10, [0, 0, 0])).toEqual([3, 4, 3]);
+  });
+});
+
+describe("a project's usual times", () => {
+  it("start new days, which otherwise start like the day before", () => {
+    const p = createProject();
+    p.days = [{ id: "one", call: "06:00", items: [] }];
+    expect(nextDay(p).call).toBe("06:00");
+    p.settings.days = { call: "07:30" };
+    expect(nextDay(p).call).toBe("07:30");
+    expect(nextDay({ ...p, days: undefined }).call).toBe("07:30");
+  });
+
+  it("put lunch before what would start at lunchtime, once", () => {
+    const p = createProject();
+    const block = (id: string, minutes: number) => ({ id, reason: id, minutes });
+    p.days = [{ id: "one", call: "08:00", items: [block("a", 240), block("b", 60), block("c", 60)] }];
+    const names = (project: Project) => project.days![0]!.items.map((item) => ("reason" in item ? item.reason : ""));
+    expect(hasLunch(p.days[0]!)).toBe(false);
+    // b starts at noon, before 12:30.
+    const usual = addLunch("one")(p);
+    expect(names(usual)).toEqual(["a", "b", "Lunch", "c"]);
+    expect(hasLunch(usual.days![0]!)).toBe(true);
+    p.settings.days = { lunchAt: "12:00", lunchMinutes: 45 };
+    const own = addLunch("one")(p);
+    expect(names(own)).toEqual(["a", "Lunch", "b", "c"]);
+    expect(own.days![0]!.items[1]).toMatchObject({ minutes: 45 });
+    p.settings.days = { lunchAt: "18:00" };
+    expect(names(addLunch("one")(p))).toEqual(["a", "b", "c", "Lunch"]);
   });
 });

@@ -187,7 +187,8 @@
   background: var(--color-menu);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   font-size: var(--font-size);
-  z-index: 50;
+  /* Over the dialogs too: some have menus. */
+  z-index: 70;
 }
 
 .menu-item {

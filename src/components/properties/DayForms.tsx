@@ -4,13 +4,13 @@ import * as commands from "../../commands";
 import { castList } from "../../commands/coveragePatterns";
 import { formatExcelDate } from "../../lib/dateFormat";
 import { addCast, dayCast, removeCast, setCastCall } from "../../model/dayCast";
-import { clockMinutes, DAY_START, dayName, dayPlans, dayTitle, everyTime, isAgain, isBlock, itemId, placeOf, rowOf, setDayValue, setOwnMinutes, setupItems, takesFirstTime, targetOf, updateBlock } from "../../model/schedule";
+import { DAY_START, dayName, dayPlans, dayTitle, everyTime, isAgain, isBlock, itemId, placeOf, rowOf, setDayValue, setOwnMinutes, setupItems, takesFirstTime, targetOf, updateBlock } from "../../model/schedule";
 import { findSetup } from "../../model/setups";
-import { formatClock, parseClock } from "../../model/shotTable";
 import { fieldOn } from "../../model/shotFields";
 import type { Project, ShootDay, TimeBlock } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
 import { onSchedule, useSessionStore } from "../../stores/sessionStore";
+import { ClockInput } from "./ClockInput";
 import { TagInput } from "./ListFields";
 import { CommitInput, Field, Footer, FooterButton, Group, Lockable, NumberInput, Select, TextInput } from "./parts";
 
@@ -112,21 +112,6 @@ export function DayInspector({ project, day }: { project: Project; day: ShootDay
         </FooterButton>
       </Footer>
     </>
-  );
-}
-
-/** A time of day, typed in either clock and shown in the project's. */
-function ClockInput({ project, label, value, onChange }: { project: Project; label: string; value: string; onChange: (value: string) => void }) {
-  return (
-    <CommitInput
-      label={label}
-      value={formatClock(project, clockMinutes(value))}
-      onCommit={(text) => {
-        const time = parseClock(text);
-        if (time || !text) onChange(time ?? "");
-        else useSessionStore.getState().flashNotice({ text: `Type a time, like ${formatClock(project, clockMinutes("09:30"))}`, brief: true });
-      }}
-    />
   );
 }
 

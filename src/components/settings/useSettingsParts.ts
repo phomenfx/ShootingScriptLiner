@@ -1,10 +1,10 @@
 /** The settings in use and the ways to change them, shared by every section of the dialog. */
 import { getFontOptions, } from "../../lib/fonts";
-import { shotCaption } from "../../model/captions";
-import { findShot, updateSettings } from "../../model/edits";
+import { sampleCaption } from "../../model/captions";
+import { updateSettings } from "../../model/edits";
 import { fieldOn } from "../../model/shotFields";
 import { isCaptionFieldId } from "../../model/registry";
-import type { LineDefaults, Outline, ProjectSettings, ShapeDefaults, TextDefaults, } from "../../model/types";
+import type { LineDefaults, Outline, ProjectSettings, ShapeDefaults, ShootDayDefaults, TextDefaults } from "../../model/types";
 import { useProjectStore } from "../../stores/projectStore";
 import { usePrefsStore } from "../../stores/prefsStore";
 
@@ -19,6 +19,7 @@ export function useSettingsParts() {
     set((p) => ({ ...p, general: { ...p.general, ...patch } }));
   const setCaptions = (patch: Partial<ProjectSettings["captions"]>) =>
     set((p) => ({ ...p, captions: { ...p.captions, ...patch } }));
+  const setDays = (patch: Partial<ShootDayDefaults>) => set((p) => ({ ...p, days: { ...p.days, ...patch } }));
   const setDrawing = (patch: Partial<ProjectSettings["drawing"]>) =>
     set((p) => ({ ...p, drawing: { ...p.drawing, ...patch } }));
   const setLine = (patch: Partial<LineDefaults>) =>
@@ -44,19 +45,7 @@ export function useSettingsParts() {
 
   // Every caption field the project stores, less those turned off in Columns.
   const captionFields = s.captions.fields.filter((field) => isCaptionFieldId(field.id) && fieldOn(project, field.id));
-  const moveField = (id: string, step: -1 | 1) => {
-    const index = captionFields.findIndex((field) => field.id === id);
-    const other = captionFields[index + step];
-    if (!other) return;
-    const fields = [...s.captions.fields];
-    const a = fields.findIndex((field) => field.id === id);
-    const b = fields.findIndex((field) => field.id === other.id);
-    [fields[a], fields[b]] = [fields[b]!, fields[a]!];
-    setCaptions({ fields });
-  };
-
-  const sample = findShot(project, project.scenes.find((scene) => scene.shots.length > 0)?.shots[0]!.id);
-  const captionPreview = sample ? shotCaption(project, sample) || "—" : "Add a shot to see a preview";
+  const captionPreview = sampleCaption(project) || "—";
 
   const line = s.markDefaults.line;
   const note = s.markDefaults.text;
@@ -64,7 +53,7 @@ export function useSettingsParts() {
   const outline = shape.outline ?? line.outline ?? note.outline;
   const fonts = getFontOptions();
 
-  return { project, apply, prefs, s, set, setGeneral, setCaptions, setDrawing, setLine, setCaptionStyle, setNote, setShape, setOutline, captionFields, moveField, captionPreview, line, note, shape, outline, fonts };
+  return { project, apply, prefs, s, set, setGeneral, setCaptions, setDays, setDrawing, setLine, setCaptionStyle, setNote, setShape, setOutline, captionFields, captionPreview, line, note, shape, outline, fonts };
 }
 
 export type SettingsParts = ReturnType<typeof useSettingsParts>;

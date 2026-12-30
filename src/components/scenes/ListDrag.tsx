@@ -16,8 +16,8 @@ import { useProjectStore } from "../../stores/projectStore";
 import type { Dragged } from "../schedule/ScheduleDrag";
 
 // Kept as they are: new ones draw every row again.
-const DRAG_AFTER = { activationConstraint: { distance: 6 } };
-const BY_KEYS = { coordinateGetter: sortableKeyboardCoordinates };
+export const DRAG_AFTER = { activationConstraint: { distance: 6 } };
+export const BY_KEYS = { coordinateGetter: sortableKeyboardCoordinates };
 
 /** A row, and what a row can be dropped on. "scene-drop" is the rest of a scene's folder. */
 export type ListRow = { type: "scene" | "setup" | "shot" | "scene-drop"; id: string; sceneId: string; setupId?: string; label: string };

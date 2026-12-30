@@ -4,6 +4,8 @@
  */
 import { isRulerUnit, type RulerUnit } from "../lib/ruler";
 import { cleanFieldsOff } from "../model/shotFields";
+import { cleanProfiles } from "../io/readProfiles";
+import { FIRST_PROFILE, isBuiltIn, olderDefaults, profileNamed, type Profile } from "../model/profiles";
 import type { SuggestionLists } from "../model/suggestions";
 import { cleanPatterns, type CoveragePattern } from "../model/coveragePatterns";
 import { isLengthUnit, type LengthUnit } from "../lib/units";
@@ -114,12 +116,12 @@ export type PrefsValues = {
   touchFingers: "auto" | "draw" | "pan";
   /** Unit lengths are shown in (stored in points either way). */
   lengthUnit: LengthUnit;
-  /** My default suggestion lists (never Cast): projects without their own use these. */
-  suggestionDefaults: SuggestionLists;
+  /** Your own settings profiles. */
+  profiles: Profile[];
+  /** The profile new projects start with, by name: one of yours or a built-in one. */
+  newProfile: string;
   /** Coverage patterns, or null for the ones the app comes with. */
   coveragePatterns: CoveragePattern[] | null;
-  /** Columns new projects start with turned off. */
-  fieldsOffDefaults: string[];
   /** Command keys changed from their defaults (Settings > Shortcuts). */
   shortcuts: ShortcutOverrides;
 };
@@ -171,9 +173,11 @@ type PrefsState = PrefsValues & {
   setActionBarSwatches: (where: "above" | "below") => void;
   setTouchFingers: (mode: "auto" | "draw" | "pan") => void;
   setLengthUnit: (unit: LengthUnit) => void;
-  setSuggestionDefaults: (lists: SuggestionLists) => void;
+  /** Keeps a profile, in place of the one with its name. */
+  saveProfile: (profile: Profile) => void;
+  deleteProfile: (name: string) => void;
+  setNewProfile: (name: string) => void;
   setCoveragePatterns: (patterns: CoveragePattern[] | null) => void;
-  setFieldsOffDefaults: (ids: string[]) => void;
   /** Puts in settings read from a settings file. */
   importSettings: (values: Partial<PrefsValues>) => void;
 };
@@ -248,6 +252,23 @@ function clampTableZoom(zoom: number): number {
   return Math.min(TABLE_ZOOM_MAX, Math.max(TABLE_ZOOM_MIN, Math.round(zoom * 10) / 10));
 }
 
+/** The name of a profile that is there, else of the one new projects start with at first. */
+const known = (profiles: Profile[], name: unknown): string => (typeof name === "string" && (isBuiltIn(name) || profileNamed(profiles, name)) ? name : FIRST_PROFILE);
+
+/** The saved profiles. Default columns and lists from before there were profiles become one, and new projects go on starting with them. */
+function readSavedProfiles(saved: Partial<PrefsValues> & { fieldsOffDefaults?: unknown; suggestionDefaults?: unknown }): Pick<PrefsValues, "profiles" | "newProfile"> {
+  if (!Array.isArray(saved.profiles)) {
+    const off = cleanFieldsOff(saved.fieldsOffDefaults);
+    const lists = saved.suggestionDefaults && typeof saved.suggestionDefaults === "object" ? (saved.suggestionDefaults as SuggestionLists) : {};
+    if (off.length > 0 || Object.keys(lists).length > 0) {
+      const mine = olderDefaults(off, lists);
+      return { profiles: [mine], newProfile: mine.name };
+    }
+  }
+  const profiles = cleanProfiles(saved.profiles);
+  return { profiles, newProfile: known(profiles, saved.newProfile) };
+}
+
 export const usePrefsStore = create<PrefsState>()(
   persist(
     (set, get) => ({
@@ -284,9 +305,9 @@ export const usePrefsStore = create<PrefsState>()(
       touchFingers: "auto",
       actionBarSwatches: typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent) ? "below" : "above",
       lengthUnit: "pt",
-      suggestionDefaults: {},
+      profiles: [],
+      newProfile: FIRST_PROFILE,
       coveragePatterns: null,
-      fieldsOffDefaults: [],
       shortcuts: {},
       ...readOldKeys(),
 
@@ -384,9 +405,18 @@ export const usePrefsStore = create<PrefsState>()(
       setActionBarSwatches: (actionBarSwatches) => set({ actionBarSwatches }),
       setTouchFingers: (touchFingers) => set({ touchFingers }),
       setLengthUnit: (lengthUnit) => set({ lengthUnit }),
-      setSuggestionDefaults: (suggestionDefaults) => set({ suggestionDefaults }),
+      saveProfile: (profile) =>
+        set((s) => {
+          const at = s.profiles.indexOf(profileNamed(s.profiles, profile.name)!);
+          return { profiles: at < 0 ? [...s.profiles, profile] : s.profiles.map((one, i) => (i === at ? profile : one)) };
+        }),
+      deleteProfile: (name) =>
+        set((s) => {
+          const profiles = s.profiles.filter((one) => one.name !== name);
+          return { profiles, newProfile: known(profiles, s.newProfile) };
+        }),
+      setNewProfile: (newProfile) => set({ newProfile }),
       setCoveragePatterns: (coveragePatterns) => set({ coveragePatterns }),
-      setFieldsOffDefaults: (fieldsOffDefaults) => set({ fieldsOffDefaults }),
       importSettings: (values) => {
         set(values);
         applyColorTheme(get().colorTheme);
@@ -443,9 +473,8 @@ export const usePrefsStore = create<PrefsState>()(
           ...(s.actionBarSwatches === "above" || s.actionBarSwatches === "below" ? { actionBarSwatches: s.actionBarSwatches } : {}),
           touchFingers: s.touchFingers === "draw" || s.touchFingers === "pan" ? s.touchFingers : "auto",
           lengthUnit: isLengthUnit(s.lengthUnit) ? s.lengthUnit : "pt",
-          suggestionDefaults: s.suggestionDefaults && typeof s.suggestionDefaults === "object" ? (s.suggestionDefaults as SuggestionLists) : {},
+          ...readSavedProfiles(s),
           coveragePatterns: cleanPatterns(s.coveragePatterns) ?? null,
-          fieldsOffDefaults: cleanFieldsOff(s.fieldsOffDefaults),
           toolKeybinds: sanitizeToolKeybinds({ ...DEFAULT_TOOL_KEYBINDS, ...s.toolKeybinds }),
           shortcuts: sanitizeOverrides(sanitizeToolKeybinds({ ...DEFAULT_TOOL_KEYBINDS, ...s.toolKeybinds }), s.shortcuts),
           panels: {
@@ -492,9 +521,9 @@ export const usePrefsStore = create<PrefsState>()(
         actionBarSwatches,
         touchFingers,
         lengthUnit,
-        suggestionDefaults,
+        profiles,
+        newProfile,
         coveragePatterns,
-        fieldsOffDefaults,
         shortcuts,
       }): PrefsValues => ({
         colorTheme,
@@ -529,9 +558,9 @@ export const usePrefsStore = create<PrefsState>()(
         actionBarSwatches,
         touchFingers,
         lengthUnit,
-        suggestionDefaults,
+        profiles,
+        newProfile,
         coveragePatterns,
-        fieldsOffDefaults,
         shortcuts,
       }),
     }

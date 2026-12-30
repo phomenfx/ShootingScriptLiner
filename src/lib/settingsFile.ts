@@ -10,8 +10,6 @@ import { DEFAULT_PDF_OPTIONS } from "../model/pdfOptions";
 import { PAPERS } from "../model/printLayout";
 import { SHEET_KINDS } from "../model/sheetPdf";
 import { DEFAULT_SHOT_LIST_PDF } from "../model/shotListPdf";
-import { FIELD_GROUPS } from "../model/shotFields";
-import { BUILT_IN_SUGGESTIONS, PROJECT_ONLY, SUGGESTION_FIELDS, type SuggestionField } from "../model/suggestions";
 import type { PrefsValues } from "../stores/prefsStore";
 import {
   COLOR_THEMES,
@@ -25,6 +23,7 @@ import {
 } from "../types/appPreferences";
 import { DEFAULT_TOOL_KEYBINDS, TOOL_KEYBIND_ORDER } from "../types/toolKeybinds";
 import { VIEWER_LAYOUT_MODES } from "../types/viewerLayout";
+import { inline, isProfileKey, PRIORITIES, quote, readProfiles, STATUSES, writeProfiles } from "./settingsFileProfiles";
 import { COMMANDS, currentBindings, normalizeCombo, sanitizeOverrides, toolShortcutId } from "./shortcuts";
 import { sanitizeToolKeybinds } from "./toolKeybinds";
 
@@ -37,7 +36,7 @@ export type FileSettings = Pick<
   | "colorTheme" | "uiScale" | "lengthUnit" | "viewerLayoutMode" | "viewerZoomPercent" | "showActionBar" | "actionBarSwatches"
   | "alignmentGuides" | "rulers" | "rulerUnit" | "toolHints" | "rowColors"
   | "confirmDeletes" | "lineHitTolerancePx" | "touchFingers" | "autosave" | "autosaveSeconds" | "restorePoints"
-  | "maxMountedPdfPages" | "tableZoom" | "toolKeybinds" | "shortcuts" | "suggestionDefaults" | "coveragePatterns" | "fieldsOffDefaults" | "linedPdf" | "shotListPdf"
+  | "maxMountedPdfPages" | "tableZoom" | "toolKeybinds" | "shortcuts" | "coveragePatterns" | "profiles" | "newProfile" | "linedPdf" | "shotListPdf"
 >;
 
 /** A setting's check: the value to store, or undefined when it can't be used. */
@@ -53,7 +52,6 @@ type Setting = {
 
 type Entry = Setting | { section: string; notes?: string[] };
 
-const quote = (v: string) => JSON.stringify(v);
 const oneOf = (values: readonly (string | number)[]): Check => (v) => (values.includes(v as string | number) ? v : undefined);
 const bool: Check = (v) => (typeof v === "boolean" ? v : undefined);
 const text: Check = (v) => (typeof v === "string" ? v : undefined);
@@ -61,9 +59,6 @@ const range = (min: number, max: number, round = true): Check => (v) =>
   typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? (round ? Math.round(v) : v) : undefined;
 const listOf = (allowed?: readonly string[]): Check => (v) =>
   Array.isArray(v) && v.every((x) => typeof x === "string" && (!allowed || allowed.includes(x))) ? [...new Set(v as string[])] : undefined;
-
-const STATUSES = ["planned", "shot", "pickup", "cut"];
-const PRIORITIES = ["normal", "must", "nice", "low"];
 
 /** A plain setting stored directly on the preferences. */
 function plain<K extends keyof FileSettings>(key: string, field: K, note: string, check: Check): Setting {
@@ -126,14 +121,6 @@ const commandSetting = (id: (typeof COMMANDS)[number]["id"]): Setting => ({
   },
 });
 
-const suggestionSetting = (field: SuggestionField): Setting => ({
-  key: `suggestions.${field}`,
-  note: "",
-  read: (s) => s.suggestionDefaults[field] ?? BUILT_IN_SUGGESTIONS[field],
-  write: (s, v) => void (s.suggestionDefaults = { ...s.suggestionDefaults, [field]: v as string[] }),
-  check: (v) => (Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]).map((x) => x.trim()).filter(Boolean) : undefined),
-});
-
 const ENTRIES: Entry[] = [
   { section: "Appearance" },
   plain("appearance.theme", "colorTheme", 'App colors: "dark", "light", or "system" (follows your device)', oneOf(COLOR_THEMES)),
@@ -176,14 +163,6 @@ const ENTRIES: Entry[] = [
     return n === undefined ? undefined : Math.round((n as number) * 10) / 10;
   }),
 
-  { section: "Columns" },
-  plain(
-    "columns.turnedOff",
-    "fieldsOffDefaults",
-    `Columns new projects start without: any of ${FIELD_GROUPS.flatMap((g) => g.ids).map(quote).join(", ")}`,
-    listOf(FIELD_GROUPS.flatMap((g) => g.ids))
-  ),
-
   { section: "Shortcuts", notes: SHORTCUT_GUIDE },
   { section: "", notes: ["Tools"] },
   ...TOOL_KEYBIND_ORDER.map(toolSetting),
@@ -191,15 +170,6 @@ const ENTRIES: Entry[] = [
     { section: "", notes: [group] },
     ...COMMANDS.filter((c) => c.group === group).map((c) => commandSetting(c.id)),
   ]),
-
-  {
-    section: "My suggestion lists",
-    notes: [
-      "The choices offered in these fields for projects that don't have their own list.",
-      "A list of text in quotes, separated by commas. Cast, props and wardrobe are per project and aren't here.",
-    ],
-  },
-  ...SUGGESTION_FIELDS.filter((f) => !PROJECT_ONLY.includes(f.id)).map((f) => suggestionSetting(f.id)),
 
   { section: "Coverage patterns" },
   {
@@ -243,16 +213,13 @@ const ENTRIES: Entry[] = [
 
 const SETTINGS = ENTRIES.filter((e): e is Setting => "key" in e);
 
-/** One value on one line: lists stay on a single line too. */
-const inline = (v: unknown) => (Array.isArray(v) ? `[${v.map((x) => JSON.stringify(x)).join(", ")}]` : JSON.stringify(v));
-
 /** The settings file for these preferences. */
 export function writeSettingsFile(s: FileSettings): string {
   const out: string[] = [
     "// Shooting Script Liner settings",
     "// Import this file in Settings > Settings file to use these settings in another browser.",
     "// Lines starting with // are notes and are ignored. A setting you delete keeps what that browser has.",
-    "// Project settings (lists, captions, numbering) are saved in the project file, not here.",
+    "// Project settings are saved in the project file. The ones kept as your own profiles are at the end of this one.",
     "{",
     `  "version": ${SETTINGS_FILE_VERSION},`,
   ];
@@ -268,6 +235,7 @@ export function writeSettingsFile(s: FileSettings): string {
     if (entry.note) lines.push(`// ${entry.note}`);
     lines.push(`${JSON.stringify(entry.key)}: ${inline(entry.read(s))},`);
   }
+  lines.push(...writeProfiles(s));
   // No comma after the last setting.
   let last = lines.length - 1;
   while (last > 0 && !lines[last]!.endsWith(",")) last--;
@@ -326,8 +294,9 @@ export function readSettingsFile(textIn: string, current: FileSettings): Setting
   const skipped: string[] = [];
   let applied = 0;
   const byKey = new Map(SETTINGS.map((x) => [x.key, x]));
+  applied += readProfiles(values, s, skipped);
   for (const [key, raw] of Object.entries(values)) {
-    if (key === "version") continue;
+    if (key === "version" || isProfileKey(key)) continue;
     const setting = byKey.get(key);
     if (!setting) {
       skipped.push(`${key}: not a setting this app knows`);
@@ -358,12 +327,6 @@ export function readSettingsFile(textIn: string, current: FileSettings): Setting
     const now = got.length ? `it keeps ${inline(got.length === 1 ? got[0] : got)}` : "it has no key now";
     skipped.push(`shortcut.${c.id}: ${inline(asked.length === 1 ? asked[0] : asked)} is taken by another key or kept by the browser; ${now}`);
   }
-  // Lists equal to the built-in ones needn't be stored.
-  const suggestions = { ...s.suggestionDefaults };
-  for (const f of SUGGESTION_FIELDS) {
-    if (suggestions[f.id]?.join("\u0000") === BUILT_IN_SUGGESTIONS[f.id].join("\u0000")) delete suggestions[f.id];
-  }
-  s.suggestionDefaults = suggestions;
   if (s.coveragePatterns?.map(patternText).join("\n") === BUILT_IN_PATTERNS.map(patternText).join("\n")) s.coveragePatterns = null;
   s.linedPdf = { ...DEFAULT_PDF_OPTIONS, ...s.linedPdf };
   s.shotListPdf = { ...DEFAULT_SHOT_LIST_PDF, ...s.shotListPdf };
@@ -379,6 +342,6 @@ export function fileSettingsOf(p: PrefsValues): FileSettings {
     confirmDeletes: p.confirmDeletes, lineHitTolerancePx: p.lineHitTolerancePx, touchFingers: p.touchFingers,
     autosave: p.autosave, autosaveSeconds: p.autosaveSeconds, restorePoints: p.restorePoints, maxMountedPdfPages: p.maxMountedPdfPages,
     tableZoom: p.tableZoom, toolKeybinds: p.toolKeybinds, shortcuts: p.shortcuts,
-    suggestionDefaults: p.suggestionDefaults, coveragePatterns: p.coveragePatterns, fieldsOffDefaults: p.fieldsOffDefaults, linedPdf: p.linedPdf, shotListPdf: p.shotListPdf,
+    coveragePatterns: p.coveragePatterns, profiles: p.profiles, newProfile: p.newProfile, linedPdf: p.linedPdf, shotListPdf: p.shotListPdf,
   };
 }

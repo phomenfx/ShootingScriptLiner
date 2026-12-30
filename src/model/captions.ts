@@ -294,10 +294,16 @@ function customBody(text: string, pattern: string, first: boolean): string {
   return first ? rendered.replace(/^ /, "") : rendered;
 }
 
+/** A field as it prints: one that isn't in the project's captions uses the project's default divider. */
+function asPrinted(project: Project, field: CaptionField): CaptionField {
+  const divider = project.settings.captions.defaultDivider;
+  return divider && !field.print ? { ...field, divider } : field;
+}
+
 /** How one field reads after the text before it, with its caption divider: " (Info)" becomes "(Info)". */
 export function fieldWithDivider(project: Project, fieldId: string, text: string): string {
   const field = project.settings.captions.fields.find((f) => f.id === fieldId) ?? ({ id: fieldId, print: true } as CaptionField);
-  return appendField("", text, field).trim();
+  return appendField("", text, asPrinted(project, field)).trim();
 }
 
 function appendField(previous: string, text: string, field: CaptionField): string {
@@ -329,14 +335,30 @@ function appendField(previous: string, text: string, field: CaptionField): strin
  */
 export function shotCaption(project: Project, foundShot: FoundShot, own?: MarkOwn): string {
   const found = withMarkPrint(foundShot, own);
-  let caption = "";
-  let started = false;
-  for (const field of project.settings.captions.fields) {
+  return joined(project, (field) => {
     // Camera and lens print row by row, so their rows decide.
     const byRow = field.id === "camera" || field.id === "lens";
     const isNumber = field.id === "shotNumber";
-    if (!byRow && !isNumber && !printsField(project, found.shot, field.id)) continue;
-    const text = isNumber ? captionNumber(project, found) : captionFieldText(project, found, field.id, own);
+    if (!byRow && !isNumber && !printsField(project, found.shot, field.id)) return "";
+    return isNumber ? captionNumber(project, found) : captionFieldText(project, found, field.id, own);
+  });
+}
+
+const SAMPLE: Partial<Record<string, string>> = { type: "WS", subject: "Subject 1 & Subject 2" };
+
+/** What captions look like in this project, with every other field standing for itself: "1A-WS Subject 1 & Subject 2 (Movement)". */
+export function sampleCaption(project: Project): string {
+  const number = joinShotNumber("1", project.settings.general.shotIdStyle === "letter" ? "A" : "1", project.settings.general.shotIdStyle);
+  return joined(project, ({ id, print }) => (!print || !fieldOn(project, id) ? "" : id === "shotNumber" ? number : (SAMPLE[id] ?? CAPTION_FIELDS.find((field) => field.id === id)?.label ?? "")));
+}
+
+/** The caption fields that have something to say, in order, each with its divider. */
+function joined(project: Project, textOf: (field: CaptionField) => string): string {
+  let caption = "";
+  let started = false;
+  for (const one of project.settings.captions.fields) {
+    const field = asPrinted(project, one);
+    const text = textOf(field);
     if (!text) continue;
     if (!started) {
       const kind = field.divider ?? defaultDivider(field.id);
@@ -354,4 +376,24 @@ export function shotName(project: Project, found: FoundShot): string {
   return [captionFieldText(project, found, "shotNumber"), found.shot.type, found.shot.subject]
     .filter(Boolean)
     .join(" ");
+}
+
+/* ---------- changing the list ---------- */
+
+/** The fields with one put where another is. */
+export function moveCaptionField(all: CaptionField[], id: string, to: string): CaptionField[] {
+  const [from, at] = [all.findIndex((field) => field.id === id), all.findIndex((field) => field.id === to)];
+  if (from < 0 || at < 0 || from === at) return all;
+  const next = [...all];
+  next.splice(at, 0, ...next.splice(from, 1));
+  return next;
+}
+
+/** The fields with one more in use, after the others. */
+export function addCaptionField(all: CaptionField[], id: string, defaultDivider?: CaptionDivider): CaptionField[] {
+  const field = all.find((one) => one.id === id);
+  if (!field) return all;
+  const rest = all.filter((one) => one !== field);
+  const after = rest.map((one) => one.print).lastIndexOf(true) + 1;
+  return [...rest.slice(0, after), { ...field, print: true, ...(defaultDivider ? { divider: defaultDivider } : {}) }, ...rest.slice(after)];
 }

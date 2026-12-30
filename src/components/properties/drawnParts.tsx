@@ -112,7 +112,7 @@ export const Opacity = ({ label, value, onChange }: { label: string; value: numb
 /** A white halo reads well on a script page. */
 const DEFAULT_OUTLINE: Outline = { color: "#FFFFFF", widthPt: 1.5 };
 
-/** The outline around something. Turning it on starts from the project's own (Settings > Mark defaults), or white. */
+/** The outline around something. Turning it on starts from the project's own (Settings > New lines and notes), or white. */
 export function OutlineRow({ name = "Outline", value, onChange }: { name?: string; value: Outline | undefined; onChange: (outline: Outline | undefined) => void }) {
   const usual = useProjectStore((s) => s.project.settings.markDefaults.shape.outline ?? s.project.settings.markDefaults.line.outline ?? DEFAULT_OUTLINE);
   return (

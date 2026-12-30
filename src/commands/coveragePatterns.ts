@@ -2,6 +2,7 @@
 import { addCoverage, BUILT_IN_PATTERNS, patternOf, peopleIn, speakersByScene, type CoveragePattern, type PlannedShot } from "../model/coveragePatterns";
 import { rememberingTags, suggestionsFor } from "../model/suggestions";
 import { breakUndoGroup, useProjectStore } from "../stores/projectStore";
+import { listsForNew } from "../model/profiles";
 import { usePrefsStore } from "../stores/prefsStore";
 import { scriptFileForExport } from "./exporting";
 import { scriptLayout } from "./find";
@@ -31,7 +32,7 @@ export async function peopleOfScene(sceneId: string): Promise<string[]> {
 export function addPlannedShots(sceneId: string, planned: PlannedShot[]): void {
   const before = project().scenes.find((s) => s.id === sceneId)?.shots.length ?? 0;
   breakUndoGroup();
-  useProjectStore.getState().apply(rememberingTags(addCoverage(sceneId, planned), usePrefsStore.getState().suggestionDefaults));
+  useProjectStore.getState().apply(rememberingTags(addCoverage(sceneId, planned), listsForNew(usePrefsStore.getState())));
   breakUndoGroup();
   session().setSceneCollapsed(sceneId, false);
   const added = project().scenes.find((s) => s.id === sceneId)?.shots.slice(before) ?? [];

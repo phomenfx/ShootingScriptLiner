@@ -604,6 +604,16 @@ export type CustomField = {
   choices?: string[];
 };
 
+export type ShootDayDefaults = {
+  /** When new days start, as "07:30". */
+  call?: string;
+  /** When Lunch goes on a day, as "12:30", and how long it is. */
+  lunchAt?: string;
+  lunchMinutes?: number;
+  /** The words for best, good, okay and bad. */
+  ratings?: Partial<Record<string, string>>;
+};
+
 export type ProjectSettings = {
   general: {
     shotIdStyle: "letter" | "decimal";
@@ -623,6 +633,8 @@ export type ProjectSettings = {
     contGapPt: number;
     /** Excel-style date codes. */
     dateFormat: string;
+    /** For fields the captions don't print by themselves, when a shot turns one on. Unset: each field's usual one. */
+    defaultDivider?: CaptionDivider;
   };
   markDefaults: {
     line: LineDefaults;
@@ -640,6 +652,10 @@ export type ProjectSettings = {
   };
   /** Per-project choice lists. `tags` is the project tag list. */
   lists: Record<string, ListEntry[]>;
+  /** How shooting days start (Settings > Shoot days). What is missing uses the app's own. */
+  days?: ShootDayDefaults;
+  /** The profile last used in this project, by name. */
+  profile?: string;
   /** Remembered shot-list import column mapping: source header to field. */
   importMapping?: Record<string, string>;
   /** Script revision tracking (off unless turned on). */

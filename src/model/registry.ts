@@ -56,7 +56,7 @@ const BUILT_IN: Record<ChoiceField, ListEntry[]> = {
     { key: "diamond", label: "Diamond" },
     { key: "arrow", label: "Arrow" },
     { key: "arrowReversed", label: "Arrow (reversed)" },
-    { key: "butt", label: "Butt" },
+    { key: "butt", label: "Flat end" },
     { key: "slash", label: "Slash" },
     { key: "bracket", label: "Bracket" },
     { key: "doubleArrow", label: "Double arrow" },

@@ -12,7 +12,7 @@ import { formatExcelDate } from "../../lib/dateFormat";
 import { castTimes, dayCast, filmedShots, setCastIn, type CastCall, type CastTime } from "../../model/dayCast";
 import { pickKeys, type PickKeys } from "../../lib/picking";
 import type { Edit } from "../../model/edits";
-import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, dayTree, isBefore, itemId, moveDay, moveRow, rowOf, shotRows, type DayPlan, type DayRow } from "../../model/schedule";
+import { blockName, clockMinutes, DAY_START, dayName, dayPlans, dayTitle, dayTree, hasLunch, isBefore, itemId, moveDay, moveRow, rowOf, shotRows, type DayPlan, type DayRow } from "../../model/schedule";
 import { dayColumnFixed, dayColumns, dayColumnUsual, looseText, MIXED, rowName, type DayColumn } from "../../model/scheduleTable";
 import type { Level } from "../../model/levels";
 import { choiceEntries } from "../../model/registry";
@@ -384,6 +384,11 @@ export function ScheduleTable() {
         <button type="button" className="table-foot-link day-add" onClick={() => addBlock(day)}>
           <Plus size={12} strokeWidth={2} /> Time block
         </button>
+        {!hasLunch(day) && (
+          <button type="button" className="table-foot-link day-add" title="At the usual time in Settings, Shoot days" onClick={() => commands.addLunch(day.id)}>
+            <Plus size={12} strokeWidth={2} /> Lunch
+          </button>
+        )}
       </td>
     </tr>
   );

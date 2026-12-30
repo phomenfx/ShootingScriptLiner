@@ -8,12 +8,16 @@ import {
 } from "../model/defaults";
 import type {
   ProjectSettings,
+  ShootDayDefaults,
 } from "../model/types";
 import { bool, isRecord, nonEmpty, num, readEnding, readOutline, readStroke, readTextStyle, stringList } from "./readValues";
 import { isPlanKind } from "../lib/planItems";
 import { readPlanDefaults } from "./readMarks";
 import { readListEntries } from "./readScenes";
 import { OLD_TAGS } from "../model/registry";
+import { isCaptionDivider } from "../model/captions";
+import { isClockTime } from "../model/schedule";
+import { RATINGS } from "../model/takes";
 import { cleanCustomFields } from "../model/customFields";
 import { cleanFieldsOff } from "../model/shotFields";
 
@@ -27,6 +31,21 @@ function readDirections(raw: unknown): SheetPdfOptions["direction"] {
     }
   }
   return direction;
+}
+
+function readDayDefaults(raw: unknown): ShootDayDefaults | undefined {
+  if (!isRecord(raw)) return undefined;
+  const days: ShootDayDefaults = {};
+  if (typeof raw.call === "string" && isClockTime(raw.call)) days.call = raw.call;
+  if (typeof raw.lunchAt === "string" && isClockTime(raw.lunchAt)) days.lunchAt = raw.lunchAt;
+  const minutes = num(raw.lunchMinutes);
+  if (minutes !== undefined && minutes > 0) days.lunchMinutes = Math.round(minutes);
+  if (isRecord(raw.ratings)) {
+    const words = raw.ratings;
+    const own = RATINGS.flatMap(({ value }) => (nonEmpty(words[value]) ? [[value, nonEmpty(words[value])!] as const] : []));
+    if (own.length > 0) days.ratings = Object.fromEntries(own);
+  }
+  return Object.keys(days).length > 0 ? days : undefined;
 }
 
 export function readSettings(raw: unknown): ProjectSettings {
@@ -49,6 +68,7 @@ export function readSettings(raw: unknown): ProjectSettings {
   for (const key of ["offsetAcrossPt", "offsetAbovePt", "contGapPt"] as const) {
     settings.captions[key] = num(captions[key]) ?? settings.captions[key];
   }
+  if (isCaptionDivider(captions.defaultDivider)) settings.captions.defaultDivider = captions.defaultDivider;
   settings.captions.dateFormat = nonEmpty(captions.dateFormat) ?? settings.captions.dateFormat;
 
   const marks = isRecord(raw.markDefaults) ? raw.markDefaults : {};
@@ -109,6 +129,11 @@ export function readSettings(raw: unknown): ProjectSettings {
     if (!lists.tags) lists.tags = settings.lists.tags ?? [];
     settings.lists = lists;
   }
+
+  const days = readDayDefaults(raw.days);
+  if (days) settings.days = days;
+  const profile = nonEmpty(raw.profile);
+  if (profile) settings.profile = profile;
 
   if (isRecord(raw.importMapping)) {
     const mapping: Record<string, string> = {};

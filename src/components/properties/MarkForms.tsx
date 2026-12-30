@@ -37,7 +37,7 @@ function LinkRow({ project, mark }: { project: Project; mark: LineMark | TextMar
   return onScript && <ShotRow project={project} ids={[mark.id]} shotId={mark.shotId ?? ""} />;
 }
 
-const NEW_MARKS = "New marks of this kind start with this style (Settings > Mark defaults)";
+const NEW_MARKS = "New marks of this kind start with this style (Settings > New lines and notes)";
 
 /** One ending on one row: shape (with previews), size, and fill. */
 function EndingFields({ title, value, onChange }: { title: string; value: Ending; onChange: (value: Ending) => void }) {

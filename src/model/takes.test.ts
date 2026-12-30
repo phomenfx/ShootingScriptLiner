@@ -5,7 +5,7 @@ import { createProject, createScene, createShot } from "./defaults";
 import { deleteShot, findShot, updateShot, type Edit } from "./edits";
 import { insertOutline, outlineClipOf } from "./outlineClipboard";
 import { deleteDay, putOnDay } from "./schedule";
-import { addTake, addUnplanned, deleteTake, filmedValue, firstOn, formatLength, looseTakes, nextInCount, nextSound, nextTake, nextToFilm, openDay, parseLength, plannedValue, setOnSet, setRows, setTake, takeCounts, takesOf } from "./takes";
+import { addTake, addUnplanned, deleteTake, filmedValue, firstOn, formatLength, looseTakes, nextInCount, nextSound, nextTake, nextToFilm, openDay, parseLength, plannedValue, ratingLabel, ratingNamed, setOnSet, setRows, setTake, takeCounts, takesOf } from "./takes";
 import type { Project, Shot } from "./types";
 
 const TODAY = "2026-05-05";
@@ -187,5 +187,18 @@ describe("in the project file", () => {
     const { days: _d, ...plain } = sample();
     expect(JSON.parse(serializeProject(plain)).version).toBe(3);
     expect(JSON.parse(serializeProject(run(plain, setOnSet("a", "tStop", "T4")))).version).toBe(4);
+  });
+});
+
+describe("the project's own rating words", () => {
+  it("show, and are understood when typed", () => {
+    const p = createProject();
+    p.settings.days = { ratings: { best: "Circle" } };
+    expect(ratingLabel(p, "best")).toBe("Circle");
+    expect(ratingLabel(p, "good")).toBe("Good");
+    expect(ratingLabel(p, undefined)).toBe("");
+    expect(ratingNamed(p, "circle ")).toBe("best");
+    // The app's own word still works, as in a pasted table.
+    expect(ratingNamed(p, "Best")).toBe("best");
   });
 });

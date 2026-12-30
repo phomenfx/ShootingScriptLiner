@@ -25,6 +25,8 @@ type MenuProps = {
   triggerLabel?: string;
   align?: "start" | "end";
   entries: MenuEntry[];
+  /** When it closes: prevent the event to put the focus elsewhere than on the button. */
+  onClosed?: (e: Event) => void;
 };
 
 /** A dropdown menu. Keyboard, focus and dismissal come from the menu primitive. */
@@ -98,14 +100,14 @@ function MenuEntries({ entries }: { entries: MenuEntry[] }) {
   );
 }
 
-export function Menu({ trigger, triggerClassName = "topbar-menu", triggerLabel, align = "start", entries }: MenuProps) {
+export function Menu({ trigger, triggerClassName = "topbar-menu", triggerLabel, align = "start", entries, onClosed }: MenuProps) {
   return (
     <Dropdown.Root>
       <Dropdown.Trigger className={triggerClassName} aria-label={triggerLabel}>
         {trigger}
       </Dropdown.Trigger>
       <Dropdown.Portal>
-        <Dropdown.Content className="menu" align={align} sideOffset={4}>
+        <Dropdown.Content className="menu" align={align} sideOffset={4} onCloseAutoFocus={onClosed}>
           <MenuEntries entries={entries} />
         </Dropdown.Content>
       </Dropdown.Portal>

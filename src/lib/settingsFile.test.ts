@@ -2,15 +2,32 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_PDF_OPTIONS } from "../model/pdfOptions";
 import { DEFAULT_SHOT_LIST_PDF } from "../model/shotListPdf";
 import { DEFAULT_TOOL_KEYBINDS } from "../types/toolKeybinds";
+import { defaultSettings } from "../model/defaults";
+import { profileSettings, type Profile } from "../model/profiles";
 import { readSettingsFile, stripJsonComments, writeSettingsFile, type FileSettings } from "./settingsFile";
 
 const base: FileSettings = {
   colorTheme: "dark", uiScale: 100, lengthUnit: "pt", viewerLayoutMode: "spread", viewerZoomPercent: 100,
   showActionBar: true, actionBarSwatches: "above", alignmentGuides: false, rulers: false, rulerUnit: "in", toolHints: true, rowColors: true, confirmDeletes: true, lineHitTolerancePx: 12, touchFingers: "auto",
   autosave: true, autosaveSeconds: 3, restorePoints: 5, maxMountedPdfPages: 10, tableZoom: 1,
-  toolKeybinds: { ...DEFAULT_TOOL_KEYBINDS }, shortcuts: {}, suggestionDefaults: {}, coveragePatterns: null, fieldsOffDefaults: [],
+  toolKeybinds: { ...DEFAULT_TOOL_KEYBINDS }, shortcuts: {}, coveragePatterns: null, profiles: [], newProfile: "Basics",
   linedPdf: DEFAULT_PDF_OPTIONS, shotListPdf: DEFAULT_SHOT_LIST_PDF,
 };
+
+/** A profile with something of every kind changed. */
+const mine: Profile = (() => {
+  const s = defaultSettings();
+  s.general = { ...s.general, shotIdStyle: "decimal", clock: "24", newShotStatus: "shot" };
+  s.captions.defaultDivider = "comma";
+  s.captions.fields = [
+    { id: "movement", print: true, divider: "custom", dividerText: ": (…) " },
+    { id: "shotNumber", print: true, divider: "space" },
+  ];
+  s.lists.tags = [{ key: "custom:crane", label: "Crane" }];
+  s.fieldsOff = ["lut", "stunts"];
+  s.days = { call: "06:30", lunchAt: "13:00", lunchMinutes: 45, ratings: { best: "Circle" } };
+  return { name: "Film style", settings: profileSettings(s, { movement: ["Pan", "Tilt"], lut: [] }) };
+})();
 
 describe("settings file", () => {
   it("puts every setting on its own line with a note above, and the key guide above the shortcuts", () => {
@@ -18,7 +35,7 @@ describe("settings file", () => {
     expect(text).toContain('// App colors: "dark", "light", or "system" (follows your device)\n  "appearance.theme": "dark",');
     expect(text).toContain('"shortcut.redo": ["Ctrl+Shift+Z", "Ctrl+Y"],');
     expect(text.indexOf("How to write a key")).toBeLessThan(text.indexOf('"shortcut.tool.select"'));
-    expect(text).toMatch(/"shotListPdf.skipPriority": \[\]\n\}/);
+    expect(text).toMatch(/"profiles.newProjects": "Basics"\n\}/);
   });
 
   it("reads back what it writes", () => {
@@ -29,7 +46,7 @@ describe("settings file", () => {
       tableZoom: 1.3,
       toolKeybinds: { ...DEFAULT_TOOL_KEYBINDS, line: "l" },
       shortcuts: { scenesView: ["Ctrl+K"] },
-      suggestionDefaults: { movement: ["Pan", "Tilt"] }, coveragePatterns: [{ name: "Mine", shots: [{ type: "WS", who: "all" }, { type: "CU", who: "each" }] }], fieldsOffDefaults: ["lut", "stunts"],
+      profiles: [mine, { ...mine, name: "Second \"unit\"" }], newProfile: "Film style", coveragePatterns: [{ name: "Mine", shots: [{ type: "WS", who: "all" }, { type: "CU", who: "each" }] }],
       linedPdf: { ...DEFAULT_PDF_OPTIONS, include: { ...DEFAULT_PDF_OPTIONS.include, notes: false } },
     };
     const back = readSettingsFile(writeSettingsFile(changed), base);
@@ -65,6 +82,31 @@ describe("settings file", () => {
     const { settings, skipped } = readSettingsFile(text, base);
     expect(settings.shortcuts).toEqual({ save: ["Ctrl+L"], lock: [] });
     expect(skipped).toEqual([expect.stringMatching(/^shortcut.lock: "Ctrl\+L" is taken.*no key now$/)]);
+  });
+
+  it("writes a profile's settings one to a line, and lists the ones it can't use", () => {
+    const text = writeSettingsFile({ ...base, profiles: [mine] });
+    expect(text).toContain('"profile.1.captions.fields": ["movement: custom: : (…) ", "shotNumber: space"],');
+    expect(text).toContain('// When new days start, as 07:30\n  "profile.1.days.call": "06:30",');
+    const { settings, skipped } = readSettingsFile(text.replace('"06:30"', '"half six"').replace('"profile.1.name": "Film style"', '"profile.1.name": "Other"'), { ...base, profiles: [mine] });
+    expect(settings.profiles.map(({ name }) => name)).toEqual(["Film style", "Other"]);
+    expect(settings.profiles[1]!.settings.days?.call).toBeUndefined();
+    expect(skipped).toEqual([expect.stringContaining("profile.1.days.call: \"half six\" isn't an allowed value")]);
+  });
+
+  it("puts a profile in place of the one with its name, and refuses a built-in name", () => {
+    const file = '{ "profile.1.name": "film STYLE", "profile.1.fieldsOff": ["iso"], "profile.2.name": "Basics", "profile.2.fieldsOff": [] }';
+    const { settings, skipped } = readSettingsFile(file, { ...base, profiles: [mine] });
+    expect(settings.profiles).toHaveLength(1);
+    expect(settings.profiles[0]!.settings.fieldsOff).toEqual(["iso"]);
+    expect(skipped).toEqual([expect.stringContaining("profile.2.name")]);
+  });
+
+  it("makes a profile of the default columns and lists in an older file", () => {
+    const { settings, skipped } = readSettingsFile('{ "columns.turnedOff": ["iso"], "suggestions.movement": ["Pan"], "suggestions.angle": [] }', base);
+    expect(skipped).toEqual([]);
+    expect(settings.newProfile).toBe("My defaults");
+    expect(settings.profiles[0]!.settings).toMatchObject({ fieldsOff: ["iso"], suggestions: { movement: ["Pan"], angle: [] } });
   });
 
   it("refuses files it can't read", () => {

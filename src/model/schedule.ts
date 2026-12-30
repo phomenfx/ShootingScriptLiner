@@ -12,6 +12,8 @@ import type { DayItem, Project, Scene, Setup, ShootDay, Shot, TimeBlock } from "
 
 /** When a day starts until it says otherwise. */
 export const DAY_START = "08:00";
+/** Lunch, until the project has its own (Settings > Shoot days). */
+export const LUNCH = { at: "12:30", minutes: 30 };
 
 /** How long a new time block is. */
 const BLOCK_MINUTES = 30;
@@ -346,11 +348,11 @@ function withDays(project: Project, days: ShootDay[]): Project {
   return rest;
 }
 
-/** The next day to add: the day after the last one, starting when it does. */
+/** The next day to add: the day after the last one, starting at the project's usual time, else when the last one does. */
 export function nextDay(project: Project): ShootDay {
   const dated = (project.days ?? []).filter((day) => day.date);
   const date = dayAfter(dated.at(-1)?.date ?? "");
-  const call = project.days?.at(-1)?.call;
+  const call = project.settings.days?.call ?? project.days?.at(-1)?.call;
   return { id: newId(), ...(date ? { date } : {}), ...(call ? { call } : {}), items: [] };
 }
 
@@ -603,6 +605,17 @@ export const addBlock = (dayId: string, block: TimeBlock, before?: string): Edit
     const at = before === undefined ? -1 : day.items.findIndex((item) => itemId(item) === before);
     return { ...day, items: at < 0 ? [...day.items, block] : [...day.items.slice(0, at), block, ...day.items.slice(at)] };
   });
+
+export const hasLunch = (day: ShootDay): boolean => day.items.some((item) => isBlock(item) && item.reason.trim().toLowerCase() === "lunch");
+
+/** Adds lunch to a day, before the first thing that would start at lunchtime or later. */
+export const addLunch =
+  (dayId: string): Edit =>
+  (project) => {
+    const { lunchAt = LUNCH.at, lunchMinutes = LUNCH.minutes } = project.settings.days ?? {};
+    const next = dayPlans(project).find(({ day }) => day.id === dayId)?.rows.find((row) => row.start >= clockMinutes(lunchAt));
+    return addBlock(dayId, createBlock("Lunch", lunchMinutes), next && itemId(next.items[0]!))(project);
+  };
 
 export const updateBlock =
   (id: string, recipe: (block: TimeBlock) => TimeBlock): Edit =>
